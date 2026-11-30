@@ -109,7 +109,7 @@ public class DocumentController {
     public Result<DocumentService.RenameView> rename(
             @PathVariable long id, @Valid @RequestBody RenameRequest request
     ) {
-        return Result.ok(documents.rename(id, request.title()));
+        return Result.ok(documents.rename(id, request.title(), request.expectedTitle()));
     }
 
     @DeleteMapping("/{id}")
@@ -121,6 +121,6 @@ public class DocumentController {
     public record CreateRequest(String title, Long parentId, String templateId) {
     }
 
-    public record RenameRequest(@NotBlank @Size(max = 200) String title) {
+    public record RenameRequest(@NotBlank @Size(max = 200) String title, @Size(max = 200) String expectedTitle) {
     }
 }

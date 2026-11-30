@@ -246,11 +246,11 @@ class DocumentServiceTest {
         UserContext.set(1L, "owner");
         when(repository.findForUpdate(5L)).thenReturn(Optional.of(row));
         when(repository.find(5L)).thenReturn(Optional.of(row));
-        assertThrows(BizException.class, () -> withEvents.rename(5, ""));
-        assertThrows(BizException.class, () -> withEvents.rename(5, "新标题"));
+        assertThrows(BizException.class, () -> withEvents.rename(5, "", null));
+        assertThrows(BizException.class, () -> withEvents.rename(5, "新标题", null));
         verifyNoInteractions(publisher);
         when(repository.rename(5L, "新标题")).thenReturn(true);
-        withEvents.rename(5, "新标题");
+        withEvents.rename(5, "新标题", null);
         verify(publisher).publishEvent(new DocumentService.DocumentRenamed(5));
         verify(repository, never()).collaboratorPermission(anyLong(), anyLong());
     }
@@ -323,7 +323,7 @@ class DocumentServiceTest {
 
         assertEquals(1, service.detail(5L).permission());
         assertEquals(ErrorCode.FORBIDDEN,
-                assertThrows(BizException.class, () -> service.rename(5L, "新标题")).getErrorCode());
+                assertThrows(BizException.class, () -> service.rename(5L, "新标题", "陈旧标题")).getErrorCode());
         assertEquals(ErrorCode.FORBIDDEN,
                 assertThrows(BizException.class, () -> service.delete(5L)).getErrorCode());
         verify(repository, never()).rename(anyLong(), anyString());
@@ -341,7 +341,7 @@ class DocumentServiceTest {
         when(repository.collaboratorPermission(5L, 2L)).thenReturn(2);
         when(repository.rename(5L, "新标题")).thenReturn(true);
 
-        assertEquals("新标题", service.rename(5L, "新标题").title());
+        assertEquals("新标题", service.rename(5L, "新标题", row.title()).title());
         var order = inOrder(repository);
         order.verify(repository).findForUpdate(5L);
         order.verify(repository).collaboratorPermission(5L, 2L);
@@ -361,6 +361,24 @@ class DocumentServiceTest {
         assertRenameRejectsPermissionChangedBeforeLock(1);
     }
 
+    @Test
+    void renameRejectsStaleExpectedTitleWithoutWritingOrPublishing() {
+        var index = mock(com.school.collab.search.SearchIndex.class);
+        var publisher = mock(org.springframework.context.ApplicationEventPublisher.class);
+        var guarded = new DocumentService(repository, new ObjectMapper(), index, publisher);
+        UserContext.set(2L, "editor");
+        when(repository.findForUpdate(5L)).thenReturn(Optional.of(row));
+        when(repository.collaboratorPermission(5L, 2L)).thenReturn(2);
+
+        assertEquals(ErrorCode.TITLE_CHANGED,
+                assertThrows(BizException.class, () -> guarded.rename(5L, "迟到标题", "旧标题")).getErrorCode());
+        var order = inOrder(repository);
+        order.verify(repository).findForUpdate(5L);
+        order.verify(repository).collaboratorPermission(5L, 2L);
+        verifyNoMoreInteractions(repository);
+        verifyNoInteractions(index, publisher);
+    }
+
     private void assertRenameRejectsPermissionChangedBeforeLock(int currentPermission) {
         var index = mock(com.school.collab.search.SearchIndex.class);
         var publisher = mock(org.springframework.context.ApplicationEventPublisher.class);
@@ -375,7 +393,7 @@ class DocumentServiceTest {
         TransactionSynchronizationManager.initSynchronization();
         try {
             assertEquals(ErrorCode.FORBIDDEN,
-                    assertThrows(BizException.class, () -> guarded.rename(5L, "失效编辑者的标题")).getErrorCode());
+                    assertThrows(BizException.class, () -> guarded.rename(5L, "失效编辑者的标题", "陈旧标题")).getErrorCode());
             assertTrue(TransactionSynchronizationManager.getSynchronizations().isEmpty());
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
@@ -395,17 +413,17 @@ class DocumentServiceTest {
         var publisher = mock(org.springframework.context.ApplicationEventPublisher.class);
         var guarded = new DocumentService(repository, new ObjectMapper(), index, publisher);
         assertEquals(ErrorCode.UNAUTHORIZED,
-                assertThrows(BizException.class, () -> guarded.rename(5L, "标题")).getErrorCode());
+                assertThrows(BizException.class, () -> guarded.rename(5L, "标题", null)).getErrorCode());
         verifyNoInteractions(repository);
         UserContext.set(2L, "editor");
         for (long id : new long[]{0, -1}) {
             assertEquals(ErrorCode.PARAM_ERROR,
-                    assertThrows(BizException.class, () -> guarded.rename(id, "标题")).getErrorCode());
+                    assertThrows(BizException.class, () -> guarded.rename(id, "标题", null)).getErrorCode());
         }
         verifyNoInteractions(repository);
         when(repository.findForUpdate(5L)).thenReturn(Optional.empty());
         assertEquals(ErrorCode.NOT_FOUND,
-                assertThrows(BizException.class, () -> guarded.rename(5L, "标题")).getErrorCode());
+                assertThrows(BizException.class, () -> guarded.rename(5L, "标题", null)).getErrorCode());
         verify(repository).findForUpdate(5L);
         verifyNoMoreInteractions(repository);
         verifyNoInteractions(index, publisher);

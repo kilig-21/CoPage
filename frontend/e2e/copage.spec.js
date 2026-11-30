@@ -509,6 +509,92 @@ test('name a new document from the editor title on desktop and narrow screens', 
   }
 })
 
+test('a stale rename keeps the draft, even if the live title notification is missed', async ({ page, browser, request }, testInfo) => {
+  const owner = await createAccount(request)
+  const editorAccount = await createAccount(request)
+  await login(page, owner)
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const headers = { Authorization: `Bearer ${token}` }
+  const peerContext = await browser.newContext({ baseURL: new URL(page.url()).origin })
+  const peer = await peerContext.newPage()
+  let holdMetadata = false
+  await peer.routeWebSocket('**/ws/collab', socket => {
+    const server = socket.connectToServer()
+    server.onMessage(frame => {
+      if (!holdMetadata || JSON.parse(frame).type !== 'metadata') socket.send(frame)
+    })
+  })
+  const initial = '校园阅读节｜执行方案'
+  const savedByOwner = '校园阅读节｜馆内场次'
+  const peerDraft = '校园阅读节｜现场接待'
+
+  try {
+    await login(peer, editorAccount)
+    for (const width of [1280, 320]) {
+      await peer.setViewportSize({ width, height: width === 320 ? 480 : 850 })
+      const created = await request.post(`${backend}/api/doc`, {
+        headers: { ...headers, 'Idempotency-Key': randomUUID() }, data: { title: initial },
+      })
+      const document = await created.json()
+      expect(document.code).toBe(0)
+      const id = document.data.id
+      await grantEditor(page, request, id, editorAccount.username)
+      holdMetadata = width === 1280
+      for (const tab of [page, peer]) {
+        await tab.goto(`/docs/${id}`)
+        await expect(saved(tab)).toHaveText('所有修改已保存')
+        await tool(tab, '重命名')
+      }
+      const dialog = peer.getByRole('dialog', { name: '重命名文档' })
+      const field = dialog.getByRole('textbox', { name: '文档标题' })
+      const confirm = dialog.getByRole('button', { name: /^确\s*定$/ })
+      const conflict = dialog.getByText(/文档标题已在别处更新/)
+      await field.fill(peerDraft)
+      const authorDialog = page.getByRole('dialog', { name: '重命名文档' })
+      await authorDialog.getByRole('textbox', { name: '文档标题' }).fill(savedByOwner)
+      await authorDialog.getByRole('button', { name: /^确\s*定$/ }).press('Enter')
+      await expect(title(page)).toHaveText(savedByOwner)
+
+      if (holdMetadata) {
+        await expect(confirm).toBeEnabled()
+        const response = peer.waitForResponse(reply => new URL(reply.url()).pathname === `/api/doc/${id}` && reply.request().method() === 'PUT')
+        await confirm.press('Enter')
+        const rejected = await response
+        expect(rejected.status()).toBe(409)
+        expect((await rejected.json()).code).toBe(40905)
+        expect(rejected.request().postDataJSON().expectedTitle).toBe(initial)
+      }
+      await expect(conflict).toBeVisible()
+      await expect(field).toHaveValue(peerDraft)
+      await expect(confirm).toBeDisabled()
+      const stillSaved = await request.get(`${backend}/api/doc/${id}/metadata`, { headers })
+      expect((await stillSaved.json()).data.title).toBe(savedByOwner)
+      await peer.screenshot({ path: testInfo.outputPath(`rename-conflict-${width}.png`) })
+
+      const check = dialog.getByRole('button', { name: '核对当前标题' })
+      await peer.route(url => url.pathname === `/api/doc/${id}/metadata`, route =>
+        route.fulfill({ status: 503, json: { code: 503, message: '暂时无法读取标题' } }), { times: 1 })
+      await check.press('Enter')
+      await expect(dialog.getByText(/当前标题未能核对/)).toBeVisible()
+      await expect(field).toHaveValue(peerDraft)
+      await expect(confirm).toBeDisabled()
+      await check.press('Enter')
+      await expect(dialog.getByText(/服务器当前标题/)).toContainText(savedByOwner)
+      await expect(field).toHaveValue(peerDraft)
+      await confirm.press('Enter')
+      await expect(dialog).toBeHidden()
+      await expect(title(page)).toHaveText(peerDraft)
+      const renamed = await request.get(`${backend}/api/doc/${id}`, { headers })
+      const state = (await renamed.json()).data
+      expect(state.title).toBe(peerDraft)
+      expect(state.revision).toBe(0)
+      expect(state.content.ops).toEqual([{ insert: '\n' }])
+    }
+  } finally {
+    await peerContext.close()
+  }
+})
+
 test('a built-in template can be previewed and dismissed from the first screen', async ({ page, request }) => {
   await login(page, await createAccount(request))
   await page.emulateMedia({ reducedMotion: 'reduce' })

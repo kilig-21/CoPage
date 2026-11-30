@@ -4,6 +4,8 @@ import { usePageRequest } from '../auth/PageSessionContext'
 import { parseDocumentRenameReply } from '../api/documentRename'
 import { focusDialogControl, useDialogEscapeFallback } from './dialogFocus'
 
+const titleChangedMessage = '文档标题已在别处更新。请先核对当前标题，你的输入仍保留。'
+
 export default function RenameModal({ doc, onClose, onSaved, selectInitialTitle = false }) {
   const request = usePageRequest()
   const [title, setTitle] = useState(doc.title)
@@ -11,9 +13,16 @@ export default function RenameModal({ doc, onClose, onSaved, selectInitialTitle 
   const [error, setError] = useState('')
   const [unconfirmed, setUnconfirmed] = useState(false)
   const [notice, setNotice] = useState('')
+  const expectedTitle = useRef(doc.title)
   const mutation = useRef(null)
   const titleInput = useRef(null)
   useEffect(() => () => mutation.current?.abort(), [])
+  useEffect(() => {
+    if (mutation.current || doc.title === expectedTitle.current) return
+    setUnconfirmed(true)
+    setNotice('')
+    setError(titleChangedMessage)
+  }, [doc.title])
   useDialogEscapeFallback(onClose, () => !busy && !mutation.current)
 
   function focusTitle(open) {
@@ -31,7 +40,7 @@ export default function RenameModal({ doc, onClose, onSaved, selectInitialTitle 
     setBusy(true); setError(''); setNotice('')
     try {
       const submittedTitle = title.trim()
-      const reply = await request.put('/doc/' + doc.id, { title: submittedTitle }, { signal: controller.signal })
+      const reply = await request.put('/doc/' + doc.id, { title: submittedTitle, expectedTitle: expectedTitle.current }, { signal: controller.signal })
       if (controller.signal.aborted) return
       parseDocumentRenameReply(reply, doc.id, submittedTitle)
       onSaved()
@@ -40,7 +49,8 @@ export default function RenameModal({ doc, onClose, onSaved, selectInitialTitle 
       if (!controller.signal.aborted) {
         const rejected = [400, 401, 403, 404].includes(failure?.code)
         setUnconfirmed(!rejected)
-        setError(rejected ? failure.message : '标题更新结果未确认，请核对服务器当前标题，再决定是否保存。')
+        if (failure?.code === 40905) setError(titleChangedMessage)
+        else setError(rejected ? failure.message : '标题更新结果未确认，请核对服务器当前标题，再决定是否保存。')
       }
     } finally {
       if (mutation.current === controller) mutation.current = null
@@ -57,6 +67,7 @@ export default function RenameModal({ doc, onClose, onSaved, selectInitialTitle 
       const reply = await request.get('/doc/' + doc.id + '/metadata', { signal: controller.signal })
       if (controller.signal.aborted) return
       const data = parseDocumentRenameReply(reply, doc.id)
+      expectedTitle.current = data.title
       setUnconfirmed(false); setError('')
       setNotice('服务器当前标题：“' + data.title + '”。你的输入仍保留；核对后可关闭，或明确保存输入的标题。')
     } catch (failure) {
