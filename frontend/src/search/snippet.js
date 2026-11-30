@@ -9,6 +9,14 @@ export function snippetParts(snippet = '') {
   })
 }
 
+export function compactSnippetParts(parts) {
+  const [prefix, match] = parts
+  if (!prefix || prefix.highlighted || !match?.highlighted) return parts
+  const context = Array.from(prefix.text)
+  if (context.length <= 18) return parts
+  return [{ ...prefix, text: '…' + context.slice(-18).join('').trimStart() }, ...parts.slice(1)]
+}
+
 export function searchTitleParts(title, query) {
   if (!query) return [{ text: title, highlighted: false }]
   const literal = query.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&')

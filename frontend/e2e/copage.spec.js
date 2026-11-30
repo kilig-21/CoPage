@@ -1727,6 +1727,24 @@ test('search locates a deep body passage and returns to the invoking result', as
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: width === 320 ? 480 : 850 })
     await page.goto(searchPath)
+    const snippet = page.locator('.search-result-snippet')
+    await expect(snippet.locator('strong')).toHaveText(marker)
+    await expect.poll(() => snippet.evaluate(element => {
+      const bounds = element.getBoundingClientRect()
+      const marks = [...element.querySelector('strong').getClientRects()]
+      return marks.length > 0 && marks.every(rect => rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1)
+    })).toBe(true)
+    if (width === 320) {
+      const expand = page.getByRole('button', { name: /展开.*的正文摘要/ })
+      const collapse = page.getByRole('button', { name: /收起.*的正文摘要/ })
+      const compact = await snippet.textContent()
+      await expand.press('Enter')
+      await expect(collapse).toBeFocused()
+      expect((await snippet.textContent()).length).toBeGreaterThan(compact.length)
+      await collapse.press('Enter')
+      await expect(expand).toBeFocused()
+      await expect(snippet).toHaveText(compact)
+    }
     let release
     const delayed = new Promise(resolve => { release = resolve })
     await page.route(url => url.pathname === `/api/doc/${id}`, async route => {
