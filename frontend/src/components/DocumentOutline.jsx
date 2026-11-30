@@ -1,14 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Button, Modal } from 'antd'
 import { focusDialogControl, useDialogEscapeFallback } from './dialogFocus'
-
-const HEADING_SELECTOR = 'h1,h2,h3,h4,h5,h6'
+import { readDocumentHeadings } from '../editor/documentHeadings'
 
 function readHeadings(editor, identity) {
-  return Array.from(editor?.querySelectorAll(HEADING_SELECTOR) ?? [], element => {
-    const label = element.textContent.trim() || '未命名章节'
+  return readDocumentHeadings(editor).map(({ element, label, level }) => {
     if (!identity.nodes.has(element)) identity.nodes.set(element, ++identity.nextId)
-    return { element, label, level: Number(element.tagName.slice(1)), id: identity.nodes.get(element) }
+    return { element, label: label || '未命名章节', level, id: identity.nodes.get(element) }
   })
 }
 

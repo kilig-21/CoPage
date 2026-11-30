@@ -22,6 +22,7 @@ import DraftRecoveryModal from '../components/DraftRecoveryModal'
 import DocumentFindPanel from '../components/DocumentFindPanel'
 import DocumentImagesModal from '../components/DocumentImagesModal'
 import DocumentOutline from '../components/DocumentOutline'
+import { findSectionHeading, readDocumentHeadings, sectionFingerprintFromHash, uniqueSectionHeadings } from '../editor/documentHeadings'
 import EditorPresence from '../components/EditorPresence'
 import LazyUserGuide from '../components/LazyUserGuide'
 import PendingCopyHint from '../components/PendingCopyHint'
@@ -38,7 +39,8 @@ export default function Editor() {
   const location = useLocation()
   const navigationType = useNavigationType()
   const returnTarget = documentReturn(location.search)
-  const passageQuery = documentPassageQuery(location.search)
+  const sectionKey = sectionFingerprintFromHash(location.hash)
+  const passageQuery = sectionKey ? '' : documentPassageQuery(location.search)
   const docId = Number(id)
   const topbarRef = useRef(null)
   const statusRef = useRef(null)
@@ -51,6 +53,7 @@ export default function Editor() {
   const formatToggleRef = useRef(null)
   const handledWritingFocus = useRef(null)
   const handledPassage = useRef(null)
+  const handledSection = useRef(null)
   useEditorStickyOffsets(topbarRef, statusRef)
   const [renameEntry, setRenameEntry] = useState(null)
   const [sharing, setSharing] = useState(false)
@@ -68,6 +71,7 @@ export default function Editor() {
   const [showFind, setShowFind] = useState(false)
   const [showImages, setShowImages] = useState(false)
   const [showOutline, setShowOutline] = useState(false)
+  const [sectionResult, setSectionResult] = useState(null)
   const [showGuide, setShowGuide] = useState(false)
   const [toolsOpen, setToolsOpen] = useState(false)
   const [expandedFormatDoc, setExpandedFormatDoc] = useState(null)
@@ -90,10 +94,38 @@ export default function Editor() {
     saveStatus, titleError, refreshTitle, retryLoad, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, dismissSkippedDraftNotice, recoverDraft, discardDraft, canRestoreHistory, canExportDocument, documentFindState, startDocumentFind, closeDocumentFind, queryDocument, nextDocumentMatch, replaceDocumentMatch, focusDocumentEditor, revealDocumentMatch,
     documentImagesState, startDocumentImages, closeDocumentImages, saveDocumentImageDescription, focusEditorAtHeading,
     draftWriteFailed, getPendingDraftBackup } = useQuillCollab(docId)
+  const getHeadings = useCallback(() => readDocumentHeadings(editorHostRef.current?.querySelector('.ql-editor')), [editorHostRef])
+  const scrollHeadingIntoView = useCallback(heading => {
+    const main = documentMain.current
+    if (!main?.contains(heading)) return false
+    heading.scrollIntoView({ block: 'start', behavior: 'instant' })
+    const sticky = [topbarRef.current, statusRef.current,
+      main.querySelector('.editor-format-controls'), main.querySelector('[data-document-find-panel]')]
+    const visibleTop = Math.max(...sticky.map(element => element?.getBoundingClientRect().bottom ?? 0)) + 10
+    const overlap = visibleTop - heading.getBoundingClientRect().top
+    if (overlap > 0) window.scrollBy({ top: -overlap, behavior: 'instant' })
+    return true
+  }, [])
   useLayoutEffect(() => {
     if (showFind) revealDocumentMatch()
   }, [showFind, findFocusEpoch, revealDocumentMatch])
   const isConnected = connection === '已连接'
+  useEffect(() => {
+    if (!sectionKey || handledSection.current === location.key || !isConnected || permission <= 0 || recoveryDraft) return undefined
+    let active = true
+    async function locate() {
+      const target = await findSectionHeading(getHeadings(), sectionKey).catch(() => null)
+      if (!active || !pageSession.current()) return
+      handledSection.current = location.key
+      const current = target && uniqueSectionHeadings(getHeadings()).find(heading =>
+        heading.element === target.element && heading.label === target.label)
+      const label = current && scrollHeadingIntoView(current.element) ? current.label : ''
+      setSectionResult({ locationKey: location.key, label })
+    }
+    locate()
+    return () => { active = false }
+  }, [getHeadings, isConnected, location.key, pageSession, permission, recoveryDraft, scrollHeadingIntoView, sectionKey])
+  const visibleSectionResult = permission > 0 && sectionResult?.locationKey === location.key ? sectionResult : null
   const connectionText = browserOffline && ['正在连接', '正在重连', '同步中', '正在恢复编辑'].includes(connection)
     ? '已离线' : connection
   const visibleSaveStatus = permission === 1 ? '只读 · ' + saveStatus : saveStatus
@@ -227,12 +259,7 @@ export default function Editor() {
         heading.addEventListener('blur', () => heading.removeAttribute('tabindex'), { once: true })
         heading.focus({ preventScroll: true })
       }
-      heading.scrollIntoView({ block: 'start', behavior: 'instant' })
-      const sticky = [topbarRef.current, statusRef.current,
-        main.querySelector('.editor-format-controls'), main.querySelector('[data-document-find-panel]')]
-      const visibleTop = Math.max(...sticky.map(element => element?.getBoundingClientRect().bottom ?? 0)) + 10
-      const overlap = visibleTop - heading.getBoundingClientRect().top
-      if (overlap > 0) window.scrollBy({ top: -overlap, behavior: 'instant' })
+      scrollHeadingIntoView(heading)
     })
   }
   function closeFormatOnEscape(event) {
@@ -359,6 +386,11 @@ export default function Editor() {
         </Space>
       </header>
       <main ref={documentMain} tabIndex={-1} aria-label="文档内容" className="editor-wrap">
+        {sectionKey && <span className="editor-section-arrival" role="status">
+          {visibleSectionResult?.label && `已定位到章节：${visibleSectionResult.label}`}
+        </span>}
+        {visibleSectionResult && !visibleSectionResult.label && <Alert className="editor-alert" type="info" showIcon closable
+          message="找不到原章节，已打开文档" onClose={() => setSectionResult(null)} />}
         <PendingCopyHint sourceId={docId} />
         {templateNotice && currentTemplateContext(templateNotice.context) && <Alert className="editor-alert" type={templateNotice.type} showIcon
           message={templateNotice.message} action={<Button onClick={() => { if (currentTemplateContext(templateNotice.context)) viewPersonalTemplates(templateNotice.name) }}>{templateNotice.type === 'warning' ? '核对我的模板' : '查看我的模板'}</Button>} />}
@@ -442,7 +474,7 @@ export default function Editor() {
         }} />}
       {renaming && permission === 2 && <RenameModal doc={{ id: docId, title }} selectInitialTitle={renaming === 'title'}
         onSaved={refreshTitle} onClose={closeRename} />}
-      {sharing && <ShareModal docId={docId} isOwner={isOwner && permission === 2} managementError={shareError} onClose={closeShare}
+      {sharing && <ShareModal docId={docId} isOwner={isOwner && permission === 2} getHeadings={getHeadings} managementError={shareError} onClose={closeShare}
         onManage={() => openManagement(true)} />}
       {managing && currentManagement(managing) && <CollaboratorModal doc={{ id: docId, title }} returnToShare={managing.fromShare} onClose={() => closeManagement(managing)} />}
       {showHistory && permission > 0 && <HistoryDrawer docId={docId} isOwner={isOwner && permission === 2}

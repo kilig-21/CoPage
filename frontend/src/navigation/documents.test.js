@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { documentHref, documentPassageQuery, documentReturn } from './documents.js'
 import { safeReturnPath } from '../auth/session.js'
+import { findSectionHeading, sectionFingerprint, sectionFingerprintFromHash, uniqueSectionHeadings } from '../editor/documentHeadings.js'
 
 test('打开文档、刷新与登录返回保留来源的中文关键词、分页和锚点', () => {
   for (const from of ['/docs?scope=shared&keyword=中文%26%25&page=2#list',
@@ -43,6 +44,26 @@ test('非搜索来源或无效关键词没有正文定位入口', () => {
     assert.equal(documentHref(26, source, { locatePassage: true }), null)
     assert.equal(documentPassageQuery('?' + new URLSearchParams({ returnTo: source, find: '1' })), '')
   }
+})
+
+test('章节链接只解析固定长度的指纹并返回唯一标题', async () => {
+  const first = { label: '会场安排' }
+  const end = { label: '收尾 & [核对]😀' }
+  const fingerprint = await sectionFingerprint(end.label)
+  assert.match(fingerprint, /^[a-f0-9]{32}$/)
+  assert.equal(sectionFingerprintFromHash('#section=' + fingerprint), fingerprint)
+  assert.equal(sectionFingerprintFromHash('#section=' + fingerprint + '&more=1'), '')
+  assert.equal(await findSectionHeading([first, end], fingerprint), end)
+  assert.equal(await findSectionHeading([first], fingerprint), null)
+  assert.equal(await findSectionHeading([first, end, { label: end.label }], fingerprint), null)
+})
+
+test('纯空标题和 Unicode 规范化后重复的标题不提供章节链接', async () => {
+  const first = { label: 'Étude' }
+  const duplicate = { label: 'E\u0301tude' }
+  const end = { label: '收尾' }
+  assert.equal(await sectionFingerprint(first.label), await sectionFingerprint(duplicate.label))
+  assert.deepEqual(uniqueSectionHeadings([first, { label: '' }, duplicate, end]), [end])
 })
 
 test('伪造的外部、协议相对、登录、编辑器、控制字符与超长来源退回文档列表', () => {

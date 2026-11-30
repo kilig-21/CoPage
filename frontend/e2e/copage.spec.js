@@ -1133,6 +1133,94 @@ test('the document outline navigates by headings without editing the document', 
   await expect(dialog.getByRole('button', { name: '关闭目录' })).toBeFocused()
 })
 
+test('a shared chapter opens after login and permission checks and handles an old title', async ({ page, browser, request }) => {
+  await login(page, await createAccount(request))
+  const guest = await createAccount(request)
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const headers = { Authorization: `Bearer ${token}` }
+  const chapter = '活动收尾'
+  const ops = [{ insert: '活动目标' }, { insert: '\n', attributes: { header: 1 } },
+    { insert: '请确认签到、场地安排及资料交接。\n'.repeat(40) },
+    { insert: chapter }, { insert: '\n', attributes: { header: 2 } }, { insert: '请在离场前核对资料。\n'.repeat(12) }]
+  const response = await request.post(`${backend}/api/doc/import`, {
+    headers: { ...headers, 'Idempotency-Key': randomUUID() },
+    multipart: { file: { name: '章节分享.copage.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ format: 'copage', version: 1, title: '活动手册', content: { ops } })) } },
+  })
+  const imported = await response.json()
+  expect(imported.code).toBe(0)
+  const id = imported.data.id
+  await page.goto(`/docs/${id}`)
+  await expect(saved(page)).toHaveText('所有修改已保存')
+  await page.getByRole('button', { name: '分享链接' }).press('Enter')
+  const share = page.getByRole('dialog', { name: '分享文档链接' })
+  const scope = share.getByLabel('分享范围')
+  const field = share.getByRole('textbox', { name: '文档分享链接' })
+  await expect(scope).toHaveValue('')
+  await expect(field).toHaveValue(new RegExp(`/docs/${id}$`))
+  await scope.selectOption({ label: chapter })
+  await expect(field).toHaveValue(new RegExp(`/docs/${id}#section=[a-f0-9]{32}$`))
+  const address = await field.inputValue()
+  expect(address).not.toContain(encodeURIComponent(chapter))
+  await page.setViewportSize({ width: 320, height: 480 })
+  await expect(share.getByRole('button', { name: /^关\s*闭$/ })).toBeInViewport({ ratio: 1 })
+
+  await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {
+    value: () => Promise.reject(new Error('Controlled clipboard failure')),
+  }))
+  await share.getByRole('button', { name: '复制链接' }).press('Enter')
+  await expect(share.getByText('无法自动复制。链接已选中，可手动复制。')).toBeVisible()
+  await expect(field).toBeFocused()
+  expect(await field.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd))).toBe(address)
+
+  const receiver = await browser.newContext({ viewport: { width: 320, height: 480 } })
+  try {
+    const guestPage = await receiver.newPage()
+    await guestPage.goto(address)
+    await guestPage.getByLabel('用户名').fill(guest.username)
+    await guestPage.getByLabel('密码', { exact: true }).fill(guest.password)
+    await guestPage.getByRole('button', { name: /^登\s*录$/ }).click()
+    await expect(guestPage).toHaveURL(address)
+    await expect(guestPage.getByRole('heading', { name: '当前账号没有访问权限' })).toBeVisible()
+    await expect(guestPage.getByRole('heading', { name: chapter, exact: true })).toHaveCount(0)
+    const granted = await request.post(`${backend}/api/doc/${id}/collaborators`, { headers, data: { username: guest.username, permission: 1 } })
+    expect((await granted.json()).code).toBe(0)
+    let release
+    const delayed = new Promise(resolve => { release = resolve })
+    await guestPage.route(url => url.pathname === `/api/doc/${id}`, async route => {
+      await delayed
+      await route.continue()
+    }, { times: 1 })
+    try {
+      await guestPage.getByRole('button', { name: '重试加载' }).press('Enter')
+      await expect(guestPage.getByText('正在读取正文…')).toBeVisible()
+      await expect(guestPage.getByText('找不到原章节，已打开文档')).toHaveCount(0)
+    } finally {
+      release()
+    }
+    for (const width of [320, 1280]) {
+      await guestPage.setViewportSize({ width, height: width === 320 ? 480 : 850 })
+      if (width === 1280) await guestPage.reload()
+      await expect(saved(guestPage)).toHaveText('只读 · 内容已同步')
+      await expect(guestPage.getByRole('heading', { name: chapter, exact: true })).toBeInViewport({ ratio: 1 })
+      await expect(editor(guestPage)).toHaveAttribute('aria-readonly', 'true')
+    }
+
+    await page.keyboard.press('Escape')
+    await page.getByRole('heading', { name: chapter, exact: true }).click()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Shift+End')
+    await page.keyboard.insertText('成果交接')
+    await expect(page.getByRole('heading', { name: '成果交接', exact: true })).toBeVisible()
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await guestPage.reload()
+    await expect(guestPage.getByText('找不到原章节，已打开文档')).toBeVisible()
+    await expect(guestPage.getByRole('heading', { name: '活动目标', exact: true })).toBeInViewport()
+  } finally {
+    await receiver.close()
+  }
+})
+
 test('Escape closes narrow format tools without losing the selected writing', async ({ page, request }) => {
   await page.setViewportSize({ width: 320, height: 480 })
   await login(page, await createAccount(request))
