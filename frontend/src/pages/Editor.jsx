@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { ArrowLeftOutlined, CloudOutlined, DownOutlined, EditOutlined, ExclamationCircleOutlined, FontSizeOutlined, LockOutlined, MoreOutlined, SearchOutlined, ShareAltOutlined } from '@ant-design/icons'
 import { Alert, App, Button, Dropdown, Layout, Modal, Popover, Space, Tag, Tooltip, Typography } from 'antd'
 import { useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom'
-import { documentHref, documentReturn } from '../navigation/documents'
+import { documentHref, documentPassageQuery, documentReturn } from '../navigation/documents'
 import useQuillCollab from '../editor/useQuillCollab'
 import useEditorStickyOffsets from '../editor/useEditorStickyOffsets'
 import { EDITOR_FORMAT_TOOLBAR_ID } from '../editor/toolbar'
@@ -37,6 +37,7 @@ export default function Editor() {
   const location = useLocation()
   const navigationType = useNavigationType()
   const returnTarget = documentReturn(location.search)
+  const passageQuery = documentPassageQuery(location.search)
   const docId = Number(id)
   const topbarRef = useRef(null)
   const statusRef = useRef(null)
@@ -48,6 +49,7 @@ export default function Editor() {
   const permissionDraftButtonRef = useRef(null)
   const formatToggleRef = useRef(null)
   const handledWritingFocus = useRef(null)
+  const handledPassage = useRef(null)
   useEditorStickyOffsets(topbarRef, statusRef)
   const [renameEntry, setRenameEntry] = useState(null)
   const [sharing, setSharing] = useState(false)
@@ -197,7 +199,7 @@ export default function Editor() {
     queueMicrotask(() => trigger.current?.focus({ preventScroll: true }))
   }
   function returnToSource() {
-    navigate(returnTarget.path, { state: { returnDocumentId: docId } })
+    navigate(returnTarget.path, { state: { returnDocumentId: docId, returnDocumentPassage: Boolean(passageQuery) } })
   }
   function retryOpeningDocument() {
     documentMain.current?.focus({ preventScroll: true })
@@ -239,12 +241,17 @@ export default function Editor() {
     document.title = permission > 0 && title ? `${title} · CoPage` : '文档 · CoPage'
   }, [title, permission])
   useEffect(() => setDraftDownloadNotice(''), [docId])
-  const openFind = useCallback(() => {
+  const openFind = useCallback(initialQuery => {
     setToolsOpen(false)
-    startDocumentFind()
+    startDocumentFind(initialQuery)
     setShowFind(true)
     setFindFocusEpoch(value => value + 1)
   }, [startDocumentFind])
+  useEffect(() => {
+    if (!passageQuery || handledPassage.current === location.key || !isConnected || permission <= 0 || recoveryDraft || !pageSession.current()) return
+    handledPassage.current = location.key
+    if (!showFind) openFind(passageQuery)
+  }, [isConnected, location.key, openFind, pageSession, passageQuery, permission, recoveryDraft, showFind])
   function closeFind() {
     closeDocumentFind()
     setShowFind(false)
@@ -311,7 +318,7 @@ export default function Editor() {
         </div>
         <Space className="editor-actions" size={4}>
           {permission > 0 && <Tooltip title="文档内查找（Ctrl/⌘+F）"><Button ref={findButtonRef} type="text" aria-label="文档内查找"
-            icon={<SearchOutlined aria-hidden="true" />} onClick={openFind}><span className="editor-action-label">查找</span></Button></Tooltip>}
+            icon={<SearchOutlined aria-hidden="true" />} onClick={() => openFind()}><span className="editor-action-label">查找</span></Button></Tooltip>}
           {permission > 0 && <Tooltip title="分享链接"><Button ref={shareButtonRef} type="text" aria-label="分享链接" icon={<ShareAltOutlined aria-hidden="true" />}
             onClick={() => setSharing(true)}><span className="editor-action-label">分享</span></Button></Tooltip>}
           <Dropdown trigger={['click']} autoFocus open={toolsOpen} onOpenChange={setToolsOpen} menu={{ items: tools, onClick: selectTool }}>

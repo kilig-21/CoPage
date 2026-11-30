@@ -10,10 +10,7 @@ export default function DocumentFindPanel({ state, permission, focusEpoch, onQue
   const [replaceOpen, setReplaceOpen] = useState(false)
   const [replacement, setReplacement] = useState('')
   const replaceVisible = permission === 2 && replaceOpen
-  useEffect(() => {
-    queryRef.current?.focus({ cursor: 'all', preventScroll: true })
-    onReveal()
-  }, [focusEpoch, onReveal])
+  useEffect(() => { queryRef.current?.focus({ cursor: 'all', preventScroll: true }) }, [focusEpoch])
   useLayoutEffect(() => {
     if (replaceVisible === previousReplaceVisible.current) return
     previousReplaceVisible.current = replaceVisible

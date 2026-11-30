@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { documentHref, documentReturn } from './documents.js'
+import { documentHref, documentPassageQuery, documentReturn } from './documents.js'
 import { safeReturnPath } from '../auth/session.js'
 
 test('打开文档、刷新与登录返回保留来源的中文关键词、分页和锚点', () => {
@@ -23,6 +23,25 @@ test('返回入口说明真实来源，私人模板与内置模板区分', () =>
   for (const [from, label] of Object.entries(labels)) {
     const href = documentHref(26, from)
     assert.deepEqual(documentReturn(href.slice(href.indexOf('?'))), { path: from, label })
+  }
+})
+
+test('定位正文沿用搜索关键词、原分页和返回位置，普通文档链接不打开查找', () => {
+  const keyword = '校刊 & 交接😀'
+  const source = '/search?' + new URLSearchParams({ q: keyword, page: '2' }) + '#results'
+  const passage = documentHref(26, source, { locatePassage: true })
+  assert.equal(safeReturnPath(passage), passage)
+  assert.equal(documentReturn(passage.slice(passage.indexOf('?'))).path, source)
+  assert.equal(documentPassageQuery(passage.slice(passage.indexOf('?'))), keyword)
+  const normal = documentHref(26, source)
+  assert.equal(documentPassageQuery(normal.slice(normal.indexOf('?'))), '')
+  assert.equal(documentPassageQuery(passage.slice(passage.indexOf('?')) + '&find=1'), '')
+})
+
+test('非搜索来源或无效关键词没有正文定位入口', () => {
+  for (const source of ['/docs?keyword=a', '/search?q=a&q=b', '/search?q=', '/search?q=a%00b', '/search?q=a%0Ab', '/search?q=' + 'a'.repeat(101)]) {
+    assert.equal(documentHref(26, source, { locatePassage: true }), null)
+    assert.equal(documentPassageQuery('?' + new URLSearchParams({ returnTo: source, find: '1' })), '')
   }
 })
 

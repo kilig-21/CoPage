@@ -166,8 +166,12 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
   publish()
   return {
     setQuery,
-    start() {
+    start(initialQuery) {
       opened = true
+      if (typeof initialQuery === 'string') {
+        setQuery(initialQuery, false)
+        return
+      }
       const selection = quill.getSelection()
       const text = selection?.length && selection.length <= 200
         ? quill.getText(selection.index, selection.length) : ''

@@ -16,12 +16,30 @@ function sourcePath(path) {
     ? '返回我的模板' : sources[route] } : null
 }
 
-export function documentHref(docId, from) {
+function searchPassageQuery(path) {
+  const [routeAndQuery] = path.split('#', 1)
+  const marker = routeAndQuery.indexOf('?')
+  if (marker < 0 || routeAndQuery.slice(0, marker) !== '/search') return ''
+  const values = new URLSearchParams(routeAndQuery.slice(marker + 1)).getAll('q')
+  const query = values.length === 1 ? values[0].trim() : ''
+  return query.length <= 100 && !query.includes('\0') && !query.includes('\n') && !query.includes('\r') ? query : ''
+}
+
+export function documentHref(docId, from, { locatePassage = false } = {}) {
   const source = sourcePath(from)
-  return '/docs/' + docId + (source ? '?' + new URLSearchParams({ returnTo: source.path }).toString() : '')
+  if (locatePassage && (!source || !searchPassageQuery(source.path))) return null
+  if (!source) return '/docs/' + docId
+  const params = new URLSearchParams({ returnTo: source.path })
+  if (locatePassage) params.set('find', '1')
+  return '/docs/' + docId + '?' + params.toString()
 }
 
 export function documentReturn(search) {
   const values = new URLSearchParams(search).getAll('returnTo')
   return (values.length === 1 ? sourcePath(values[0]) : null) || { path: '/docs', label: sources['/docs'] }
+}
+
+export function documentPassageQuery(search) {
+  const flag = new URLSearchParams(search).getAll('find')
+  return flag.length === 1 && flag[0] === '1' ? searchPassageQuery(documentReturn(search).path) : ''
 }

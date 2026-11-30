@@ -55,6 +55,7 @@ export default function useQuillCollab(docId) {
   const exportReadyRef = useRef(null)
   const documentFindRef = useRef(null)
   const revealDocumentMatch = useCallback(() => documentFindRef.current?.refreshSelection(), [])
+  const startDocumentFind = useCallback(query => documentFindRef.current?.start(query), [])
   const [documentFindState, setDocumentFindState] = useState(EMPTY_DOCUMENT_FIND)
   const documentImagesRef = useRef(null)
   const [documentImagesState, setDocumentImagesState] = useState(EMPTY_DOCUMENT_IMAGES)
@@ -854,7 +855,7 @@ export default function useQuillCollab(docId) {
     closeDocumentImages: () => documentImagesRef.current?.pause(),
     saveDocumentImageDescription: (...args) => documentImagesRef.current?.save(...args),
     revealDocumentMatch,
-    startDocumentFind: () => { documentFindRef.current?.start() },
+    startDocumentFind,
     closeDocumentFind: () => { documentFindRef.current?.pause() },
     queryDocument: (query, caseSensitive, selectMatches) => documentFindRef.current?.setQuery(query, caseSensitive, selectMatches),
     nextDocumentMatch: step => documentFindRef.current?.next(step),

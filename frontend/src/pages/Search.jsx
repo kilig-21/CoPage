@@ -133,7 +133,8 @@ export default function Search() {
                 part.highlighted ? <mark key={index}>{part.text}</mark> : part.text)}</span>
               <ArrowRightOutlined aria-hidden="true" />
             </Link></h2>
-            <SearchExcerpt snippet={item.snippet} title={item.title} />
+            <SearchExcerpt snippet={item.snippet} title={item.title} documentId={item.id}
+              passageHref={documentHref(item.id, sourcePath, { locatePassage: true })} />
             <div className="search-result-metadata">
               <Tag>{item.isOwner === true ? '所有者' : item.permission === 2 ? '可编辑' : item.permission === 1 ? '只读' : '打开后查看权限'}</Tag>
               <Typography.Text type="secondary" className="search-result-owner">所有者：{typeof item.ownerName === 'string' && item.ownerName.trim()

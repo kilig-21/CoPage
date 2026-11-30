@@ -4,13 +4,15 @@ import { useLocation } from 'react-router-dom'
 export default function useDocumentReturnFocus(ready) {
   const location = useLocation()
   const documentId = location.state?.returnDocumentId
+  const passage = location.state?.returnDocumentPassage === true
   const handled = useRef(null)
 
   useLayoutEffect(() => {
     if (!ready || !Number.isSafeInteger(documentId) || documentId <= 0 || handled.current === location.key) return
     handled.current = location.key
     const main = document.getElementById('workspace-main')
-    const link = main?.querySelector(`a[data-document-id="${documentId}"]`)
+    const passageLink = passage && main?.querySelector(`a[data-document-passage-id="${documentId}"]`)
+    const link = passageLink || main?.querySelector(`a[data-document-id="${documentId}"]`)
     if (!link) return
 
     const active = document.activeElement
@@ -23,5 +25,5 @@ export default function useDocumentReturnFocus(ready) {
       link.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
     }
     link.focus({ preventScroll: true })
-  }, [documentId, location.key, ready])
+  }, [documentId, location.key, passage, ready])
 }

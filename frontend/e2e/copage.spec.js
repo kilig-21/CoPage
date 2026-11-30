@@ -1692,7 +1692,7 @@ test('search returns a saved document from a body-only keyword', async ({ page, 
   await page.goto('/search')
   const query = page.getByRole('textbox', { name: '搜索标题和正文' })
   await query.fill(marker)
-  const hit = page.getByRole('region', { name: '搜索结果' }).getByRole('link', { name: docTitle })
+  const hit = page.getByRole('region', { name: '搜索结果' }).getByRole('link', { name: docTitle, exact: true })
   await expect(async () => {
     await query.press('Enter')
     await expect(hit).toBeVisible({ timeout: 1_500 })
@@ -1700,6 +1700,68 @@ test('search returns a saved document from a body-only keyword', async ({ page, 
   await page.screenshot({ path: testInfo.outputPath('search-result.png') })
   await hit.click()
   await expect(editor(page)).toContainText(marker)
+})
+
+test('search locates a deep body passage and returns to the invoking result', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const id = await createDocument(page)
+  const docTitle = '校刊归档 ' + fresh()
+  const marker = 'Passage' + fresh()
+  await rename(page, docTitle)
+  await editor(page).click()
+  await page.keyboard.insertText([...Array(40).fill('记录志愿者签到、书目归还与场地整理。'), marker].join('\n'))
+  await expect(editor(page)).toContainText(marker)
+  await expect(saved(page)).toHaveText('所有修改已保存')
+  const searchQuery = page.getByRole('textbox', { name: '搜索标题和正文' })
+  const result = page.getByRole('link', { name: docTitle, exact: true })
+  const locate = page.getByRole('link', { name: '在正文中定位：' + docTitle, exact: true })
+  const findQuery = page.getByRole('textbox', { name: '查找本文文字' })
+  const searchPath = '/search?' + new URLSearchParams({ q: marker })
+  await page.goto('/search')
+  await searchQuery.fill(marker)
+  await expect(async () => {
+    await searchQuery.press('Enter')
+    await expect(locate).toBeVisible({ timeout: 1_500 })
+  }).toPass({ timeout: 30_000, intervals: [500, 1_000, 2_000] })
+
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 480 : 850 })
+    await page.goto(searchPath)
+    let release
+    const delayed = new Promise(resolve => { release = resolve })
+    await page.route(url => url.pathname === `/api/doc/${id}`, async route => {
+      await delayed
+      await route.fulfill({ status: 503, json: { code: 503, message: '正文暂时无法加载' } })
+    }, { times: 1 })
+    try {
+      await locate.press('Enter')
+      await expect(page.getByText('正在读取正文…')).toBeVisible()
+      await expect(findQuery).toHaveCount(0)
+    } finally {
+      release()
+    }
+    await expect(page.getByRole('heading', { name: '文档加载失败' })).toBeVisible()
+    await expect(findQuery).toHaveCount(0)
+    await page.getByRole('button', { name: '重试加载' }).press('Enter')
+    await expect(findQuery).toBeFocused()
+    await expect(findQuery).toHaveValue(marker)
+    await expect(page.locator('.document-find-count')).toHaveText('1 / 1')
+    await expect(editor(page).getByText(marker, { exact: true })).toBeInViewport({ ratio: 1 })
+    await page.getByRole('button', { name: '返回搜索结果' }).press('Enter')
+    await expect(searchQuery).toHaveValue(marker)
+    await expect(locate).toBeFocused()
+    await result.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await expect(findQuery).toHaveCount(0)
+  }
+
+  const staleSearch = '/search?q=此前段落已经移除'
+  await page.goto(`/docs/${id}?` + new URLSearchParams({ returnTo: staleSearch, find: '1' }))
+  await expect(findQuery).toHaveValue('此前段落已经移除')
+  await expect(page.locator('.document-find-count')).toHaveText('没有匹配的文字')
+  await page.goto('/search?' + new URLSearchParams({ q: docTitle }))
+  await expect(result).toBeVisible()
+  await expect(locate).toHaveCount(0)
 })
 
 test('keyboard pagination and retry resume at the search results', async ({ page, request }) => {
