@@ -860,6 +860,14 @@ export default function useQuillCollab(docId) {
     queryDocument: (query, caseSensitive, selectMatches) => documentFindRef.current?.setQuery(query, caseSensitive, selectMatches),
     nextDocumentMatch: step => documentFindRef.current?.next(step),
     replaceDocumentMatch: (replacement, all) => documentFindRef.current?.replace(replacement, all),
+    focusEditorAtHeading: heading => {
+      const quill = quillRef.current
+      if (!quill?.isEnabled() || !quill.root.contains(heading)) return false
+      const line = Quill.find(heading)
+      if (!line) return false
+      quill.setSelection(quill.getIndex(line), 0, 'silent')
+      return true
+    },
     focusDocumentEditor: ({ onlyBlank = false } = {}) => {
       const quill = quillRef.current
       if (!onlyBlank || (quill?.isEnabled() && quill.getLength() === 1)) quill?.focus()

@@ -1072,6 +1072,67 @@ test('formatting a selection deep in a document keeps it in view at desktop and 
   }
 })
 
+test('the document outline navigates by headings without editing the document', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const headers = { Authorization: `Bearer ${token}` }
+  const headings = ['活动目标', '志愿者排班', '图书交接', '活动收尾']
+  const ops = headings.flatMap((name, index) => [
+    { insert: name }, { insert: '\n', attributes: { header: index === 0 || index === 3 ? 1 : index + 1 } },
+    { insert: '请确认签到、场地安排及资料交接。\n'.repeat(12) },
+  ])
+  const response = await request.post(`${backend}/api/doc/import`, {
+    headers: { ...headers, 'Idempotency-Key': randomUUID() },
+    multipart: { file: { name: '目录.copage.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ format: 'copage', version: 1, title: '活动手册', content: { ops } })) } },
+  })
+  const imported = await response.json()
+  expect(imported.code).toBe(0)
+  const documentPath = `/docs/${imported.data.id}`
+  const dialog = page.getByRole('dialog', { name: '文档目录' })
+  const more = page.getByRole('button', { name: '更多文档操作' })
+  async function openOutline() {
+    await more.press('Enter')
+    await page.getByRole('menuitem', { name: '文档目录' }).press('Enter')
+    await expect(dialog).toBeVisible()
+  }
+
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 480 : 850 })
+    await page.goto(documentPath)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await openOutline()
+    const first = dialog.getByRole('button', { name: headings[0], exact: true })
+    const last = dialog.getByRole('button', { name: headings.at(-1), exact: true })
+    await expect(dialog.getByRole('navigation').getByRole('button')).toHaveText(headings)
+    await expect(dialog.getByRole('button', { name: headings[2], exact: true })).toHaveAttribute('aria-description', '3 级标题')
+    await expect(first).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(more).toBeFocused()
+    await openOutline()
+    await expect(first).toBeFocused()
+    for (const _ of headings.slice(1)) await page.keyboard.press('Tab')
+    await expect(last).toBeFocused()
+    await page.keyboard.press('Enter')
+    const target = editor(page).getByRole('heading', { name: headings.at(-1), exact: true })
+    await expect(dialog).toHaveCount(0)
+    await expect(editor(page)).toBeFocused()
+    await expect.poll(() => target.evaluate(heading => heading.contains(document.getSelection()?.anchorNode))).toBe(true)
+    await expect(target).toBeInViewport({ ratio: 1 })
+    expect(await target.evaluate(element => element.getBoundingClientRect().top)).toBeGreaterThan(
+      await page.locator('.editor-status-row').evaluate(element => element.getBoundingClientRect().bottom),
+    )
+    const stored = await request.get(`${backend}/api/doc/${imported.data.id}`, { headers })
+    expect((await stored.json()).data.revision).toBe(0)
+  }
+
+  await page.goto('/home')
+  await createDocument(page)
+  await openOutline()
+  await expect(dialog.getByText(/正文还没有章节标题/)).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '关闭目录' })).toBeFocused()
+})
+
 test('Escape closes narrow format tools without losing the selected writing', async ({ page, request }) => {
   await page.setViewportSize({ width: 320, height: 480 })
   await login(page, await createAccount(request))

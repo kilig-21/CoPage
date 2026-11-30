@@ -21,6 +21,7 @@ import DraftBackupDownloads from '../components/DraftBackupDownloads'
 import DraftRecoveryModal from '../components/DraftRecoveryModal'
 import DocumentFindPanel from '../components/DocumentFindPanel'
 import DocumentImagesModal from '../components/DocumentImagesModal'
+import DocumentOutline from '../components/DocumentOutline'
 import EditorPresence from '../components/EditorPresence'
 import LazyUserGuide from '../components/LazyUserGuide'
 import PendingCopyHint from '../components/PendingCopyHint'
@@ -66,6 +67,7 @@ export default function Editor() {
   const templateScope = useRef(null)
   const [showFind, setShowFind] = useState(false)
   const [showImages, setShowImages] = useState(false)
+  const [showOutline, setShowOutline] = useState(false)
   const [showGuide, setShowGuide] = useState(false)
   const [toolsOpen, setToolsOpen] = useState(false)
   const [expandedFormatDoc, setExpandedFormatDoc] = useState(null)
@@ -86,7 +88,7 @@ export default function Editor() {
   }, [])
   const { editorHostRef, toolbarHostRef, connection, users, error, loadErrorCode, title, permission, isOwner,
     saveStatus, titleError, refreshTitle, retryLoad, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, dismissSkippedDraftNotice, recoverDraft, discardDraft, canRestoreHistory, canExportDocument, documentFindState, startDocumentFind, closeDocumentFind, queryDocument, nextDocumentMatch, replaceDocumentMatch, focusDocumentEditor, revealDocumentMatch,
-    documentImagesState, startDocumentImages, closeDocumentImages, saveDocumentImageDescription,
+    documentImagesState, startDocumentImages, closeDocumentImages, saveDocumentImageDescription, focusEditorAtHeading,
     draftWriteFailed, getPendingDraftBackup } = useQuillCollab(docId)
   useLayoutEffect(() => {
     if (showFind) revealDocumentMatch()
@@ -117,6 +119,7 @@ export default function Editor() {
   templateScope.current = { docId, permission, routeKey: location.key }
   const displayTitle = title || '协同文档 #' + id
   const documentTools = [
+    { key: 'outline', label: '文档目录' },
     ...(permission === 2 ? [{ key: 'rename', label: '重命名' }] : []),
     { key: 'history', label: '历史版本' }, { key: 'copy', label: '创建副本' },
     { key: 'images', label: '图片说明' },
@@ -136,7 +139,7 @@ export default function Editor() {
     if (key === 'template') { setSavingTemplate(templateContext()); return }
     if (key === 'rename') { setRenameEntry({ docId, source: 'menu' }); return }
     const actions = { history: setShowHistory, copy: setShowCopy,
-      export: setShowExport, print: setShowPrint, guide: setShowGuide }
+      export: setShowExport, print: setShowPrint, guide: setShowGuide, outline: setShowOutline }
     actions[key]?.(true)
   }
   function managementContext(fromShare) {
@@ -205,6 +208,33 @@ export default function Editor() {
     documentMain.current?.focus({ preventScroll: true })
     retryLoad()
   }
+  function closeOutline() {
+    setShowOutline(false)
+    requestAnimationFrame(() => toolsButtonRef.current?.focus({ preventScroll: true }))
+  }
+  function jumpToHeading(heading) {
+    setShowOutline(false)
+    requestAnimationFrame(() => {
+      const main = documentMain.current
+      if (!main || !pageSession.current()) return
+      if (!main.contains(heading)) {
+        message.info('此章节已变更，可重新打开目录查看。')
+        toolsButtonRef.current?.focus({ preventScroll: true })
+        return
+      }
+      if (!focusEditorAtHeading(heading)) {
+        heading.tabIndex = -1
+        heading.addEventListener('blur', () => heading.removeAttribute('tabindex'), { once: true })
+        heading.focus({ preventScroll: true })
+      }
+      heading.scrollIntoView({ block: 'start', behavior: 'instant' })
+      const sticky = [topbarRef.current, statusRef.current,
+        main.querySelector('.editor-format-controls'), main.querySelector('[data-document-find-panel]')]
+      const visibleTop = Math.max(...sticky.map(element => element?.getBoundingClientRect().bottom ?? 0)) + 10
+      const overlap = visibleTop - heading.getBoundingClientRect().top
+      if (overlap > 0) window.scrollBy({ top: -overlap, behavior: 'instant' })
+    })
+  }
   function closeFormatOnEscape(event) {
     if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || !formatExpanded) return
     const toggle = formatToggleRef.current
@@ -234,7 +264,7 @@ export default function Editor() {
     if (!isOwner || permission !== 2) changeManagement(null)
   }, [isOwner, permission])
   useEffect(() => {
-    if (permission <= 0) { setShowHistory(false); setShowCopy(false); setSharing(false); setSavingTemplate(null); setTemplateNotice(null); setShowImages(false) }
+    if (permission <= 0) { setShowHistory(false); setShowCopy(false); setSharing(false); setSavingTemplate(null); setTemplateNotice(null); setShowImages(false); setShowOutline(false) }
     if (permission !== 2) setRenameEntry(null)
   }, [permission])
   useEffect(() => {
@@ -266,7 +296,7 @@ export default function Editor() {
   }
   useEffect(() => {
     const shortcut = event => {
-      if (permission <= 0 || recoveryDraft || showingPermissionDraft || renaming || sharing || managing || savingTemplate || showHistory || showExport || showPrint || showCopy || showGuide || showImages ||
+      if (permission <= 0 || recoveryDraft || showingPermissionDraft || renaming || sharing || managing || savingTemplate || showHistory || showExport || showPrint || showCopy || showGuide || showImages || showOutline ||
           event.isComposing || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || !['f', 'p'].includes(event.key.toLowerCase())) return
       event.preventDefault()
       if (event.key.toLowerCase() === 'p') { setToolsOpen(false); setShowPrint(true) }
@@ -274,7 +304,7 @@ export default function Editor() {
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
-  }, [permission, recoveryDraft, showingPermissionDraft, renaming, sharing, managing, savingTemplate, showHistory, showExport, showPrint, showCopy, showGuide, showImages, openFind])
+  }, [permission, recoveryDraft, showingPermissionDraft, renaming, sharing, managing, savingTemplate, showHistory, showExport, showPrint, showCopy, showGuide, showImages, showOutline, openFind])
   function saveRawDrafts() {
     try {
       downloadTextFile(draftRecordsJson(docId, unreadableDrafts), `原始草稿-${docId}.json`, 'application/json;charset=utf-8')
@@ -321,7 +351,8 @@ export default function Editor() {
             icon={<SearchOutlined aria-hidden="true" />} onClick={() => openFind()}><span className="editor-action-label">查找</span></Button></Tooltip>}
           {permission > 0 && <Tooltip title="分享链接"><Button ref={shareButtonRef} type="text" aria-label="分享链接" icon={<ShareAltOutlined aria-hidden="true" />}
             onClick={() => setSharing(true)}><span className="editor-action-label">分享</span></Button></Tooltip>}
-          <Dropdown trigger={['click']} autoFocus open={toolsOpen} onOpenChange={setToolsOpen} menu={{ items: tools, onClick: selectTool }}>
+          <Dropdown trigger={['click']} autoFocus destroyPopupOnHide transitionName="" open={toolsOpen}
+            onOpenChange={setToolsOpen} menu={{ items: tools, onClick: selectTool }}>
             <Button ref={toolsButtonRef} type="text" aria-label="更多文档操作" aria-haspopup="menu" aria-expanded={toolsOpen} icon={<MoreOutlined aria-hidden="true" />}>
               <span className="editor-action-label">更多</span></Button>
           </Dropdown>
@@ -402,6 +433,8 @@ export default function Editor() {
         </section>
       </main>
       {showGuide && <LazyUserGuide initialSection="save" triggerRef={toolsButtonRef} onClose={() => setShowGuide(false)} />}
+      {showOutline && permission > 0 && <DocumentOutline editorHostRef={editorHostRef} editable={permission === 2}
+        triggerRef={toolsButtonRef} onSelect={jumpToHeading} onClose={closeOutline} />}
       {showImages && permission > 0 && <DocumentImagesModal state={documentImagesState} permission={permission}
         onSave={saveDocumentImageDescription} onClose={() => {
           closeDocumentImages(); setShowImages(false)
