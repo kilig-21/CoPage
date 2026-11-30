@@ -81,9 +81,9 @@ test('合法正文的全部替换超出单次片段上限时原文保持不变',
   assert.equal(JSON.stringify(content), before)
 })
 
-function findFixture(canReplace = () => true) {
+function findFixture(canReplace = () => true, initialText = '目标 目标\n') {
   const body = {}, document = { body, activeElement: body, querySelector: () => null, getSelection: () => null }
-  let content = new Delta().insert('目标 目标\n'), selection = null, state = null
+  let content = new Delta().insert(initialText), selection = null, state = null
   const applied = []
   const quill = {
     root: { ownerDocument: document },
@@ -104,8 +104,38 @@ test('关闭后重新查找时，计数对应实际正文选区', () => {
   finder.start(); finder.setQuery('目标'); finder.next()
   assert.equal(quill.getSelection().index, 3)
   finder.pause(); finder.start()
-  assert.equal(state().current, 1)
-  assert.deepEqual(quill.getSelection(), { index: 0, length: 2 })
+  assert.equal(state().current, 2)
+  assert.deepEqual(quill.getSelection(), { index: 3, length: 2 })
+})
+
+test('首开查找保留第二处选中的文字，替换当前只修改这一处', () => {
+  const { quill, finder, state } = findFixture()
+  quill.setSelection(3, 2)
+  finder.start()
+  assert.equal(state().query, '目标')
+  assert.equal(state().current, 2)
+  finder.replace('已核对')
+  assert.equal(quill.getContents().ops[0].insert, '目标 已核对\n')
+})
+
+test('选区属于被省略的重叠匹配时，明确选中匹配之前不能替换当前', () => {
+  const { quill, finder, applied, state } = findFixture(() => true, '哈哈哈哈\n')
+  quill.setSelection(1, 2)
+  finder.start()
+  assert.equal(state().count, 2)
+  assert.equal(state().current, 0)
+  assert.deepEqual(quill.getSelection(), { index: 1, length: 2 })
+  finder.replace('改')
+  assert.equal(applied.length, 0)
+  assert.equal(state().notice, '请选择一处匹配再替换')
+  const remote = new Delta().insert('甲')
+  quill.updateContents(remote, 'api')
+  finder.changed(remote)
+  assert.equal(state().current, 0)
+  finder.next(-1)
+  assert.equal(state().current, 2)
+  finder.replace('改')
+  assert.equal(quill.getContents().ops[0].insert, '甲哈哈改\n')
 })
 
 test('替换再次核对就绪条件，阻止过期按钮提交；放行后使用用户编辑来源', () => {

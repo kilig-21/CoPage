@@ -10,7 +10,10 @@ export default function DocumentFindPanel({ state, permission, focusEpoch, onQue
   const [replaceOpen, setReplaceOpen] = useState(false)
   const [replacement, setReplacement] = useState('')
   const replaceVisible = permission === 2 && replaceOpen
-  useEffect(() => { queryRef.current?.focus({ cursor: 'all', preventScroll: true }) }, [focusEpoch])
+  useEffect(() => {
+    queryRef.current?.focus({ cursor: 'all', preventScroll: true })
+    onReveal()
+  }, [focusEpoch, onReveal])
   useLayoutEffect(() => {
     if (replaceVisible === previousReplaceVisible.current) return
     previousReplaceVisible.current = replaceVisible
@@ -49,7 +52,8 @@ export default function DocumentFindPanel({ state, permission, focusEpoch, onQue
         <Button className="document-find-step" icon={<DownOutlined aria-hidden="true" />} disabled={!state.count}
           aria-label="下一处" title="下一处（Enter）" onClick={() => onNext(1)}><span className="document-find-step-label">下一处</span></Button>
         <Typography.Text className="document-find-count" role="status">{state.query
-          ? state.count ? state.current + ' / ' + state.count : '没有匹配的文字' : '输入文字后查找'}</Typography.Text>
+          ? state.count ? (state.current ? state.current + ' / ' + state.count : '请选择匹配 · 共 ' + state.count + ' 处')
+            : '没有匹配的文字' : '输入文字后查找'}</Typography.Text>
         <Button type={state.caseSensitive ? 'primary' : 'default'} aria-pressed={state.caseSensitive} aria-label="区分大小写"
           title="区分大小写" onClick={() => onQuery(state.query, !state.caseSensitive)}>Aa</Button>
       </div>
@@ -71,7 +75,7 @@ export default function DocumentFindPanel({ state, permission, focusEpoch, onQue
               onQuery(state.query, state.caseSensitive, !queryComposing.current)
             }} />
           <Space wrap>
-            <Button disabled={!state.count || !state.canReplace} onClick={() => onReplace(replacement, false)}>替换当前</Button>
+            <Button disabled={!state.current || !state.canReplace} onClick={() => onReplace(replacement, false)}>替换当前</Button>
             <Button disabled={!state.count || !state.canReplace} onClick={() => onReplace(replacement, true)}>全部替换</Button>
           </Space>
         </div>

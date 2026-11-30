@@ -168,11 +168,18 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
     setQuery,
     start() {
       opened = true
-      recompute(current >= 0 ? matches[current * 2] : 0)
       const selection = quill.getSelection()
-      if (selection?.length && selection.length <= 200) {
-        const text = quill.getText(selection.index, selection.length)
-        if (text && !text.includes('\n') && text !== query) setQuery(text)
+      const text = selection?.length && selection.length <= 200
+        ? quill.getText(selection.index, selection.length) : ''
+      if (text && text.length === selection.length && !text.includes('\n') && !text.includes('\0')) {
+        query = text
+        selectionSuspended = false
+        notice = ''
+        recompute(selection.index)
+        // Overlapping occurrences are omitted. Require the user to choose a match in that case.
+        if (matches[current * 2] !== selection.index) current = -1
+      } else if (current >= 0 || !matches.length) {
+        recompute(current >= 0 ? matches[current * 2] : 0)
       }
       select()
       publish()
@@ -186,13 +193,19 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
     dispose: clearHighlight,
     next(step = 1) {
       const count = matches.length / 2
-      if (count) { current = (current + step + count) % count; select() }
+      if (count) {
+        if (current < 0) current = step < 0 ? count - 1 : 0
+        else current = (current + step + count) % count
+        select()
+      }
       publish()
     },
     changed(delta) {
       if (!opened) { publish(); return }
+      const awaitingChoice = current < 0 && matches.length > 0
       const anchor = current >= 0 ? delta.transformPosition(matches[current * 2], true) : 0
       recompute(anchor)
+      if (awaitingChoice) current = -1
       if (!selectionSuspended) paint()
       publish()
     },
@@ -200,6 +213,7 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
     refreshStatus: publish,
     replace(replacement, all = false) {
       if (!opened || !canReplace() || selectionSuspended) { notice = '当前不能替换，请确认编辑权限并等待同步或输入完成'; publish(); return }
+      if (!all && current < 0) { notice = matches.length ? '请选择一处匹配再替换' : '没有匹配的文字'; publish(); return }
       try {
         const anchor = current >= 0 ? matches[current * 2] : 0
         recompute(anchor)

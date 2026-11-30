@@ -977,6 +977,48 @@ test('document find leaves room to read and opens replacement only when requeste
   }
 })
 
+test('find opens on the selected occurrence and replace current saves only that occurrence', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const word = '校刊交接'
+  const lines = ['开篇·' + word,
+    ...Array.from({ length: 42 }, () => '记录志愿者签到、书目归还与场地整理。'), '收尾·' + word]
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 480 : 850 })
+    await createDocument(page)
+    await editor(page).click()
+    await page.keyboard.insertText(lines.join('\n'))
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    const paragraphs = editor(page).locator('p')
+    const end = paragraphs.last()
+    await end.click()
+    await page.keyboard.press('End')
+    for (const _ of word) await page.keyboard.press('Shift+ArrowLeft')
+    await page.keyboard.press('Control+f')
+    const find = page.getByRole('region', { name: '文档内查找与替换' })
+    const query = find.getByRole('textbox', { name: '查找本文文字' })
+    await expect(query).toBeFocused()
+    await expect(query).toHaveValue(word)
+    await expect(find.getByRole('status')).toHaveText('2 / 2')
+    await expect(end).toBeInViewport({ ratio: 1 })
+    await query.press('Enter')
+    await expect(find.getByRole('status')).toHaveText('1 / 2')
+    await query.press('Shift+Enter')
+    await expect(find.getByRole('status')).toHaveText('2 / 2')
+    await query.press('Escape')
+    await page.keyboard.press('Control+f')
+    await expect(find.getByRole('status')).toHaveText('2 / 2')
+    await find.getByRole('button', { name: '替换', exact: true }).press('Enter')
+    await find.getByRole('textbox', { name: '替换为', exact: true }).fill('交接已核对')
+    await find.getByRole('button', { name: '替换当前', exact: true }).press('Enter')
+    await expect(end).toHaveText('收尾·交接已核对')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await page.reload()
+    await expect(paragraphs.first()).toHaveText('开篇·' + word)
+    await expect(end).toHaveText('收尾·交接已核对')
+    await page.getByRole('button', { name: '返回文档列表' }).press('Enter')
+  }
+})
+
 test('formatting a selection deep in a document keeps it in view at desktop and narrow widths', async ({ page, request }) => {
   await login(page, await createAccount(request))
   await createDocument(page)
