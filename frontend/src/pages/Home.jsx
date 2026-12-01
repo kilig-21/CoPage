@@ -29,6 +29,9 @@ export default function Home() {
   const { creating, createBlankDocument, openCreatedDocument, creationIdentity } = useBlankDocumentCreation()
   const [data, setData] = useState(null)
   useDocumentReturnFocus(Boolean(data))
+  const recent = data?.recent ?? []
+  const titleCounts = new Map()
+  for (const doc of recent) titleCounts.set(doc.title, (titleCounts.get(doc.title) ?? 0) + 1)
   const [profile, setProfile] = useState(null)
   const [profileLoading, setProfileLoading] = useState(true)
   const [profileError, setProfileError] = useState('')
@@ -172,22 +175,28 @@ export default function Home() {
           </div>}
           {error && <Alert type="error" showIcon message={error}
             action={<Button onClick={retryRecentDocuments}>重试文档概览</Button>} />}
-          {data?.recent.length > 0 && <ul className="cp-recent-list">
-            {data.recent.map(doc => <li key={doc.id}>
-              <Link className="cp-recent-link" to={documentHref(doc.id, sourcePath)} data-document-id={doc.id}>
-                <FileTextOutlined className="cp-recent-document-icon" aria-hidden="true" />
-                <span className="cp-recent-document-text">
-                  <strong>{doc.title}</strong>
-                  <span className="cp-recent-document-meta">
-                    <span>{doc.isOwner ? '我创建的' : doc.permission === 2 ? '可编辑' : '只读'}</span>
-                    {!doc.isOwner && <span>{typeof doc.ownerName === 'string' && doc.ownerName.trim() ? doc.ownerName
-                      : Number.isSafeInteger(doc.ownerId) && doc.ownerId > 0 ? '用户 #' + doc.ownerId : '所有者暂不可用'}</span>}
-                    <DocumentUpdatedAt value={doc.updateTime} />
+          {recent.length > 0 && <ul className="cp-recent-list">
+            {recent.map(doc => {
+              const titleId = `recent-document-title-${doc.id}`
+              const metaId = `recent-document-meta-${doc.id}`
+              return <li key={doc.id}>
+                <Link className="cp-recent-link" to={documentHref(doc.id, sourcePath)} data-document-id={doc.id}
+                  aria-labelledby={titleId} aria-describedby={metaId}>
+                  <FileTextOutlined className="cp-recent-document-icon" aria-hidden="true" />
+                  <span className="cp-recent-document-text">
+                    <strong id={titleId}>{doc.title}</strong>
+                    <span id={metaId} className="cp-recent-document-meta">
+                      <span>{doc.isOwner ? '我创建的' : doc.permission === 2 ? '可编辑' : '只读'}</span>
+                      {titleCounts.get(doc.title) > 1 && <span className="cp-recent-document-id">文档 #{doc.id}</span>}
+                      {!doc.isOwner && <span>{typeof doc.ownerName === 'string' && doc.ownerName.trim() ? doc.ownerName
+                        : Number.isSafeInteger(doc.ownerId) && doc.ownerId > 0 ? '用户 #' + doc.ownerId : '所有者暂不可用'}</span>}
+                      <DocumentUpdatedAt value={doc.updateTime} />
+                    </span>
                   </span>
-                </span>
-                <ArrowRightOutlined className="cp-recent-arrow" aria-hidden="true" />
-              </Link>
-            </li>)}
+                  <ArrowRightOutlined className="cp-recent-arrow" aria-hidden="true" />
+                </Link>
+              </li>
+            })}
           </ul>}
           {data?.recent.length === 0 && <p className="cp-workbench-empty">新建一篇文档，或请同伴与你共享文档。</p>}
           {data && <div className="cp-document-counts" aria-label="文档概览">

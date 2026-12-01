@@ -358,6 +358,52 @@ test('workbench recent document retries keep keyboard focus and announce the out
   }
 })
 
+test('workbench distinguishes same-title recent documents and returns to the chosen row', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const duplicateTitle = '校园阅读节｜现场协调与读者接待安排'
+  const uniqueTitle = '校园阅读节｜志愿者联络表'
+  const ids = []
+  for (const title of [uniqueTitle, duplicateTitle, duplicateTitle]) {
+    const response = await request.post(`${backend}/api/doc`, {
+      headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() }, data: { title },
+    })
+    expect(response.status()).toBe(200)
+    const result = await response.json()
+    expect(result.code).toBe(0)
+    ids.push(result.data.id)
+  }
+  const [unique, first, second] = ids
+  const recent = page.getByRole('region', { name: '最近文档', exact: true })
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.reload()
+    const duplicates = recent.getByRole('link', { name: duplicateTitle, exact: true })
+    await expect(duplicates).toHaveCount(2)
+    for (const id of [first, second]) {
+      const link = duplicates.and(recent.locator(`[data-document-id="${id}"]`))
+      await expect(link).toHaveAccessibleDescription(new RegExp(`我创建的 文档 #${id} `))
+      await expect(link.getByText(`文档 #${id}`, { exact: true })).toBeVisible()
+    }
+    const distinct = recent.getByRole('link', { name: uniqueTitle, exact: true })
+    await expect(distinct).toHaveAttribute('data-document-id', String(unique))
+    await expect(distinct.getByText(/^文档 #/)).toHaveCount(0)
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+
+    await duplicates.first().scrollIntoViewIfNeeded()
+    await duplicates.first().focus()
+    await page.keyboard.press('Tab')
+    const target = duplicates.last()
+    await expect(target).toBeFocused()
+    const targetId = await target.getAttribute('data-document-id')
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(new RegExp(`/docs/${targetId}\\?`))
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await page.goBack()
+    await expect(recent.locator(`[data-document-id="${targetId}"]`)).toBeFocused()
+  }
+})
+
 test('share and collaborator dialogs keep keyboard focus at desktop and narrow widths', async ({ page, request }) => {
   await login(page, await createAccount(request))
   await createDocument(page)

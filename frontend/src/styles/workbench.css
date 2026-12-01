@@ -124,6 +124,7 @@
 .cp-recent-document-text { min-width: 0; overflow-wrap: anywhere; }
 .cp-recent-document-text strong { display: block; font-size: var(--cp-type-label); line-height: 1.5; }
 .cp-recent-document-meta { display: flex; flex-wrap: wrap; gap: 0 12px; color: var(--cp-muted); font-size: 12px; }
+.cp-recent-document-id { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cp-recent-arrow { color: var(--cp-accent); transition: transform 160ms ease; }
 .cp-recent-link:hover .cp-recent-arrow { transform: translateX(3px); }
 .cp-document-counts { display: flex; flex-wrap: wrap; gap: 0 24px; padding-top: 4px; }
