@@ -1320,7 +1320,34 @@ test('a shared chapter opens after login and permission checks and handles an ol
   await expect(field).toHaveValue(new RegExp(`/docs/${id}#section=[a-f0-9]{32}$`))
   const address = await field.inputValue()
   expect(address).not.toContain(encodeURIComponent(chapter))
-  await page.setViewportSize({ width: 320, height: 480 })
+  const collaborators = page.getByRole('dialog', { name: /^协作者管理/ })
+  for (const [width, height] of [[1280, 850], [320, 480]]) {
+    await page.setViewportSize({ width, height })
+    let release
+    if (width === 320) {
+      const pending = new Promise(resolve => { release = resolve })
+      await page.route(`**/api/doc/${id}/collaborators`, async route => {
+        await pending
+        await route.fulfill({ status: 503, json: { code: 503, message: '协作者名单暂时无法加载' } })
+      }, { times: 1 })
+    }
+    try {
+      await share.getByRole('button', { name: '设置协作者权限' }).press('Enter')
+      await expect(collaborators).toBeVisible()
+      await expect(share).toBeHidden()
+      await expect(page.getByRole('dialog')).toHaveCount(1)
+      if (release) await expect(collaborators.getByRole('status')).toHaveText('正在读取协作者名单…')
+      else await expect(collaborators.getByText('尚未添加协作者')).toBeVisible()
+    } finally {
+      release?.()
+    }
+    if (width === 320) await expect(collaborators.getByRole('alert')).toContainText('协作者名单暂时无法加载')
+    await collaborators.getByRole('button', { name: '返回分享' }).press('Enter')
+    await expect(page.getByRole('dialog')).toHaveCount(1)
+    await expect(share.getByRole('button', { name: '复制链接' })).toBeFocused()
+    await expect(scope).toHaveValue(chapter)
+    await expect(field).toHaveValue(address)
+  }
   await expect(share.getByRole('button', { name: /^关\s*闭$/ })).toBeInViewport({ ratio: 1 })
 
   await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {

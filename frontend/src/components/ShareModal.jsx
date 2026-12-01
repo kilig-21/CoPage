@@ -3,7 +3,7 @@ import { Alert, Button, Input, Modal, Space, Typography } from 'antd'
 import { focusDialogControl, useDialogEscapeFallback } from './dialogFocus'
 import { sectionFingerprint, uniqueSectionHeadings } from '../editor/documentHeadings'
 
-export default function ShareModal({ docId, isOwner, getHeadings, onManage, onClose, managementError = '' }) {
+export default function ShareModal({ open, docId, isOwner, getHeadings, onManage, onClose, managementError = '' }) {
   const [copyState, setCopyState] = useState('idle')
   const [headings] = useState(() => globalThis.crypto?.subtle ? uniqueSectionHeadings(getHeadings()) : [])
   const [section, setSection] = useState({ label: '', fingerprint: '', error: false })
@@ -13,7 +13,7 @@ export default function ShareModal({ docId, isOwner, getHeadings, onManage, onCl
   const documentLink = new URL('/docs/' + docId, window.location.origin).href
   const link = !section.label ? documentLink : section.fingerprint ? `${documentLink}#section=${section.fingerprint}` : ''
   const preparing = Boolean(section.label && !section.fingerprint && !section.error)
-  useDialogEscapeFallback(onClose)
+  useDialogEscapeFallback(onClose, () => open)
 
   async function chooseSection(label) {
     const current = ++attempt.current
@@ -43,7 +43,8 @@ export default function ShareModal({ docId, isOwner, getHeadings, onManage, onCl
       }
     }
   }
-  return <Modal className="document-share-modal" open title="分享文档链接" transitionName="" maskTransitionName=""
+  return <Modal className="document-share-modal" open={open} title="分享文档链接" transitionName="" maskTransitionName=""
+    focusTriggerAfterClose={false}
     afterOpenChange={open => { if (open) focusDialogControl(copyButton.current) }}
     onCancel={onClose} footer={<Button onClick={onClose}>关闭</Button>}>
     <Typography.Paragraph>接收者需登录，并获得这篇文档的查看或编辑权限。</Typography.Paragraph>
