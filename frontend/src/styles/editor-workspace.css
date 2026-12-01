@@ -220,6 +220,7 @@
 .document-images-modal .ant-alert { margin-block: 12px; }
 .document-images-feedback { position: sticky; top: 0; z-index: 1; padding-bottom: 12px; background: var(--cp-surface); }
 .document-images-feedback .ant-alert, .document-images-feedback .ant-typography { margin: 0; }
+.document-images-draft-count { margin-block: 0 12px; color: var(--cp-muted); font-size: var(--cp-type-meta); }
 @media (max-width: 600px), (max-height: 600px) {
   .document-images-modal { top: 16px; padding-bottom: 16px; }
   .document-images-modal .ant-modal-body { max-height: calc(100dvh - 172px); }

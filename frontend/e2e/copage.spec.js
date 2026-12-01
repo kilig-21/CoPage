@@ -2988,10 +2988,7 @@ test('editor output dialogs close to their menu trigger without changing print s
   }
 })
 
-test('print preview follows the active image node and recovers from a failed image read', async ({ page, request }) => {
-  await login(page, await createAccount(request))
-  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
-  const headers = { Authorization: 'Bearer ' + token }
+async function uploadCheckerImage(request, headers) {
   const checker = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAqklEQVR4nO3XsQlCQRAA0dnpxQosxXYMjezJEj72YgU2oJHBOXAvXDY4OFiYeT3vfHK+nT/Oj+vxV/sSJ3ESJ3ESJ3ESN6fLI3Hvjy/7+R+QOImTOImTOImb3QOLSZzESZzESZzEze6BxSRO4iRO4iRO4mb3wGISJ3ESJ3ESJ3Gze2AxiZM4iZM4iZO42T2wmMRJnMRJnMRJ3OweWEziJE7iJE7iXP2AX70Bq9JieVC1JQMAAAAASUVORK5CYII=',
     'base64',
@@ -3000,7 +2997,164 @@ test('print preview follows the active image node and recovers from a failed ima
     headers, multipart: { file: { name: 'checker.png', mimeType: 'image/png', buffer: checker } },
   })
   expect(upload.status()).toBe(200)
-  const imageUrl = (await upload.json()).data.url
+  const result = await upload.json()
+  expect(result.code).toBe(0)
+  return result.data.url
+}
+
+async function createImageDescriptionFixture(page, request) {
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const headers = { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() }
+  const image = await uploadCheckerImage(request, headers)
+  const source = {
+    format: 'copage', version: 1, title: '读书节图文记录', content: { ops: [
+      { insert: '图一：现场记录\n' }, { insert: { image }, attributes: { alt: '第一张原说明' } },
+      { insert: '\n图二：资料归档\n' }, { insert: { image }, attributes: { alt: '第二张原说明' } }, { insert: '\n' },
+    ] },
+  }
+  const imported = await request.post(`${backend}/api/doc/import`, { headers, multipart: {
+    file: { name: 'images.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(source)) },
+  } })
+  const result = await imported.json()
+  expect(result.code).toBe(0)
+  return result.data.id
+}
+
+test('image descriptions keep separate drafts while switching and confirm before discarding them', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const dialog = page.getByRole('dialog', { name: '图片说明' })
+  const choice = dialog.getByRole('combobox', { name: '选择本文图片' })
+  const input = dialog.getByRole('textbox', { name: '图片内容说明' })
+  const save = dialog.getByRole('button', { name: '保存说明' })
+  const close = dialog.getByRole('button', { name: /^关\s*闭$/ })
+  const keep = dialog.getByRole('button', { name: '继续编辑' })
+  const discard = dialog.getByRole('button', { name: '放弃并关闭' })
+  const first = '志愿者在签到桌旁核对名册'
+  const second = '归档袋按日期和场次排列'
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    const id = await createImageDescriptionFixture(page, request)
+    await page.goto('/docs/' + id)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await tool(page, '图片说明')
+    await expect(input).toHaveValue('第一张原说明')
+    await input.fill(first)
+    await choice.selectOption({ index: 1 })
+    await expect(input).toHaveValue('第二张原说明')
+    await input.fill(second)
+    await choice.selectOption({ index: 0 })
+    await expect(input).toHaveValue(first)
+    await expect(choice.getByRole('option', { name: /未保存说明/ })).toHaveCount(2)
+    await expect(dialog.getByText('未保存说明 · 2 张')).toBeVisible()
+    await expect(dialog.locator('.document-image-preview img')).toHaveJSProperty('naturalWidth', 64)
+    await save.press('Enter')
+    const images = editor(page).locator('img')
+    await expect(images.nth(0)).toHaveAttribute('alt', first)
+    await expect(images.nth(1)).toHaveAttribute('alt', '第二张原说明')
+
+    await choice.selectOption({ index: 1 })
+    await expect(input).toHaveValue(second)
+    await expect(dialog.getByText('未保存说明 · 1 张')).toBeVisible()
+    await input.press('Escape')
+    await expect(keep).toBeFocused()
+    await expect(dialog.getByText('关闭会放弃 1 张图片的未保存说明。')).toBeVisible()
+    await expect(discard).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+    await page.keyboard.press('Escape')
+    await expect(input).toBeFocused()
+    await expect(input).toHaveValue(second)
+    await expect(save).toBeEnabled()
+    await save.press('Enter')
+    await expect(images.nth(1)).toHaveAttribute('alt', second)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await close.press('Enter')
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('button', { name: '更多文档操作' })).toBeFocused()
+    await page.reload()
+    await expect(images.nth(0)).toHaveAttribute('alt', first)
+    await expect(images.nth(1)).toHaveAttribute('alt', second)
+
+    await tool(page, '图片说明')
+    await input.fill('准备放弃的临时文字')
+    await close.press('Enter')
+    await expect(keep).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(input).toHaveValue('准备放弃的临时文字')
+    await close.press('Enter')
+    await discard.press('Enter')
+    await expect(dialog).toBeHidden()
+    await tool(page, '图片说明')
+    await expect(input).toHaveValue(first)
+  }
+
+  await page.goto('/docs')
+  await createDocument(page)
+  await tool(page, '图片说明')
+  await expect(dialog.getByText(/本文暂时没有图片/)).toBeVisible()
+  await expect(save).toBeDisabled()
+})
+
+test('held image descriptions survive remote changes and removal without writing to the other image', async ({ page, browser, request }) => {
+  const author = await createAccount(request)
+  const teammate = await createAccount(request)
+  await login(page, author)
+  const id = await createImageDescriptionFixture(page, request)
+  await grantEditor(page, request, id, teammate.username)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('/docs/' + id)
+  await expect(saved(page)).toHaveText('所有修改已保存')
+  await tool(page, '图片说明')
+  const dialog = page.getByRole('dialog', { name: '图片说明' })
+  const choice = dialog.getByRole('combobox', { name: '选择本文图片' })
+  const input = dialog.getByRole('textbox', { name: '图片内容说明' })
+  const save = dialog.getByRole('button', { name: '保存说明' })
+  await input.fill('我对第一张的说明草稿')
+  await choice.selectOption({ index: 1 })
+  await input.fill('还需保留第二张的文字')
+
+  const context = await browser.newContext()
+  try {
+    const peer = await context.newPage()
+    await login(peer, teammate)
+    await peer.goto('/docs/' + id)
+    await expect(saved(peer)).toHaveText('所有修改已保存')
+    await tool(peer, '图片说明')
+    const peerDialog = peer.getByRole('dialog', { name: '图片说明' })
+    await peerDialog.getByRole('textbox', { name: '图片内容说明' }).fill('同伴刚保存的说明')
+    await peerDialog.getByRole('button', { name: '保存说明' }).press('Enter')
+    await expect(editor(page).locator('img').first()).toHaveAttribute('alt', '同伴刚保存的说明')
+    await choice.selectOption({ index: 0 })
+    await expect(input).toHaveValue('我对第一张的说明草稿')
+    await expect(dialog.getByText('说明已更新，当前输入保留。', { exact: true })).toBeVisible()
+    await expect(save).toBeDisabled()
+    await dialog.getByRole('button', { name: '读取最新说明' }).press('Enter')
+    await expect(input).toHaveValue('同伴刚保存的说明')
+
+    await peerDialog.getByRole('button', { name: /^关\s*闭$/ }).press('Enter')
+    await editor(peer).click()
+    await peer.keyboard.press('Control+End')
+    await peer.keyboard.press('Backspace')
+    await expect(editor(peer).locator('img')).toHaveCount(1)
+    await expect(saved(peer)).toHaveText('所有修改已保存')
+    const removed = choice.getByRole('option', { name: /已移除图片/ })
+    await expect(removed).toHaveCount(1)
+    await choice.selectOption(await removed.getAttribute('value'))
+    await expect(input).toHaveValue('还需保留第二张的文字')
+    await expect(dialog.getByText(/图片已被移除或替换，当前输入保留/)).toBeVisible()
+    await expect(save).toBeDisabled()
+    await expect(editor(page).locator('img')).toHaveCount(1)
+    await expect(editor(page).locator('img').first()).toHaveAttribute('alt', '同伴刚保存的说明')
+  } finally {
+    await context.close()
+  }
+})
+
+test('print preview follows the active image node and recovers from a failed image read', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const headers = { Authorization: 'Bearer ' + token }
+  const imageUrl = await uploadCheckerImage(request, headers)
   const source = {
     format: 'copage', version: 1, title: 'Print image fixture',
     content: { ops: [{ insert: 'Saved content\n' }, { insert: { image: imageUrl } }, { insert: '\n' }] },
