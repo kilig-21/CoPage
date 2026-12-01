@@ -83,10 +83,11 @@ test('合法正文的全部替换超出单次片段上限时原文保持不变',
 
 function findFixture(canReplace = () => true, initialText = '目标 目标\n') {
   const body = {}, document = { body, activeElement: body, querySelector: () => null, getSelection: () => null }
+  const root = Object.assign(new EventTarget(), { ownerDocument: document })
   let content = new Delta().insert(initialText), selection = null, state = null
   const applied = []
   const quill = {
-    root: { ownerDocument: document },
+    root,
     getContents: () => content,
     getSelection: () => selection,
     getText: (index, length) => content.ops.map(op => op.insert).join('').slice(index, index + length),
@@ -105,6 +106,26 @@ test('关闭后重新查找时，计数对应实际正文选区', () => {
   assert.equal(quill.getSelection().index, 3)
   finder.pause(); finder.start()
   assert.equal(state().current, 2)
+  assert.deepEqual(quill.getSelection(), { index: 3, length: 2 })
+})
+
+test('关闭查找保留较新的正文光标，主动跳到下一处时仍可选中匹配', () => {
+  const { quill, finder } = findFixture()
+  const setSelection = quill.setSelection
+  quill.setSelection = (...args) => {
+    setSelection(...args)
+    quill.root.dispatchEvent(new Event('focusin'))
+  }
+  finder.start(); finder.setQuery('目标')
+  quill.setSelection(5, 0)
+  finder.refreshSelection()
+  finder.pause()
+  assert.deepEqual(quill.getSelection(), { index: 5, length: 0 })
+
+  finder.start()
+  quill.setSelection(5, 0)
+  finder.next()
+  finder.pause()
   assert.deepEqual(quill.getSelection(), { index: 3, length: 2 })
 })
 

@@ -85,6 +85,22 @@ export function documentReplacement(content, matches, replacement, Delta) {
 export function createDocumentFind(quill, { Delta, canReplace, onState }) {
   let query = '', caseSensitive = false, matches = new Uint32Array(), current = -1, notice = '', lastState = null, opened = false, selectionSuspended = false
   let contentVersion = 0
+  let keepWritingSelection = false, applyingMatchSelection = false
+  const rememberWritingFocus = () => {
+    if (opened && !applyingMatchSelection) keepWritingSelection = true
+  }
+  const rememberWritingSelection = () => {
+    // Quill's native selection update may still be queued when focus moves to the search input.
+    if (opened && keepWritingSelection) quill.getSelection()
+  }
+  quill.root.addEventListener('focusin', rememberWritingFocus)
+  quill.root.addEventListener('focusout', rememberWritingSelection)
+
+  const setMatchSelection = () => {
+    applyingMatchSelection = true
+    try { quill.setSelection(matches[current * 2], matches[current * 2 + 1], 'silent') }
+    finally { applyingMatchSelection = false }
+  }
   const publish = () => {
     const next = { query, caseSensitive, count: matches.length / 2, current: current + 1, contentVersion,
       canReplace: opened && canReplace() && !selectionSuspended, notice }
@@ -141,7 +157,7 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
       if (selection?.rangeCount && quill.root.contains(selection.getRangeAt(0).startContainer)) selection.removeAllRanges()
       quill.scrollRectIntoView(highlight.getBoundingClientRect())
     } else {
-      quill.setSelection(matches[current * 2], matches[current * 2 + 1], 'silent')
+      setMatchSelection()
       quill.scrollSelectionIntoView()
       const selection = document.getSelection()
       range = selection?.rangeCount ? selection.getRangeAt(0) : null
@@ -157,6 +173,7 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
     if (focus && focus !== quill.root && focus !== document.body && focus.isConnected) focus.focus({ preventScroll: true })
   }
   const setQuery = (value, sensitive = caseSensitive, selectMatches = true) => {
+    keepWritingSelection = false
     selectionSuspended = !selectMatches
     query = value
     caseSensitive = sensitive
@@ -170,6 +187,7 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
     setQuery,
     start(initialQuery) {
       opened = true
+      keepWritingSelection = false
       if (typeof initialQuery === 'string') {
         setQuery(initialQuery, false)
         return
@@ -191,15 +209,20 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
       publish()
     },
     pause() {
-      if (current >= 0 && !selectionSuspended) quill.setSelection(matches[current * 2], matches[current * 2 + 1], 'silent')
+      if (current >= 0 && !selectionSuspended && !keepWritingSelection) setMatchSelection()
       clearHighlight()
       opened = false; selectionSuspended = false; matches = new Uint32Array(); current = -1; notice = ''
       publish()
     },
-    dispose: clearHighlight,
+    dispose() {
+      quill.root.removeEventListener('focusin', rememberWritingFocus)
+      quill.root.removeEventListener('focusout', rememberWritingSelection)
+      clearHighlight()
+    },
     next(step = 1) {
       const count = matches.length / 2
       if (count) {
+        keepWritingSelection = false
         if (current < 0) current = step < 0 ? count - 1 : 0
         else current = (current + step + count) % count
         select()
@@ -216,7 +239,7 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
       if (!selectionSuspended) paint()
       publish()
     },
-    refreshSelection: select,
+    refreshSelection: () => { if (!keepWritingSelection) select() },
     refreshStatus: publish,
     replace(replacement, all = false, review) {
       if (!opened || !canReplace() || selectionSuspended) { notice = '当前不能替换，请确认编辑权限并等待同步或输入完成'; publish(); return }
@@ -241,6 +264,7 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
         history.cutoff()
         recompute(all ? 0 : anchor + replacement.length)
         notice = '已修改 ' + changed + ' 处，请查看保存状态确认同步'
+        keepWritingSelection = false
         select()
         publish()
       } catch (error) { notice = error.message || '替换未完成，请检查正文和保存状态后重试'; publish() }

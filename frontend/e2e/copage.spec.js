@@ -1246,6 +1246,70 @@ test('document find leaves room to read and opens replacement only when requeste
   }
 })
 
+test('closing document find keeps a newer writing selection and still lets the reader return to a match', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const find = page.getByRole('region', { name: '文档内查找与替换' })
+  const query = find.getByRole('textbox', { name: '查找本文文字' })
+  const open = page.getByRole('button', { name: '文档内查找', exact: true })
+  const start = '交接清单纪录。'
+  const end = '下班前补写这段。'
+  const writingSelection = () => page.evaluate(() => window.getSelection().toString())
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await createDocument(page)
+    const paragraphs = editor(page).locator('p')
+    await editor(page).click()
+    await page.keyboard.insertText(`${start}\n${end}`)
+    await expect(paragraphs).toHaveText([start, end])
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await open.press('Enter')
+    await query.fill('交接清单')
+    await expect(find.getByRole('status')).toHaveText('1 / 1')
+    await paragraphs.last().click()
+    await page.keyboard.press('End')
+    await find.getByRole('button', { name: '关闭查找' }).click()
+    await expect(editor(page)).toBeFocused()
+    expect(await writingSelection()).toBe('')
+    await page.keyboard.insertText('已核对')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await expect(paragraphs.first()).toHaveText(start)
+    await expect(paragraphs.last()).toHaveText(end + '已核对')
+    await page.reload()
+    await expect(paragraphs.first()).toHaveText(start)
+    await expect(paragraphs.last()).toHaveText(end + '已核对')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+
+    await open.press('Enter')
+    await query.fill('交接清单')
+    await paragraphs.last().click()
+    await page.keyboard.press('End')
+    for (const _ of '已核对') await page.keyboard.press('Shift+ArrowLeft')
+    const selected = await query.evaluate(input => {
+      const text = window.getSelection().toString()
+      input.focus()
+      return text
+    })
+    expect(selected).toBe('已核对')
+    await page.keyboard.press('Escape')
+    await expect(editor(page)).toBeFocused()
+    expect(await writingSelection()).toBe('已核对')
+
+    await open.press('Enter')
+    await query.fill('没有这个词')
+    await expect(find.getByRole('status')).toHaveText('没有匹配的文字')
+    await query.fill('交接清单')
+    await paragraphs.last().click()
+    await page.keyboard.press('End')
+    await query.press('Enter')
+    await page.keyboard.press('Escape')
+    await expect(editor(page)).toBeFocused()
+    expect(await writingSelection()).toBe('交接清单')
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+    await page.getByRole('button', { name: '返回文档列表' }).press('Enter')
+  }
+})
+
 test('find opens on the selected occurrence and replace current saves only that occurrence', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const word = '校刊交接'
