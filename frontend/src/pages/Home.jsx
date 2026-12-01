@@ -3,6 +3,7 @@ import { Alert, Button, Layout, Skeleton, Typography } from 'antd'
 import { ArrowRightOutlined, FileTextOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons'
 import { Link, useLocation } from 'react-router-dom'
 import { documentHref } from '../navigation/documents'
+import { focusWorkspaceRegion } from '../navigation/focusWorkspaceRegion'
 import useDocumentReturnFocus from '../navigation/useDocumentReturnFocus'
 import { usePageSession } from '../auth/PageSessionContext'
 import { parseAccountProfile } from '../auth/accountProfile'
@@ -38,6 +39,11 @@ export default function Home() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
+  const recentSection = useRef(null)
+  const recentResults = useRef(null)
+  const recentStatus = loading ? '正在加载最近文档' : data
+    ? data.recent.length ? `最近文档已加载，显示 ${data.recent.length} 篇` : '没有最近文档'
+    : ''
   const lifecycle = useDocumentLifecycle({ onConfirmed: () => setRefresh(value => value + 1) })
   const [DraftsDrawer, setDraftsDrawer] = useState(null)
   const [draftsStatus, setDraftsStatus] = useState('idle')
@@ -125,6 +131,10 @@ export default function Home() {
       message="暂时无法打开草稿清单" description="刷新页面后重试，本地记录会保留。"
       action={<Button ref={draftsRetry} onClick={() => window.location.reload()}>刷新页面</Button>} />}
   </>
+  function retryRecentDocuments() {
+    focusWorkspaceRegion(recentResults.current, recentSection.current)
+    setRefresh(value => value + 1)
+  }
   return <Layout className="app-shell">
     <WorkspaceHeader title="工作台" />
     <main ref={main} id="workspace-main" tabIndex={-1} className="content-wrap workbench">
@@ -150,39 +160,41 @@ export default function Home() {
       </section>}
       <PendingDocumentCreations expectedIdentity={creationIdentity} disabled={creating} onCreated={openCreatedDocument} />
       <DocumentLifecycleFeedback lifecycle={lifecycle} returnTo={sourcePath} />
-      <section className="workbench-documents" aria-labelledby="workbench-recent-title">
+      <section ref={recentSection} className="workbench-documents" aria-labelledby="workbench-recent-title">
         <div className="cp-workbench-section-title">
           <Typography.Title level={2} id="workbench-recent-title">最近文档</Typography.Title>
           <Link to="/docs">全部文档<ArrowRightOutlined aria-hidden="true" /></Link>
         </div>
-        {loading && <div className="cp-workbench-recent-status" role="status">
-          <span className="cp-workbench-sr-only">正在加载最近文档</span>
-          <Skeleton title={false} paragraph={{ rows: 2 }} />
-        </div>}
-        {error && <Alert type="error" showIcon message={error}
-          action={<Button onClick={() => setRefresh(value => value + 1)}>重试文档概览</Button>} />}
-        {data?.recent.length > 0 && <ul className="cp-recent-list">
-          {data.recent.map(doc => <li key={doc.id}>
-            <Link className="cp-recent-link" to={documentHref(doc.id, sourcePath)} data-document-id={doc.id}>
-              <FileTextOutlined className="cp-recent-document-icon" aria-hidden="true" />
-              <span className="cp-recent-document-text">
-                <strong>{doc.title}</strong>
-                <span className="cp-recent-document-meta">
-                  <span>{doc.isOwner ? '我创建的' : doc.permission === 2 ? '可编辑' : '只读'}</span>
-                  {!doc.isOwner && <span>{typeof doc.ownerName === 'string' && doc.ownerName.trim() ? doc.ownerName
-                    : Number.isSafeInteger(doc.ownerId) && doc.ownerId > 0 ? '用户 #' + doc.ownerId : '所有者暂不可用'}</span>}
-                  <DocumentUpdatedAt value={doc.updateTime} />
+        <p role="status" className="cp-workbench-sr-only">{recentStatus}</p>
+        <div ref={recentResults} role="group" aria-label="最近文档结果" aria-busy={loading} tabIndex={-1} className="cp-workbench-recent-results">
+          {loading && <div className="cp-workbench-recent-status" aria-hidden="true">
+            <Skeleton title={false} paragraph={{ rows: 2 }} />
+          </div>}
+          {error && <Alert type="error" showIcon message={error}
+            action={<Button onClick={retryRecentDocuments}>重试文档概览</Button>} />}
+          {data?.recent.length > 0 && <ul className="cp-recent-list">
+            {data.recent.map(doc => <li key={doc.id}>
+              <Link className="cp-recent-link" to={documentHref(doc.id, sourcePath)} data-document-id={doc.id}>
+                <FileTextOutlined className="cp-recent-document-icon" aria-hidden="true" />
+                <span className="cp-recent-document-text">
+                  <strong>{doc.title}</strong>
+                  <span className="cp-recent-document-meta">
+                    <span>{doc.isOwner ? '我创建的' : doc.permission === 2 ? '可编辑' : '只读'}</span>
+                    {!doc.isOwner && <span>{typeof doc.ownerName === 'string' && doc.ownerName.trim() ? doc.ownerName
+                      : Number.isSafeInteger(doc.ownerId) && doc.ownerId > 0 ? '用户 #' + doc.ownerId : '所有者暂不可用'}</span>}
+                    <DocumentUpdatedAt value={doc.updateTime} />
+                  </span>
                 </span>
-              </span>
-              <ArrowRightOutlined className="cp-recent-arrow" aria-hidden="true" />
-            </Link>
-          </li>)}
-        </ul>}
-        {data?.recent.length === 0 && <p className="cp-workbench-empty">新建一篇文档，或请同伴与你共享文档。</p>}
-        {data && <div className="cp-document-counts" aria-label="文档概览">
-          <Link to="/docs?scope=owned"><span>我创建的文档</span><strong>{data.ownedCount}</strong></Link>
-          <Link to="/docs?scope=shared"><span>与我协作的文档</span><strong>{data.sharedCount}</strong></Link>
-        </div>}
+                <ArrowRightOutlined className="cp-recent-arrow" aria-hidden="true" />
+              </Link>
+            </li>)}
+          </ul>}
+          {data?.recent.length === 0 && <p className="cp-workbench-empty">新建一篇文档，或请同伴与你共享文档。</p>}
+          {data && <div className="cp-document-counts" aria-label="文档概览">
+            <Link to="/docs?scope=owned"><span>我创建的文档</span><strong>{data.ownedCount}</strong></Link>
+            <Link to="/docs?scope=shared"><span>与我协作的文档</span><strong>{data.sharedCount}</strong></Link>
+          </div>}
+        </div>
       </section>
       {profileError && <Alert className="cp-workbench-profile-error" type="warning" showIcon message={profileError}
         action={<Button loading={profileLoading} aria-busy={profileLoading} onClick={event => {

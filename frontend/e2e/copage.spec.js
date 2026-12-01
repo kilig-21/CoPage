@@ -279,6 +279,78 @@ test('a slow account profile failure leaves recent documents in the workbench vi
   }
 })
 
+test('workbench recent document retries keep keyboard focus and announce the outcome', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const id = await createDocument(page)
+  const path = '**/api/doc/workbench'
+  const unavailable = { status: 503, json: { code: 503, message: '最近文档暂时无法加载' } }
+  const recent = page.getByRole('region', { name: '最近文档', exact: true })
+  const results = recent.getByRole('group', { name: '最近文档结果' })
+  const status = recent.getByRole('status')
+  const retry = recent.getByRole('button', { name: '重试文档概览' })
+  const doc = results.locator(`[data-document-id="${id}"]`)
+  const directory = recent.getByRole('link', { name: '全部文档' })
+
+  for (const [width, height] of [[1280, 850], [320, 480]]) {
+    await page.setViewportSize({ width, height })
+    await page.route(path, route => route.fulfill(unavailable), { times: 1 })
+    await page.goto('/home')
+    await expect(retry).toBeVisible()
+    let failRetry
+    const retryResponse = new Promise(resolve => { failRetry = resolve })
+    await page.route(path, async route => {
+      await retryResponse
+      await route.fulfill(unavailable)
+    }, { times: 1 })
+    try {
+      await retry.press('Enter')
+      await expect(results).toBeFocused()
+      await expect(results).toHaveAttribute('aria-busy', 'true')
+      await expect(status).toHaveText('正在加载最近文档')
+      const heading = recent.getByRole('heading', { name: '最近文档' })
+      await expect.poll(() => heading.evaluate(element =>
+        element.getBoundingClientRect().top >= document.querySelector('.workspace-header').getBoundingClientRect().bottom)).toBe(true)
+    } finally {
+      failRetry()
+    }
+    await expect(recent.getByRole('alert')).toBeVisible()
+    await expect(results).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(retry).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(status).toHaveText('最近文档已加载，显示 1 篇')
+    await expect(results).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(doc).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await page.getByRole('button', { name: '返回工作台' }).press('Enter')
+    await expect(doc).toBeFocused()
+
+    await page.route(path, route => route.fulfill(unavailable), { times: 1 })
+    await page.goto('/home')
+    await expect(retry).toBeVisible()
+    let showEmpty
+    const emptyResponse = new Promise(resolve => { showEmpty = resolve })
+    await page.route(path, async route => {
+      await emptyResponse
+      await route.fulfill({ json: { code: 0, data: { recent: [], ownedCount: 0, sharedCount: 0 } } })
+    }, { times: 1 })
+    try {
+      await retry.press('Enter')
+      await expect(status).toHaveText('正在加载最近文档')
+      await page.keyboard.press('Shift+Tab')
+      await expect(directory).toBeFocused()
+    } finally {
+      showEmpty()
+    }
+    await expect(status).toHaveText('没有最近文档')
+    await expect(results.getByText('新建一篇文档，或请同伴与你共享文档。')).toBeVisible()
+    await expect(directory).toBeFocused()
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+  }
+})
+
 test('share and collaborator dialogs keep keyboard focus at desktop and narrow widths', async ({ page, request }) => {
   await login(page, await createAccount(request))
   await createDocument(page)
