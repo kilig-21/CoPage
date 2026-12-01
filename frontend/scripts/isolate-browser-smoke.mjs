@@ -48,6 +48,7 @@ export async function isolateBrowserSmoke() {
         { cwd: frontend, env, stdio: 'inherit' })
       if (build.error || build.status !== 0) throw build.error ?? new Error('Isolated frontend build failed')
       console.log('PASS: built the frontend for the isolated browser project')
+      console.log(`Playwright project: ${project}`)
       await new Promise((resolve, reject) => {
         const child = spawn(process.execPath, ['node_modules/@playwright/test/cli.js', 'test'],
           { cwd: frontend, env, stdio: 'inherit' })

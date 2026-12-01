@@ -15,7 +15,7 @@ export default defineConfig({
   expect: { timeout: 12_000 },
   workers: 1,
   retries: 0,
-  outputDir: 'test-results/e2e',
+  outputDir: `test-results/e2e/${project}`,
   reporter: 'line',
   use: {
     baseURL: frontend,

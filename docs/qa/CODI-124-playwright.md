@@ -28,7 +28,7 @@ MinIO 镜像优先使用 Compose 锁定的镜像。Quay 拒绝拉取时，浏览
 
 ## 失败定位和新增用例
 
-从 `frontend/test-results/e2e/` 查看失败截图、DOM 快照和 `trace.zip`，可用 `npm --prefix frontend exec -- playwright show-trace <trace.zip>` 打开。GitHub Actions 的 `Chromium end-to-end smoke` 作业在 push 和 PR 执行此命令，失败附件包含截图和 trace，上传前移除合成密码与 JWT。诊断文件不要提交到仓库。
+按日志中的 `Playwright project` 找到 `frontend/test-results/e2e/<项目名>/`。并行运行各自保留失败截图、DOM 快照和 `trace.zip`，可以用 `npm --prefix frontend exec -- playwright show-trace <trace.zip>` 打开。GitHub Actions 的 `Chromium end-to-end smoke` 作业在 push 和 PR 执行此命令，从同一个根目录收集失败附件，上传前移除合成密码与 JWT。诊断文件不要提交到仓库。
 
 新增场景时，在 `frontend/e2e/` 使用真实可访问名称和等待条件。账号由用例在隔离栈注册，通过页面正常登录。业务数据只写该用例创建的文档。模拟只用于复现实在不易触发的故障，并注明截留或改写的边界。
 
