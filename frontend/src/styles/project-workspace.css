@@ -7,6 +7,7 @@
 .project-document-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
   color: var(--cp-muted); font-size: var(--cp-type-meta); overflow-wrap: anywhere; }
 .project-document-meta .ant-tag { margin-inline-end: 0; }
+.project-document-owner { min-width: 0; max-width: 100%; }
 .project-fields-modal .ant-input-textarea-show-count { margin-bottom: 20px; }
 .project-page .ant-card-head-title { white-space: normal; overflow-wrap: anywhere; }
 .project-page .ant-list-item-meta-title { overflow-wrap: anywhere; }
