@@ -1385,6 +1385,13 @@ test('returning from the editor reveals and focuses the same entry in a long doc
   await expect(page).toHaveURL(/\/docs\?scope=owned$/)
   await expect(entry).toBeFocused()
   await expect(entry).toBeInViewport({ ratio: 1 })
+  const more = page.getByRole('button', { name: '更多操作：Return fixture 1', exact: true })
+  const titleBounds = await entry.boundingBox()
+  const actionBounds = await more.boundingBox()
+  expect(actionBounds.y).toBeGreaterThanOrEqual(titleBounds.y + titleBounds.height)
+  expect(actionBounds.width).toBeGreaterThanOrEqual(44)
+  await page.keyboard.press('Tab')
+  await expect(more).toBeFocused()
 })
 
 test('document library pagination keeps keyboard access to the filtered results', async ({ page, request }) => {

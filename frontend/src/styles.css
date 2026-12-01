@@ -209,7 +209,12 @@ body { margin: 0; min-width: 0; }
   .editor-canvas { padding: 20px 16px; }
   .document-library .page-heading { gap: 8px; margin-bottom: 8px; }
   .document-library .doc-list-card > .ant-card-body { padding-inline: 12px; }
-  .document-library .doc-list-card .ant-list-item-meta-avatar { margin-inline-end: 8px; }
+  .document-library .doc-list-card .ant-list-item { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 2px; }
+  .document-library .doc-list-card :is(.ant-list-item-meta, .ant-list-item-meta-content) { display: contents; }
+  .document-library .doc-list-card .ant-list-item-meta-avatar { grid-area: 1 / 1; align-self: center; margin: 0; }
+  .document-library .doc-list-card .ant-list-item-meta-title { grid-area: 1 / 2 / 2 / -1; min-width: 0; }
+  .document-library .doc-list-card .ant-list-item-meta-description { grid-area: 2 / 2; min-width: 0; align-self: center; }
+  .document-library .doc-list-card .ant-list-item-action { grid-area: 2 / 3; align-self: center; }
   .document-library .doc-list-card .ant-list-item-action .ant-btn { width: 44px; padding: 0; }
   .document-library .doc-list-action-label { display: none; }
   .document-library .ant-radio-wrapper { min-height: 44px; align-items: center; }
