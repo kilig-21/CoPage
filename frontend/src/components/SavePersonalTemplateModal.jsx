@@ -3,8 +3,9 @@ import { Alert, Button, Input, Modal, Radio, Typography } from 'antd'
 import { usePageSession } from '../auth/PageSessionContext'
 import { templateCategories } from '../templates/categories'
 import { createPersonalTemplateSaver } from '../api/personalTemplateSave'
+import { useEditorToolDialogEscape } from './dialogFocus'
 
-export default function SavePersonalTemplateModal({ doc, onClose, onSaved, onReview, onUncertain, canSave = () => true }) {
+export default function SavePersonalTemplateModal({ doc, onClose, onSaved, onReview, onUncertain, canSave = () => true, triggerRef }) {
   const pageSession = usePageSession()
   const request = pageSession.request
   const [name, setName] = useState(doc.title)
@@ -17,6 +18,7 @@ export default function SavePersonalTemplateModal({ doc, onClose, onSaved, onRev
   const [confirmed, setConfirmed] = useState(null), [ready, setReady] = useState(false)
   const mutation = useRef(null), alive = useRef(false), source = useRef(doc.id), currentDoc = useRef(doc.id), saveReady = useRef(canSave)
   currentDoc.current = doc.id; saveReady.current = canSave
+  useEditorToolDialogEscape(onClose, triggerRef, () => !busy && !mutation.current)
   const saver = useRef(null)
   if (!saver.current) saver.current = createPersonalTemplateSaver({ docId: source.current,
     readIdentity: () => pageSession.current() ? pageSession.identity : null,
@@ -61,6 +63,7 @@ export default function SavePersonalTemplateModal({ doc, onClose, onSaved, onRev
     catch { setError(confirmed ? '模板已保存，暂时无法打开我的模板；请关闭后从模板中心查看。' : '暂时无法打开我的模板，原保存结果仍未确认。') }
   }
   return <Modal open title="保存为个人模板" className="personal-template-modal personal-template-save-modal"
+    focusTriggerAfterClose={!triggerRef}
     closable={!busy} maskClosable={!busy} keyboard={!busy} onCancel={busy ? undefined : onClose}
     footer={[
       <Button key="close" disabled={busy} onClick={onClose}>关闭</Button>,

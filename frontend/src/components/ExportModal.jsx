@@ -3,8 +3,9 @@ import { Alert, Modal, Radio, Typography } from 'antd'
 import { usePageRequest } from '../auth/PageSessionContext'
 import { confirmDocumentExportAccess, parseDocumentExportReply } from '../api/documentExport'
 import { downloadTextFile } from '../editor/downloadTextFile'
+import { useEditorToolDialogEscape } from './dialogFocus'
 
-export default function ExportModal({ docId, onClose, canExport }) {
+export default function ExportModal({ docId, onClose, canExport, triggerRef }) {
   const request = usePageRequest()
   const [format, setFormat] = useState('copage')
   const [busy, setBusy] = useState(false)
@@ -17,6 +18,7 @@ export default function ExportModal({ docId, onClose, canExport }) {
   const requestController = useRef(null)
   const inFlight = useRef(false)
   const feedbackRef = useRef(null)
+  useEditorToolDialogEscape(onClose, triggerRef, () => !busy && !inFlight.current)
   useEffect(() => {
     alive.current = true
     setReady(canExportRef.current())
@@ -57,6 +59,7 @@ export default function ExportModal({ docId, onClose, canExport }) {
     }
   }
   return <Modal className="document-transfer-modal" title="导出文档" open onCancel={busy ? undefined : onClose} onOk={download}
+    focusTriggerAfterClose={false}
     okText="下载副本" cancelText="关闭" confirmLoading={busy} okButtonProps={{ disabled: !ready }}
     cancelButtonProps={{ disabled: busy }} closable={!busy} maskClosable={!busy} keyboard={!busy}>
     {(!ready || error || notice) && <div ref={feedbackRef} style={{ display: 'grid', gap: 8, marginBottom: 16 }}>

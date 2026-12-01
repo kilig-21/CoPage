@@ -18,6 +18,7 @@ import { draftRecordsJson } from '../editor/draftRecords'
 import { draftBackupJson } from '../editor/draftBackup'
 import { downloadTextFile } from '../editor/downloadTextFile'
 import DraftBackupDownloads from '../components/DraftBackupDownloads'
+import { EDITOR_TOOLS_POPUP } from '../components/dialogFocus'
 import DraftRecoveryModal from '../components/DraftRecoveryModal'
 import DocumentFindPanel from '../components/DocumentFindPanel'
 import DocumentImagesModal from '../components/DocumentImagesModal'
@@ -46,6 +47,7 @@ export default function Editor() {
   const statusRef = useRef(null)
   const documentMain = useRef(null)
   const toolsButtonRef = useRef(null)
+  const printShortcutTrigger = useRef(null)
   const shareButtonRef = useRef(null)
   const findButtonRef = useRef(null)
   const titleButtonRef = useRef(null)
@@ -63,7 +65,7 @@ export default function Editor() {
   const [shareError, setShareError] = useState('')
   const [showHistory, setShowHistory] = useState(false)
   const [showExport, setShowExport] = useState(false)
-  const [showPrint, setShowPrint] = useState(false)
+  const [printSource, setPrintSource] = useState(null)
   const [showCopy, setShowCopy] = useState(false)
   const [savingTemplate, setSavingTemplate] = useState(null)
   const [templateNotice, setTemplateNotice] = useState(null)
@@ -170,8 +172,9 @@ export default function Editor() {
     if (key === 'manage') { openManagement(false); return }
     if (key === 'template') { setSavingTemplate(templateContext()); return }
     if (key === 'rename') { setRenameEntry({ docId, source: 'menu' }); return }
+    if (key === 'print') { setPrintSource('menu'); return }
     const actions = { history: setShowHistory, copy: setShowCopy,
-      export: setShowExport, print: setShowPrint, guide: setShowGuide, outline: setShowOutline }
+      export: setShowExport, guide: setShowGuide, outline: setShowOutline }
     actions[key]?.(true)
   }
   function managementContext(fromShare) {
@@ -227,6 +230,28 @@ export default function Editor() {
   function closeShare() {
     setSharing(false)
     queueMicrotask(() => shareButtonRef.current?.focus({ preventScroll: true }))
+  }
+  function closeToolDialog(close) {
+    close()
+    queueMicrotask(() => toolsButtonRef.current?.focus({ preventScroll: true }))
+  }
+  function closePrint() {
+    if (printSource === 'menu') {
+      closeToolDialog(() => setPrintSource(null))
+      return
+    }
+    const trigger = printShortcutTrigger.current
+    printShortcutTrigger.current = null
+    setPrintSource(null)
+    queueMicrotask(() => {
+      if (!trigger?.isConnected || trigger === document.body) {
+        toolsButtonRef.current?.focus({ preventScroll: true })
+        return
+      }
+      if (trigger.isContentEditable && editorHostRef.current?.contains(trigger)) {
+        focusDocumentEditor({ preventScroll: true })
+      } else trigger.focus({ preventScroll: true })
+    })
   }
   function closeRename() {
     const trigger = renaming === 'title' ? titleButtonRef : toolsButtonRef
@@ -323,15 +348,19 @@ export default function Editor() {
   }
   useEffect(() => {
     const shortcut = event => {
-      if (permission <= 0 || recoveryDraft || showingPermissionDraft || renaming || sharing || managing || savingTemplate || showHistory || showExport || showPrint || showCopy || showGuide || showImages || showOutline ||
+      if (permission <= 0 || recoveryDraft || showingPermissionDraft || renaming || sharing || managing || savingTemplate || showHistory || showExport || printSource || showCopy || showGuide || showImages || showOutline ||
           event.isComposing || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || !['f', 'p'].includes(event.key.toLowerCase())) return
       event.preventDefault()
-      if (event.key.toLowerCase() === 'p') { setToolsOpen(false); setShowPrint(true) }
+      if (event.key.toLowerCase() === 'p') {
+        printShortcutTrigger.current = document.activeElement
+        setToolsOpen(false)
+        setPrintSource('shortcut')
+      }
       else openFind()
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
-  }, [permission, recoveryDraft, showingPermissionDraft, renaming, sharing, managing, savingTemplate, showHistory, showExport, showPrint, showCopy, showGuide, showImages, showOutline, openFind])
+  }, [permission, recoveryDraft, showingPermissionDraft, renaming, sharing, managing, savingTemplate, showHistory, showExport, printSource, showCopy, showGuide, showImages, showOutline, openFind])
   function saveRawDrafts() {
     try {
       downloadTextFile(draftRecordsJson(docId, unreadableDrafts), `原始草稿-${docId}.json`, 'application/json;charset=utf-8')
@@ -378,7 +407,7 @@ export default function Editor() {
             icon={<SearchOutlined aria-hidden="true" />} onClick={() => openFind()}><span className="editor-action-label">查找</span></Button></Tooltip>}
           {permission > 0 && <Tooltip title="分享链接"><Button ref={shareButtonRef} type="text" aria-label="分享链接" icon={<ShareAltOutlined aria-hidden="true" />}
             onClick={() => setSharing(true)}><span className="editor-action-label">分享</span></Button></Tooltip>}
-          <Dropdown trigger={['click']} autoFocus destroyPopupOnHide transitionName="" open={toolsOpen}
+          <Dropdown trigger={['click']} autoFocus destroyPopupOnHide transitionName="" open={toolsOpen} overlayClassName={EDITOR_TOOLS_POPUP}
             onOpenChange={setToolsOpen} menu={{ items: tools, onClick: selectTool }}>
             <Button ref={toolsButtonRef} type="text" aria-label="更多文档操作" aria-haspopup="menu" aria-expanded={toolsOpen} icon={<MoreOutlined aria-hidden="true" />}>
               <span className="editor-action-label">更多</span></Button>
@@ -483,25 +512,30 @@ export default function Editor() {
           setShowHistory(false)
           queueMicrotask(() => toolsButtonRef.current?.focus({ preventScroll: true }))
         }} />}
-      {showExport && <ExportModal docId={docId} canExport={() => permission > 0 && !recoveryDraft && canExportDocument()}
-        onClose={() => setShowExport(false)} />}
+      {showExport && <ExportModal docId={docId} triggerRef={toolsButtonRef}
+        canExport={() => permission > 0 && !recoveryDraft && canExportDocument()}
+        onClose={() => closeToolDialog(() => setShowExport(false))} />}
       {showCopy && permission > 0 && <CopyModal doc={{ id: docId, title }}
-        canCopy={() => permission > 0 && !recoveryDraft && canExportDocument()}
-        onClose={() => setShowCopy(false)} onCreated={data => { setShowCopy(false); navigate(documentHref(data.id, returnTarget.path)) }} />}
+        triggerRef={toolsButtonRef} canCopy={() => permission > 0 && !recoveryDraft && canExportDocument()}
+        onClose={() => closeToolDialog(() => setShowCopy(false))}
+        onCreated={data => { setShowCopy(false); navigate(documentHref(data.id, returnTarget.path)) }} />}
       {savingTemplate && currentTemplateContext(savingTemplate) && <SavePersonalTemplateModal key={savingTemplate.id + ':' + savingTemplate.routeKey}
-        doc={savingTemplate} canSave={() => currentTemplateContext(savingTemplate) && !recoveryDraft && canExportDocument()}
-        onClose={() => setSavingTemplate(null)} onReview={name => { if (currentTemplateContext(savingTemplate)) viewPersonalTemplates(name) }}
+        doc={savingTemplate} triggerRef={toolsButtonRef}
+        canSave={() => currentTemplateContext(savingTemplate) && !recoveryDraft && canExportDocument()}
+        onClose={() => closeToolDialog(() => setSavingTemplate(null))}
+        onReview={name => { if (currentTemplateContext(savingTemplate)) viewPersonalTemplates(name) }}
         onUncertain={name => { if (currentTemplateContext(savingTemplate)) setTemplateNotice({ context: savingTemplate, name, type: 'warning',
           message: '模板保存结果未确认。请先核对我的模板，再决定是否重新保存；原文档与本地草稿保留。' }) }}
         onSaved={data => {
           if (!currentTemplateContext(savingTemplate)) return
           setTemplateNotice({ context: savingTemplate, name: data.name, type: 'success',
             message: '已将服务端版本 ' + data.sourceRevision + ' 保存为个人模板，可以继续编辑。' })
-          setSavingTemplate(null)
+          closeToolDialog(() => setSavingTemplate(null))
         }} />}
-      {showPrint && permission > 0 && <PrintModal docId={docId}
+      {printSource && permission > 0 && <PrintModal docId={docId}
+        triggerRef={printSource === 'menu' ? toolsButtonRef : printShortcutTrigger}
         canPrint={() => permission > 0 && !recoveryDraft && canExportDocument()}
-        onClose={() => setShowPrint(false)} />}
+        onClose={closePrint} />}
       {recoveryDraft && <DraftRecoveryModal key={`${docId}:${recoveryDraft.savedAt}`} draft={recoveryDraft} editable={permission === 2}
         onDiscard={discardDraft} onLater={returnToSource} onRecover={recoverDraft} />}
       {showingPermissionDraft && <Modal className="document-transfer-modal editor-permission-draft-modal" open title="备份未同步的编辑"

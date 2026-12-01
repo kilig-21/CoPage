@@ -868,9 +868,9 @@ export default function useQuillCollab(docId) {
       quill.setSelection(quill.getIndex(line), 0, 'silent')
       return true
     },
-    focusDocumentEditor: ({ onlyBlank = false } = {}) => {
+    focusDocumentEditor: ({ onlyBlank = false, preventScroll = false } = {}) => {
       const quill = quillRef.current
-      if (!onlyBlank || (quill?.isEnabled() && quill.getLength() === 1)) quill?.focus()
+      if (!onlyBlank || (quill?.isEnabled() && quill.getLength() === 1)) quill?.focus({ preventScroll })
     },
   }
 }

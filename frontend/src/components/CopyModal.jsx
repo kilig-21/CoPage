@@ -6,8 +6,9 @@ import { confirmCopy } from '../api/copyDocuments'
 import { sameCopyIdentity } from '../api/usePendingCopies'
 import { usePageSession } from '../auth/PageSessionContext'
 import { useCreationTrackingWarning } from './useCreationTrackingWarning'
+import { useEditorToolDialogEscape } from './dialogFocus'
 
-export default function CopyModal({ doc, onClose, onCreated, canCopy = () => true }) {
+export default function CopyModal({ doc, onClose, onCreated, canCopy = () => true, triggerRef }) {
   const warnTracking = useCreationTrackingWarning()
   const pageSession = usePageSession()
   const navigate = useNavigate()
@@ -24,6 +25,7 @@ export default function CopyModal({ doc, onClose, onCreated, canCopy = () => tru
   const feedback = useRef(null)
   const canCopyRef = useRef(canCopy)
   canCopyRef.current = canCopy
+  useEditorToolDialogEscape(onClose, triggerRef, () => !busy && !inFlight.current)
   useEffect(() => {
     alive.current = true
     const timer = setInterval(() => {
@@ -86,6 +88,7 @@ export default function CopyModal({ doc, onClose, onCreated, canCopy = () => tru
     }
   }
   return <Modal className="document-copy-modal document-transfer-modal" title="创建独立副本" open onCancel={busy ? undefined : onClose} onOk={createCopy}
+    focusTriggerAfterClose={!triggerRef}
     okText={confirmed ? '打开已确认副本' : uncertain ? '确认原副本' : '创建副本'} cancelText={confirmed ? '关闭' : uncertain ? '稍后确认' : '取消'} confirmLoading={busy} okButtonProps={{ disabled: !sessionCurrent || (!confirmed && !ready && !uncertain) }}
     closable={!busy} maskClosable={!busy} keyboard={!busy} cancelButtonProps={{ disabled: busy }}>
     {!sessionCurrent && <Alert type="warning" showIcon message="登录状态已变化，本页副本操作已暂停；原输入和待确认记录保留。请重新登录原账号后继续核对。" />}

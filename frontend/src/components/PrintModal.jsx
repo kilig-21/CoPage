@@ -5,8 +5,9 @@ import { confirmPrintAccess, parsePrintSnapshot } from '../api/printSnapshot'
 import { requestFailureMessage } from '../api/requestError'
 import DocumentPreview from './DocumentPreview'
 import { IMAGE_PENDING } from '../editor/privateImages'
+import { useEditorToolDialogEscape } from './dialogFocus'
 
-export default function PrintModal({ docId, canPrint, onClose }) {
+export default function PrintModal({ docId, canPrint, onClose, triggerRef }) {
   const request = usePageRequest()
   const [portal] = useState(() => {
     const node = document.createElement('div')
@@ -22,6 +23,7 @@ export default function PrintModal({ docId, canPrint, onClose }) {
   const [assetsReady, setAssetsReady] = useState(false)
   const [missingImages, setMissingImages] = useState(0)
   const [acceptMissing, setAcceptMissing] = useState(false)
+  useEditorToolDialogEscape(onClose, triggerRef)
   const sheet = useRef(null)
   const notices = useRef(null)
   const permissionCheck = useRef(null)
@@ -133,6 +135,7 @@ export default function PrintModal({ docId, canPrint, onClose }) {
   const disabled = !ready || loading || printing || !snapshot || !assetsReady || (missingImages > 0 && !acceptMissing)
   const empty = snapshot?.content.ops.every(({ insert }) => typeof insert === 'string' && !insert.trim())
   return <Modal className="document-print-modal" title="打印 / 另存为 PDF" open width={880} getContainer={portal} onCancel={onClose}
+    focusTriggerAfterClose={false}
     footer={<Space wrap>
       <Button disabled={loading || printing || !ready} onClick={() => setAttempt(value => value + 1)}>刷新预览</Button>
       <Button onClick={onClose}>关闭</Button>

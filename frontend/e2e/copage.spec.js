@@ -2628,6 +2628,72 @@ test('restoring a document respects later focus and still allows confirmation af
   }
 })
 
+test('editor output dialogs close to their menu trigger without changing print shortcut focus', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const id = await createDocument(page)
+  await append(page, '核对工作坊清单')
+  const tools = page.getByRole('button', { name: '更多文档操作' })
+  async function open(name, title) {
+    await tools.press('Enter')
+    await page.getByRole('menuitem', { name, exact: true }).press('Enter')
+    const dialog = page.getByRole('dialog', { name: title, exact: true })
+    await expect(dialog).toBeVisible()
+    return dialog
+  }
+
+  for (const [width, height] of [[1280, 850], [320, 480]]) {
+    await page.setViewportSize({ width, height })
+    for (const [name, title] of [['导出文档', '导出文档'], ['创建副本', '创建独立副本'],
+      ['打印 / PDF', '打印 / 另存为 PDF'], ['保存为个人模板', '保存为个人模板']]) {
+      const dialog = await open(name, title)
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+      await expect(tools).toBeFocused()
+    }
+
+    const exporting = await open('导出文档', '导出文档')
+    let finishRequest
+    const pending = new Promise(resolve => { finishRequest = resolve })
+    await page.route(url => url.pathname === `/api/doc/${id}/export`, async route => {
+      await pending
+      await route.fulfill({ status: 503, json: { code: 503, message: '导出暂时不可用' } })
+    }, { times: 1 })
+    const close = exporting.getByRole('button', { name: /^关\s*闭$/ })
+    try {
+      await exporting.getByRole('button', { name: '下载副本' }).press('Enter')
+      await expect(close).toBeDisabled()
+      await page.keyboard.press('Escape')
+      await expect(exporting).toBeVisible()
+    } finally {
+      finishRequest()
+    }
+    await expect(exporting.getByRole('alert')).toBeVisible()
+    await close.press('Enter')
+    await expect(exporting).toBeHidden()
+    await expect(tools).toBeFocused()
+
+    if (width === 320) {
+      const template = await open('保存为个人模板', '保存为个人模板')
+      await template.getByRole('textbox', { name: '个人模板名称' }).fill('工作坊输出验收 ' + fresh())
+      await template.getByRole('button', { name: '保存模板' }).press('Enter')
+      await expect(template).toBeHidden()
+      await expect(tools).toBeFocused()
+      await expect(page.getByText(/保存为个人模板，可以继续编辑/)).toBeVisible()
+    }
+
+    await editor(page).click()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Shift+ArrowRight')
+    await page.keyboard.press('Control+p')
+    const print = page.getByRole('dialog', { name: '打印 / 另存为 PDF' })
+    await expect(print).toBeVisible()
+    await print.getByRole('button', { name: /^关\s*闭$/ }).press('Enter')
+    await expect(print).toBeHidden()
+    await expect(editor(page)).toBeFocused()
+    await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toBe('核')
+  }
+})
+
 test('print preview follows the active image node and recovers from a failed image read', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
