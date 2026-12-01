@@ -43,6 +43,7 @@ export default function DocList() {
   const rawPage = Number(searchParams.get('page') || 1)
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 && rawPage <= 1_000_000 ? rawPage : 1
   const [filter, setFilter] = useState(keyword)
+  const filterField = useRef(null)
   const scopeParams = scope === 'all' ? {} : { scope }
   const setPage = useCallback((next, replace = false) => setSearchParams({ ...(scope === 'all' ? {} : { scope }),
     ...(keyword ? { keyword } : {}), page: String(next) }, { replace }), [scope, keyword, setSearchParams])
@@ -77,6 +78,11 @@ export default function DocList() {
   function retryList() {
     focusWorkspaceRegion(listRegion.current)
     setRefresh(value => value + 1)
+  }
+
+  function clearFilter() {
+    applyFilter('')
+    filterField.current?.focus()
   }
 
   function onDeleteDialogChange(open) {
@@ -143,11 +149,11 @@ export default function DocList() {
               aria-label="刷新文档列表" disabled={loading || deletion.busy} onClick={() => setRefresh(value => value + 1)} /></Tooltip>
           </div>
         </div>
-        <Input.Search className="search-box" aria-label="按文档标题筛选" placeholder="按标题筛选当前分类"
+        <Input.Search ref={filterField} className="search-box" aria-label="按文档标题筛选" placeholder="按标题筛选当前分类"
           maxLength={200} value={filter} disabled={deletion.busy} allowClear={{ clearIcon: <CloseCircleOutlined aria-label="清除标题输入" /> }} enterButton="筛选"
           onChange={event => setFilter(event.target.value)} onSearch={applyFilter} />
         {keyword && <div className="filter-summary"><span>标题包含“{keyword}”</span>
-          <Button type="link" onClick={() => applyFilter('')}>清除筛选</Button></div>}
+          <Button type="link" disabled={deletion.busy} onClick={clearFilter}>清除筛选</Button></div>}
         {templatePendingName && <Alert type="warning" showIcon message="模板保存结果未确认，请先核对我的模板，再决定是否重试。"
           action={<Button onClick={() => navigate('/templates?' + new URLSearchParams({ source: 'personal', keyword: templatePendingName }).toString())}>核对我的模板</Button>} />}
         <div ref={deleteFeedback} tabIndex={-1} className="document-delete-feedback">

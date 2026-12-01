@@ -1821,6 +1821,69 @@ test('returning from the editor reveals and focuses the same entry in a long doc
   await expect(more).toBeFocused()
 })
 
+test('clearing a document title filter keeps the keyboard ready for another search', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const name = '十二月选题会纪要'
+  const response = await request.post(`${backend}/api/doc`, {
+    headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() }, data: { title: name },
+  })
+  expect(response.ok()).toBe(true)
+  expect((await response.json()).code).toBe(0)
+  const list = page.getByRole('region', { name: '文档列表' })
+  const filter = page.getByRole('textbox', { name: '按文档标题筛选' })
+  const clear = page.getByRole('button', { name: '清除筛选' })
+  const documentLink = list.getByRole('link', { name })
+  const unfilteredRequest = url => url.pathname === '/api/doc/list' && url.searchParams.get('keyword') === ''
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/docs?scope=owned&keyword=' + encodeURIComponent('招募安排'))
+    await expect(list.getByText('没有匹配的标题，试试其他关键词')).toBeVisible()
+    const held = Promise.withResolvers()
+    await page.route(unfilteredRequest, async route => {
+      await held.promise
+      await route.continue()
+    }, { times: 1 })
+    try {
+      await clear.press('Enter')
+      await expect(list).toHaveAttribute('aria-busy', 'true')
+      await expect(filter).toBeFocused()
+      await expect(filter).toHaveValue('')
+      await expect(filter).toBeInViewport({ ratio: 1 })
+      await expect(page).toHaveURL(/\/docs\?scope=owned$/)
+      await expect(documentLink).toHaveCount(0)
+    } finally {
+      held.resolve()
+    }
+    await expect(documentLink).toBeVisible()
+    await expect(filter).toBeFocused()
+    await expect(page.getByRole('radio', { name: '我创建' })).toBeChecked()
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+    await page.keyboard.insertText('选题会')
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(url => url.searchParams.get('keyword') === '选题会')
+    await expect(documentLink).toBeVisible()
+
+    await page.route(unfilteredRequest, route => route.fulfill({ status: 503,
+      json: { code: 503, message: '文档列表暂时无法加载' } }), { times: 1 })
+    await clear.press('Enter')
+    await expect(list.getByRole('alert')).toBeVisible()
+    await expect(filter).toBeFocused()
+    await expect(filter).toHaveValue('')
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('button', { name: /^筛\s*选$/ })).toBeFocused()
+    await page.keyboard.press('Tab')
+    const retry = list.getByRole('button', { name: '重试文档列表' })
+    await expect(retry).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(documentLink).toBeVisible()
+    await expect(list).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(documentLink).toBeFocused()
+  }
+})
+
 test('document library pagination keeps keyboard access to the filtered results', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
