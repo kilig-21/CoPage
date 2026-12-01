@@ -30,6 +30,7 @@
 .editor-save-state { flex: 1; min-width: 0; }
 .editor-save-state .ant-tag { margin-inline-end: 0; }
 .editor-save-copy { font-size: var(--cp-type-meta); overflow-wrap: anywhere; }
+.editor-status-row .editor-capacity-notice { flex: 0 0 100%; min-width: 0; padding-block: 6px; overflow-wrap: anywhere; }
 .editor-opening-status { display: inline-flex; align-items: center; min-height: 22px;
   color: var(--cp-muted); font-size: var(--cp-type-meta); }
 .editor-status-row .editor-draft-action.ant-btn { flex-shrink: 0; min-height: 44px; }

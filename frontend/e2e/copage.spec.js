@@ -634,6 +634,68 @@ test('create, approximate composition in Quill, and reload the saved document', 
   await expect(editor(page)).toContainText('Saved text 中文组合输入样例')
 })
 
+test('the document capacity warning stays with writing at the end of a long draft', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const limit = 2 * 1024 * 1024
+  const bytes = text => Buffer.byteLength(JSON.stringify({ ops: [{ insert: text }] }))
+  const line = '一行合成容量测试志愿者纪要。'.repeat(55) + '\n'
+  const tail = '末段容量复核：'
+  const ending = tail + '\n'
+  const lineCount = Math.floor((limit - bytes(ending) - 3) / (bytes(line) - bytes('')))
+  const prefix = line.repeat(lineCount)
+  const nearCapacity = prefix + 'x'.repeat(limit - bytes(prefix + ending) - 3) + ending
+  expect(bytes(nearCapacity)).toBe(limit - 3)
+  const warning = page.getByRole('alert').filter({ hasText: /修改后正文会超过 2 MiB/ })
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    const headers = { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() }
+    const imported = await request.post(`${backend}/api/doc/import`, { headers, multipart: {
+      file: { name: '编辑部容量复核.txt', mimeType: 'text/plain', buffer: Buffer.from(nearCapacity) },
+    } })
+    const result = await imported.json()
+    expect(result.code).toBe(0)
+    const id = result.data.id
+    await page.setViewportSize({ width, height })
+    await page.goto('/docs/' + id)
+    await expect(saved(page)).toHaveText('所有修改已保存', { timeout: 30_000 })
+    await editor(page).focus()
+    await page.keyboard.press('Control+End')
+    await page.keyboard.insertText('中')
+    await expect(editor(page).getByText(new RegExp(tail + '中$'))).toBeVisible()
+    await expect(saved(page)).toHaveText('所有修改已保存', { timeout: 30_000 })
+    const before = await page.evaluate(() => window.scrollY)
+
+    await page.keyboard.insertText('字')
+    await expect(warning).toHaveCount(1)
+    await expect(warning).toBeInViewport({ ratio: 1 })
+    await expect(editor(page)).toBeFocused()
+    await expect.poll(() => page.evaluate(() => {
+      const selection = document.getSelection()
+      const caret = selection?.getRangeAt(0).getBoundingClientRect()
+      const tools = document.querySelector('.editor-format-controls').getBoundingClientRect()
+      return Boolean(caret && caret.top >= tools.bottom && caret.bottom <= window.innerHeight &&
+        selection.isCollapsed && selection.anchorOffset === selection.anchorNode.length)
+    })).toBe(true)
+    expect(Math.abs(await page.evaluate(() => window.scrollY) - before)).toBeLessThan(height)
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+
+    await page.keyboard.press('Backspace')
+    await expect(warning).toHaveCount(0)
+    await expect(editor(page).getByText(new RegExp(tail + '$'))).toBeVisible()
+    await page.keyboard.insertText('甲')
+    await expect(editor(page).getByText(new RegExp(tail + '甲$'))).toBeVisible()
+    await expect(saved(page)).toHaveText('所有修改已保存', { timeout: 30_000 })
+    const detail = await request.get(`${backend}/api/doc/${id}`, { headers })
+    const stored = await detail.json()
+    expect(stored.data.content.ops[0].insert.endsWith(tail + '甲\n')).toBe(true)
+    expect(Buffer.byteLength(JSON.stringify(stored.data.content))).toBe(limit)
+    await page.reload()
+    await expect(editor(page).getByText(new RegExp(tail + '甲$'))).toBeVisible()
+    await expect(warning).toHaveCount(0)
+  }
+})
+
 test('keyboard creation starts writing without jumping away from a control during sync', async ({ page, request }) => {
   await login(page, await createAccount(request))
   for (const [width, source, key] of [[1280, '/home', 'Enter'], [320, '/docs', 'Space']]) {

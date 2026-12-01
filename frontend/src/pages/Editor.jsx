@@ -92,7 +92,7 @@ export default function Editor() {
       window.removeEventListener('offline', update)
     }
   }, [])
-  const { editorHostRef, toolbarHostRef, connection, users, error, loadErrorCode, title, permission, isOwner,
+  const { editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, loadErrorCode, title, permission, isOwner,
     saveStatus, titleError, refreshTitle, retryLoad, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, dismissSkippedDraftNotice, recoverDraft, discardDraft, canRestoreHistory, canExportDocument, documentFindState, startDocumentFind, closeDocumentFind, queryDocument, nextDocumentMatch, replaceDocumentMatch, focusDocumentEditor, revealDocumentMatch,
     documentImagesState, startDocumentImages, closeDocumentImages, saveDocumentImageDescription, focusEditorAtHeading,
     draftWriteFailed, getPendingDraftBackup } = useQuillCollab(docId)
@@ -438,6 +438,7 @@ export default function Editor() {
           {currentPermissionDraft && <Button ref={permissionDraftButtonRef} className="editor-draft-action" aria-haspopup="dialog"
             onClick={() => setOpenedPermissionDraft(currentPermissionDraft)}>备份草稿</Button>}
           {isConnected && users.length > 0 && <EditorPresence key={docId} users={users} />}
+          {editCapacityNotice && permission === 2 && <Alert className="editor-capacity-notice" type="warning" showIcon message={editCapacityNotice} />}
         </div>
         {loadFailed && <section className="editor-load-failure" aria-labelledby="editor-load-failure-title">
           <div className="editor-load-failure-copy" role="alert">

@@ -35,6 +35,7 @@ export default function useQuillCollab(docId) {
   const [connection, setConnection] = useState('未连接')
   const [users, setUsers] = useState([])
   const [error, setError] = useState('')
+  const [editCapacityNotice, setEditCapacityNotice] = useState('')
   const [loadErrorCode, setLoadErrorCode] = useState(null)
   const [title, setTitle] = useState('')
   const [saveStatus, setSaveStatus] = useState('等待同步')
@@ -81,6 +82,7 @@ export default function useQuillCollab(docId) {
     setFailedDraftDoc(null)
     setUsers([])
     setError('')
+    setEditCapacityNotice('')
     setLoadErrorCode(null)
     setPermission(0)
     setIsOwner(false)
@@ -562,7 +564,11 @@ export default function useQuillCollab(docId) {
       drafts.schedule()
       updateSaveStatus()
     }
-    const editCapacityGuard = createEditCapacityGuard(quill, setError, updateToolbar)
+    let capacityNoticeShown = false
+    const editCapacityGuard = createEditCapacityGuard(quill, notice => {
+      capacityNoticeShown = true
+      setEditCapacityNotice(notice)
+    }, updateToolbar)
     const onTextChange = (delta, old, source) => {
       if (!editCapacityGuard.accept(delta, old, source)) { updateToolbar(); return }
       updateToolbar()
@@ -573,6 +579,10 @@ export default function useQuillCollab(docId) {
       documentFind?.changed(delta)
       imageDescriptions?.changed(delta)
       if (source !== 'user') return
+      if (capacityNoticeShown) {
+        capacityNoticeShown = false
+        setEditCapacityNotice('')
+      }
       scheduleCursor()
       if (composing) {
         compositionDirty = true
@@ -836,7 +846,7 @@ export default function useQuillCollab(docId) {
   }, [docId, loadAttempt, pageSession, request])
 
   return {
-    editorHostRef, toolbarHostRef, connection, users, error, loadErrorCode, title, permission, isOwner, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, saveStatus, titleError,
+    editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, loadErrorCode, title, permission, isOwner, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, saveStatus, titleError,
     dismissSkippedDraftNotice: () => skippedDraftNoticeRef.current?.dismiss(),
     refreshTitle: () => refreshTitleRef.current?.(),
     retryLoad: () => { if (connection === '加载失败') setLoadAttempt(value => value + 1) },
