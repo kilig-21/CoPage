@@ -1,4 +1,25 @@
-import { clipboardPasteError } from './clipboardImages.js'
+import { clipboardPasteError, documentCapacityError, jsonUtf8Bytes } from './clipboardImages.js'
+
+function textInsertionGrowth(change, content) {
+  const [first, second] = change.ops
+  const insertion = second ?? first
+  if (change.ops.length > 2 || typeof insertion?.insert !== 'string' ||
+    insertion.delete != null || insertion.retain != null ||
+    (second && (!Number.isSafeInteger(first.retain) || first.retain < 0 || Object.keys(first).length !== 1))) return null
+
+  let offset = second ? first.retain : 0
+  const insertedRun = jsonUtf8Bytes(insertion) + 1
+  for (const run of content.ops) {
+    const length = typeof run.insert === 'string' ? run.insert.length : 1
+    if (offset < length) {
+      // Inserting inside a run can duplicate its attributes and split a surrogate pair
+      // (4 UTF-8 bytes become two six-byte JSON escapes). Reserve space for both.
+      return offset === 0 ? insertedRun : insertedRun + jsonUtf8Bytes({ ...run, insert: '' }) + 1 + 8
+    }
+    offset -= length
+  }
+  return offset === 0 ? insertedRun : null
+}
 
 // Quill History 在 text-change 前记录用户操作；拒绝编辑时连同该次历史
 // 记录一起退回，不能清空已有撤销栈，也不能把逆操作当成远端编辑变换。
@@ -9,6 +30,22 @@ export function createEditCapacityGuard(quill, notify, onRestored = () => {}) {
   let beforeRecord = null
   let restoring = false
   let rejectedCount = 0
+  let measuredContent = null
+  let contentUpperBound = 0
+  const checkContent = (delta, old) => {
+    // Quill has applied the change before text-change. The next event receives
+    // this Delta as its `old` snapshot; remote or silent updates replace it.
+    const current = quill.editor?.delta
+    const growth = current && measuredContent === old ? textInsertionGrowth(delta, old) : null
+    let bytes = growth == null ? null : contentUpperBound + growth
+    if (bytes == null || documentCapacityError(bytes)) bytes = jsonUtf8Bytes(current ?? old.compose(delta))
+    const failure = documentCapacityError(bytes)
+    if (!failure && current) {
+      measuredContent = current
+      contentUpperBound = bytes
+    }
+    return failure
+  }
   const snapshot = () => ({
     undo: [...history.stack.undo], redo: [...history.stack.redo],
     lastRecorded: history.lastRecorded,
@@ -39,7 +76,7 @@ export function createEditCapacityGuard(quill, notify, onRestored = () => {}) {
     accept(delta, old, source) {
       if (restoring) return false
       if (source !== 'user') return true
-      const failure = clipboardPasteError(delta, old)
+      const failure = clipboardPasteError(delta) || checkContent(delta, old)
       if (!failure) { beforeRecord = null; return true }
       const before = beforeRecord
       beforeRecord = null

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import Delta from 'quill-delta'
 import CollabClient from '../ws/CollabClient.js'
+import { clipboardPasteError, jsonUtf8Bytes } from './clipboardImages.js'
 import { createEditCapacityGuard } from './editCapacityGuard.js'
 
 function harness(content) {
@@ -25,13 +26,14 @@ function harness(content) {
     },
   }
   const quill = {
+    editor: { get delta() { return content } },
     getModule: () => history, getSelection: () => selection,
     setSelection: range => { selection = range },
     updateContents(delta, source) {
       const old = content
       content = old.compose(delta)
       if (source === 'user' && !history.ignoreChange) history.record(delta, old)
-      if (guard.accept(delta, old, source) && source === 'user') client.submit(delta)
+      if (source !== 'silent' && guard.accept(delta, old, source) && source === 'user') client.submit(delta)
     },
   }
   guard = createEditCapacityGuard(quill, notice => notices.push(notice))
@@ -90,5 +92,41 @@ test('远端编辑不被本地容量拦截；卸载还原Quill历史方法', () 
   const wrapped = editor.history.record
   editor.guard.dispose()
   assert.notEqual(editor.history.record, wrapped)
+  editor.client.close()
+})
+
+test('接近容量时单字插入按完整字节复核，仍允许恰好达到上限', () => {
+  const limit = 2 * 1024 * 1024
+  const editor = harness(fullContent().compose(new Delta().delete(4)))
+  editor.quill.updateContents(new Delta().insert('a'), 'user')
+  editor.quill.updateContents(new Delta().retain(3).insert('中'), 'user')
+  assert.equal(jsonUtf8Bytes(editor.content), limit)
+  const atLimit = editor.content
+  editor.quill.updateContents(new Delta().insert('乙'), 'user')
+  assert.deepEqual(editor.content, atLimit)
+  assert.match(editor.notices[0], /修改后正文会超过 2 MiB/)
+  editor.client.close()
+})
+
+test('带格式的 Unicode 插入与精确校验一致，静默替换使原估计失效', () => {
+  const limit = 2 * 1024 * 1024
+  const formatted = new Delta().insert('😀字', { bold: true, link: 'https://example.org' }).insert('\n')
+  const padding = 'x'.repeat(limit - jsonUtf8Bytes(formatted) - 120)
+  const editor = harness(formatted.compose(new Delta().retain(3).insert(padding)))
+  for (const change of [new Delta().insert('中'), new Delta().retain(2).insert('"', { italic: true }),
+    new Delta().retain(4).insert('测'), new Delta().retain(2).insert('😀'.repeat(40))]) {
+    const before = editor.content
+    const expected = clipboardPasteError(change, before) ? before : before.compose(change)
+    editor.quill.updateContents(change, 'user')
+    assert.deepEqual(editor.content, expected)
+  }
+  const exact = fullContent()
+  editor.quill.updateContents(new Delta().delete(editor.content.length()).insert(exact.ops[0].insert), 'silent')
+  const pending = editor.client.pending
+  const buffer = editor.client.buffer
+  editor.quill.updateContents(new Delta().insert('中'), 'user')
+  assert.deepEqual(editor.content, exact)
+  assert.equal(editor.client.pending, pending)
+  assert.equal(editor.client.buffer, buffer)
   editor.client.close()
 })

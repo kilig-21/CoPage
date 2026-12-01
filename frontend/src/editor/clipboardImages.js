@@ -3,18 +3,23 @@ import { normalizeDocumentLink } from './links.js'
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const OMITTED_IMAGE = '[图片无法粘贴，请使用上传图片]'
+const utf8Encoder = new TextEncoder()
+
+export function jsonUtf8Bytes(value) {
+  return utf8Encoder.encode(JSON.stringify(value)).byteLength
+}
+
+export function documentCapacityError(bytes) {
+  return bytes > 2 * 1024 * 1024 ? '粘贴后正文会超过 2 MiB，请缩小内容或新建文档；原选区已保留' : null
+}
 
 // 与 MySQL 持久化边界一致，比 WS 的 8 MiB 限制更严格。
 export function clipboardPasteError(operation, content) {
   if (operation.ops.length > 10000) return '粘贴格式过于复杂，请分段粘贴；原选区已保留'
-  const bytes = delta => new TextEncoder().encode(JSON.stringify(delta)).byteLength
-  if (bytes(operation) > 4 * 1024 * 1024) {
+  if (jsonUtf8Bytes(operation) > 4 * 1024 * 1024) {
     return '本次粘贴内容过大，单次修改最多 4 MiB；原选区已保留'
   }
-  if (content && bytes(content.compose(operation)) > 2 * 1024 * 1024) {
-    return '粘贴后正文会超过 2 MiB，请缩小内容或新建文档；原选区已保留'
-  }
-  return null
+  return content ? documentCapacityError(jsonUtf8Bytes(content.compose(operation))) : null
 }
 
 export function normalizeClipboardContent(delta) {
