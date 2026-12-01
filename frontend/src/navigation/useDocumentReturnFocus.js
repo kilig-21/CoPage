@@ -1,10 +1,14 @@
-import { useLayoutEffect, useRef } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
+
+export const DocumentHistoryReturnContext = createContext(null)
 
 export default function useDocumentReturnFocus(ready) {
   const location = useLocation()
-  const documentId = location.state?.returnDocumentId
-  const passage = location.state?.returnDocumentPassage === true
+  const historyReturn = useContext(DocumentHistoryReturnContext)
+  const target = historyReturn ?? location.state
+  const documentId = target?.returnDocumentId
+  const passage = target?.returnDocumentPassage === true
   const handled = useRef(null)
 
   useLayoutEffect(() => {

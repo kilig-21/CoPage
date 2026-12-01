@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { documentHref, documentPassageQuery, documentReturn } from './documents.js'
+import { documentHistoryReturn, documentHref, documentPassageQuery, documentReturn } from './documents.js'
 import { safeReturnPath } from '../auth/session.js'
 import { findSectionHeading, sectionFingerprint, sectionFingerprintFromHash, uniqueSectionHeadings } from '../editor/documentHeadings.js'
 import { formatDocumentTime } from '../components/documentTime.js'
@@ -45,6 +45,25 @@ test('非搜索来源或无效关键词没有正文定位入口', () => {
     assert.equal(documentHref(26, source, { locatePassage: true }), null)
     assert.equal(documentPassageQuery('?' + new URLSearchParams({ returnTo: source, find: '1' })), '')
   }
+})
+
+test('历史返回只匹配同一来源，正文定位与标题入口保持区分', () => {
+  const origin = 'https://example.test'
+  const destination = new URL('/search?q=校刊&page=2#results', origin)
+  const source = destination.pathname + destination.search + destination.hash
+  for (const locatePassage of [false, true]) {
+    const opened = new URL(documentHref(26, source, { locatePassage }), origin)
+    assert.deepEqual(documentHistoryReturn(opened, destination),
+      { returnDocumentId: 26, returnDocumentPassage: locatePassage })
+    for (const other of ['/search?q=校刊&page=1#results', '/search?q=校刊&page=2', '/docs']) {
+      assert.equal(documentHistoryReturn(opened, new URL(other, origin)), null)
+    }
+  }
+  for (const from of ['/docs/26', '/docs/26?returnTo=%2Fhome&returnTo=%2Fdocs',
+    '/docs/9007199254740992?returnTo=%2Fdocs', '/home', '/docs/26?returnTo=https%3A%2F%2Fexample.test%2Fdocs']) {
+    assert.equal(documentHistoryReturn(new URL(from, origin), new URL('/docs', origin)), null)
+  }
+  assert.equal(documentHistoryReturn(null, destination), null)
 })
 
 test('章节链接只解析固定长度的指纹并返回唯一标题', async () => {

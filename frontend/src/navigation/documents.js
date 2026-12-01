@@ -34,9 +34,21 @@ export function documentHref(docId, from, { locatePassage = false } = {}) {
   return '/docs/' + docId + '?' + params.toString()
 }
 
-export function documentReturn(search) {
+function requestedDocumentSource(search) {
   const values = new URLSearchParams(search).getAll('returnTo')
-  return (values.length === 1 ? sourcePath(values[0]) : null) || { path: '/docs', label: sources['/docs'] }
+  return values.length === 1 ? sourcePath(values[0]) : null
+}
+
+export function documentReturn(search) {
+  return requestedDocumentSource(search) || { path: '/docs', label: sources['/docs'] }
+}
+
+export function documentHistoryReturn(previous, current) {
+  const id = Number(/^\/docs\/([1-9]\d*)$/.exec(previous?.pathname)?.[1])
+  if (!Number.isSafeInteger(id)) return null
+  const source = requestedDocumentSource(previous.search)
+  if (!source || source.path !== current.pathname + current.search + current.hash) return null
+  return { returnDocumentId: id, returnDocumentPassage: Boolean(documentPassageQuery(previous.search)) }
 }
 
 export function documentPassageQuery(search) {

@@ -326,10 +326,17 @@ test('workbench recent document retries keep keyboard focus and announce the out
     await expect(saved(page)).toHaveText('所有修改已保存')
     await page.getByRole('button', { name: '返回工作台' }).press('Enter')
     await expect(doc).toBeFocused()
+    await doc.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await page.goBack()
+    await expect(doc).toBeFocused()
 
+    await doc.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
     await page.route(path, route => route.fulfill(unavailable), { times: 1 })
-    await page.goto('/home')
+    await page.goBack()
     await expect(retry).toBeVisible()
+    await expect(page.getByRole('heading', { name: '工作台', exact: true })).toBeFocused()
     let showEmpty
     const emptyResponse = new Promise(resolve => { showEmpty = resolve })
     await page.route(path, async route => {
@@ -1702,6 +1709,34 @@ test('document library pagination keeps keyboard access to the filtered results'
       url.searchParams.get('keyword') === keyword && url.searchParams.get('page') === '2')
     await expect(first).toBeFocused()
 
+    const secondName = await documents.nth(1).innerText()
+    const second = list.getByRole('link', { name: secondName, exact: true })
+    for (const moveFocus of [false, true]) {
+      await second.press('Enter')
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      let resume
+      const paused = new Promise(resolve => { resume = resolve })
+      await page.route(url => onPage(url, '2'), async route => {
+        await paused
+        await route.continue()
+      }, { times: 1 })
+      try {
+        await page.goBack()
+        await expect(list).toHaveAttribute('aria-busy', 'true')
+        await expect(second).toHaveCount(0)
+        const heading = page.getByRole('heading', { name: '我的文档', exact: true })
+        await expect(heading).toBeFocused()
+        if (moveFocus) await filter.focus()
+      } finally {
+        resume()
+      }
+      await expect(second).toBeVisible()
+      await expect(moveFocus ? filter : second).toBeFocused()
+      if (!moveFocus) await expect(second).toBeInViewport({ ratio: 1 })
+      await expect(page).toHaveURL(url => url.searchParams.get('scope') === 'owned' &&
+        url.searchParams.get('keyword') === keyword && url.searchParams.get('page') === '2')
+    }
+
     await page.goto('/home')
     let complete
     const clamp = new Promise(resolve => { complete = resolve })
@@ -2304,6 +2339,13 @@ test('search locates a deep body passage and returns to the invoking result', as
     await result.press('Enter')
     await expect(saved(page)).toHaveText('所有修改已保存')
     await expect(findQuery).toHaveCount(0)
+    await page.goBack()
+    await expect(result).toBeFocused()
+    await locate.press('Enter')
+    await expect(findQuery).toHaveValue(marker)
+    await page.goBack()
+    await expect(locate).toBeFocused()
+    await expect(locate).toBeInViewport({ ratio: 1 })
   }
 
   const staleSearch = '/search?q=此前段落已经移除'

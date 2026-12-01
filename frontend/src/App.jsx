@@ -1,11 +1,13 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { safeReturnPath, subscribeSessionChanges } from './auth/session'
 import LocalDraftBackup from './components/LocalDraftBackup'
 import StorageUnavailable from './components/StorageUnavailable'
 import { canReadBrowserStorage } from './auth/browserStorage'
 import { PageSessionProvider } from './auth/PageSessionContext'
 import WorkspaceRouteFocus from './components/WorkspaceRouteFocus'
+import { documentHistoryReturn } from './navigation/documents'
+import { DocumentHistoryReturnContext } from './navigation/useDocumentReturnFocus'
 import { reportFrontendError } from './observability/frontendErrors'
 
 const Projects = lazy(() => import('./pages/Projects'))
@@ -48,6 +50,11 @@ function RequireAuth({ children }) {
 function SessionApp() {
   const location = useLocation()
   const navigate = useNavigate()
+  const navigationType = useNavigationType()
+  // Keep the previous entry available while the destination loads its results.
+  const [routeEntry, setRouteEntry] = useState(() => ({ current: location, previous: null }))
+  if (routeEntry.current !== location) setRouteEntry({ current: location, previous: routeEntry.current })
+  const historyReturn = navigationType === 'POP' ? documentHistoryReturn(routeEntry.previous, location) : null
   const [sessionEpoch, setSessionEpoch] = useState(0)
   const [localBackup, setLocalBackup] = useState(null)
   const previousWorkspaceSurface = useRef(null)
@@ -94,6 +101,7 @@ function SessionApp() {
   return (
     <PageBoundary key={`${location.pathname}:${sessionEpoch}`}>
     <PageSessionProvider>
+    <DocumentHistoryReturnContext.Provider value={historyReturn}>
     <Suspense fallback={<main className="page-load-message" role="status">正在加载页面，请稍候…</main>}>
     <Routes>
       <Route path="/login" element={<Login />} />
@@ -110,6 +118,7 @@ function SessionApp() {
     </Routes>
     <WorkspaceRouteFocus previousSurface={previousWorkspaceSurface} />
     </Suspense>
+    </DocumentHistoryReturnContext.Provider>
     </PageSessionProvider>
     </PageBoundary>
   )
