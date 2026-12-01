@@ -115,7 +115,12 @@ if (process.argv.includes('--smoke') || fullSmoke) {
   const qa = [...base, '-p', project]
   // 动态分配回环端口，防止覆盖已有本机服务。
   const qaEnv = { ...env, PROD_BACKEND_PORT: '0', PROD_MINIO_PORT: '0' }
-  if (browser) Object.assign(qaEnv, { PROD_FRONTEND_ORIGIN: browser.origin, PROD_MINIO_PUBLIC_ENDPOINT: 'http://127.0.0.1:1' })
+  if (browser) Object.assign(qaEnv, {
+    PROD_FRONTEND_ORIGIN: browser.origin,
+    PROD_MINIO_PUBLIC_ENDPOINT: 'http://127.0.0.1:1',
+    // 浏览器用例各自注册合成账号，共用一个来源，会超过默认的每 IP 额度。
+    AUTH_REGISTER_IP_LIMIT: '100',
+  })
   if (privateImageSmoke) qaEnv.IMAGE_UPLOAD_COUNT_LIMIT = '2'
   if (redisRetentionSmoke) qaEnv.DOCUMENT_CACHE_TTL_SECONDS = '12'
   if (frontendErrorSmoke) qaEnv.FRONTEND_ERROR_REPORT_LIMIT_PER_MINUTE = '2'
