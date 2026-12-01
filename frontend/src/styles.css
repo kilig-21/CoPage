@@ -114,9 +114,11 @@ body { margin: 0; min-width: 0; }
 .search-passage-link { display: inline-flex; align-items: center; text-underline-offset: 3px; text-decoration: underline; }
 .search-excerpt-toggle.ant-btn:focus-visible, .search-passage-link:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 3px; }
 @media (max-width: 640px) { .search-excerpt-toggle.ant-btn, .search-passage-link { min-height: 44px; } }
-.search-result-metadata { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.search-result-metadata {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px;
+  color: var(--cp-muted); font-size: var(--cp-type-meta); margin-bottom: 4px;
+}
 .search-result-metadata .ant-tag { margin-inline-end: 0; }
-.search-result-metadata .ant-typography { font-size: 12px; }
 .search-result-owner { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .search-results .ant-pagination { display: flex; flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
 @media (max-width: 640px) {

@@ -5,7 +5,7 @@ import { compactSnippetParts, snippetParts } from '../search/snippet'
 
 const COMPACT_EXCERPT_WIDTH = 420
 
-export default function SearchExcerpt({ snippet, title, documentId, passageHref }) {
+export default function SearchExcerpt({ snippet, title, documentId, descriptionId, passageHref }) {
   const content = useRef(null)
   const contentId = useId()
   const [expanded, setExpanded] = useState(false)
@@ -44,9 +44,10 @@ export default function SearchExcerpt({ snippet, title, documentId, passageHref 
     </div>
     {(hasPassage || canToggle) && <div className="search-excerpt-actions">
       {hasPassage && <Link className="search-passage-link" to={passageHref} data-document-passage-id={documentId}
-        aria-label={'在正文中定位：' + title}>在正文中定位</Link>}
+        aria-label={'在正文中定位：' + title} aria-describedby={descriptionId}>在正文中定位</Link>}
       {canToggle && <Button type="text" size="small" className="search-excerpt-toggle"
-        aria-expanded={expanded} aria-controls={contentId} aria-label={`${expanded ? '收起' : '展开'}“${title}”的正文摘要`}
+        aria-expanded={expanded} aria-controls={contentId} aria-describedby={descriptionId}
+        aria-label={`${expanded ? '收起' : '展开'}“${title}”的正文摘要`}
         onClick={() => setExpanded(value => !value)}>{expanded ? '收起摘要' : '展开摘要'}</Button>}
     </div>}
   </div>

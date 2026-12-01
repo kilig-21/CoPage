@@ -8,6 +8,7 @@ import useDocumentReturnFocus from '../navigation/useDocumentReturnFocus'
 import { usePageRequest } from '../auth/PageSessionContext'
 import { requestFailureMessage } from '../api/requestError'
 import WorkspaceHeader from '../components/WorkspaceHeader'
+import DocumentUpdatedAt from '../components/DocumentUpdatedAt'
 import SearchExcerpt from '../components/SearchExcerpt'
 import { searchTitleParts } from '../search/snippet'
 import WorkspacePageHeading from '../components/WorkspacePageHeading'
@@ -127,22 +128,30 @@ export default function Search() {
         {ready && total > 10000 && <Typography.Paragraph type="secondary">最多显示前 10000 条结果，试试更具体的关键词。</Typography.Paragraph>}
         {results.length > 0 && <List rowKey="id" dataSource={results}
           pagination={ready && total > PAGE_SIZE ? { current: page, pageSize: PAGE_SIZE, total: Math.min(total, 10000), showSizeChanger: false, responsive: true, showLessItems: true, onChange: openPage } : false}
-          renderItem={item => <List.Item className="search-result-item">
-            <h2 className="search-result-title"><Link to={documentHref(item.id, sourcePath)} data-document-id={item.id} aria-label={item.title}>
-              <span className="search-result-title-text">{searchTitleParts(item.title, query).map((part, index) =>
-                part.highlighted ? <mark key={index}>{part.text}</mark> : part.text)}</span>
-              <ArrowRightOutlined aria-hidden="true" />
-            </Link></h2>
-            <SearchExcerpt snippet={item.snippet} title={item.title} documentId={item.id}
-              passageHref={documentHref(item.id, sourcePath, { locatePassage: true })} />
-            <div className="search-result-metadata">
-              <Tag>{item.isOwner === true ? '所有者' : item.permission === 2 ? '可编辑' : item.permission === 1 ? '只读' : '打开后查看权限'}</Tag>
-              <Typography.Text type="secondary" className="search-result-owner">所有者：{typeof item.ownerName === 'string' && item.ownerName.trim()
-                ? item.ownerName : Number.isSafeInteger(item.ownerId) && item.ownerId > 0 ? `用户 #${item.ownerId}` : '暂不可用'}</Typography.Text>
-              {typeof item.updateTime === 'string' && item.updateTime && <Typography.Text type="secondary">更新于 {item.updateTime}</Typography.Text>}
-              <Typography.Text type="secondary">文档 #{item.id}</Typography.Text>
-            </div>
-          </List.Item>} />}
+          renderItem={item => {
+            const descriptionId = `search-result-context-${item.id}`
+            const isOwner = item.isOwner === true
+            const access = isOwner ? '我创建的' : item.permission === 2 ? '可编辑' : item.permission === 1 ? '只读' : '打开后查看权限'
+            const owner = typeof item.ownerName === 'string' && item.ownerName.trim()
+              ? item.ownerName.trim()
+              : Number.isSafeInteger(item.ownerId) && item.ownerId > 0 ? `用户 #${item.ownerId}` : '暂不可用'
+            return <List.Item className="search-result-item">
+              <h2 className="search-result-title"><Link to={documentHref(item.id, sourcePath)} data-document-id={item.id}
+                aria-label={item.title} aria-describedby={descriptionId}>
+                <span className="search-result-title-text">{searchTitleParts(item.title, query).map((part, index) =>
+                  part.highlighted ? <mark key={index}>{part.text}</mark> : part.text)}</span>
+                <ArrowRightOutlined aria-hidden="true" />
+              </Link></h2>
+              <div id={descriptionId} className="search-result-metadata">
+                <Tag>{access}</Tag>
+                {!isOwner && <span className="search-result-owner">所有者：{owner}</span>}
+                <span>文档 #{item.id}</span>
+                <DocumentUpdatedAt value={item.updateTime} />
+              </div>
+              <SearchExcerpt snippet={item.snippet} title={item.title} documentId={item.id} descriptionId={descriptionId}
+                passageHref={documentHref(item.id, sourcePath, { locatePassage: true })} />
+            </List.Item>
+          }} />}
       </section>
       <Link to="/docs" className="search-document-list-link">返回文档列表</Link>
     </main></Layout>

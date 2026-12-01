@@ -1944,6 +1944,45 @@ test('search returns a saved document from a body-only keyword', async ({ page, 
   await expect(editor(page)).toContainText(marker)
 })
 
+test('identical search hits expose their own access and ownership before the excerpt', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const docTitle = '校园阅读节交接清单'
+  const longOwner = '校园阅读节校刊编辑部'.repeat(7)
+  const hit = { title: docTitle, snippet: '正文：<strong>阅读节</strong>交接清单。' }
+  await page.route('**/api/search?*', route => route.fulfill({
+    json: { code: 0, data: { total: 3, list: [
+      { ...hit, id: 101, isOwner: true },
+      { ...hit, id: 102, isOwner: false, permission: 1, ownerName: longOwner },
+      { ...hit, id: 103, ownerId: 28 },
+    ] } },
+  }))
+
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 480 })
+    await page.goto('/search?' + new URLSearchParams({ q: '阅读节' }))
+    const hits = page.getByRole('link', { name: docTitle, exact: true })
+    await expect(hits).toHaveCount(3)
+    for (const [id, description] of [
+      [101, /我创建的.*文档 #101/],
+      [102, new RegExp('只读.*' + longOwner + '.*文档 #102')],
+      [103, /打开后查看权限.*用户 #28.*文档 #103.*更新时间未知/],
+    ]) {
+      const row = page.getByRole('listitem').filter({ has: page.locator(`[data-document-id="${id}"]`) })
+      const titleLink = row.getByRole('link', { name: docTitle, exact: true })
+      const passage = row.getByRole('link', { name: '在正文中定位：' + docTitle })
+      await expect(titleLink).toHaveAccessibleDescription(description)
+      await titleLink.focus()
+      await page.keyboard.press('Tab')
+      await expect(passage).toBeFocused()
+      await expect(passage).toHaveAccessibleDescription(description)
+      expect(await row.evaluate(element =>
+        element.querySelector('.search-result-metadata').getBoundingClientRect().bottom
+          <= element.querySelector('.search-excerpt').getBoundingClientRect().top)).toBe(true)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+})
+
 test('search locates a deep body passage and returns to the invoking result', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const id = await createDocument(page)
