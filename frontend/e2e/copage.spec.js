@@ -3095,6 +3095,101 @@ test('image descriptions keep separate drafts while switching and confirm before
   await expect(save).toBeDisabled()
 })
 
+test('an image description draft survives image preview failure and keyboard retry', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const dialog = page.getByRole('dialog', { name: '图片说明' })
+  const choice = dialog.getByRole('combobox', { name: '选择本文图片' })
+  const input = dialog.getByRole('textbox', { name: '图片内容说明' })
+  const save = dialog.getByRole('button', { name: '保存说明' })
+  const preview = dialog.locator('.document-image-preview')
+  const status = preview.getByRole('status')
+  const retry = preview.getByRole('button', { name: '重试预览' })
+  const draft = '待保存说明：签到后领取阅读手册'
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    const id = await createImageDescriptionFixture(page, request)
+    await page.goto('/docs/' + id)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    const pictures = editor(page).locator('img')
+    await expect(pictures.first()).toHaveJSProperty('naturalWidth', 64)
+    const failedRead = Promise.withResolvers()
+    const recoveredRead = Promise.withResolvers()
+    let reads = 0
+    const imageRoute = '**/api/images/**'
+    const handleImage = async route => {
+      reads++
+      if (reads === 1) {
+        await failedRead.promise
+        await route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+      } else {
+        await recoveredRead.promise
+        await route.continue()
+      }
+    }
+
+    await page.route(imageRoute, handleImage)
+    try {
+      await tool(page, '图片说明')
+      await expect.poll(() => reads).toBe(1)
+      await expect(status).toHaveText('正在加载图片预览…')
+      await expect(preview.locator('img')).toBeHidden()
+      await input.fill(draft)
+      await expect(save).toBeEnabled()
+      failedRead.resolve()
+      await expect(status).toHaveText('图片预览未能加载，说明仍保留。')
+      await expect(input).toBeFocused()
+      await expect(input).toHaveValue(draft)
+      await retry.scrollIntoViewIfNeeded()
+      await expect(retry).toBeInViewport({ ratio: 1 })
+      await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+      await choice.focus()
+      await page.keyboard.press('Tab')
+      await expect(retry).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect.poll(() => reads).toBe(2)
+      await expect(retry).toBeFocused()
+      await expect(retry).toHaveAttribute('aria-disabled', 'true')
+      await expect(status).toHaveText('正在加载图片预览…')
+      await page.keyboard.press('Enter')
+      if (width === 320) {
+        await page.keyboard.press('Tab')
+        await expect(input).toBeFocused()
+      }
+      recoveredRead.resolve()
+      await expect(preview.locator('img')).toHaveJSProperty('naturalWidth', 64)
+      await expect(preview.locator('img')).toBeVisible()
+      await expect(status).toHaveText('图片预览已重新加载。')
+      await expect(width === 320 ? input : status).toBeFocused()
+      await expect(retry).toBeHidden()
+      await expect(input).toHaveValue(draft)
+      expect(reads).toBe(2)
+      if (width === 1280) {
+        await page.keyboard.press('Tab')
+        await expect(input).toBeFocused()
+      }
+    } finally {
+      failedRead.resolve()
+      recoveredRead.resolve()
+      await page.unroute(imageRoute, handleImage)
+    }
+
+    await choice.selectOption({ index: 1 })
+    await expect(input).toHaveValue('第二张原说明')
+    await expect(preview.locator('img')).toBeVisible()
+    await expect(status).toHaveCount(0)
+    await choice.selectOption({ index: 0 })
+    await expect(input).toHaveValue(draft)
+    await expect(pictures.first()).toHaveAttribute('alt', '第一张原说明')
+    await save.press('Enter')
+    await expect(pictures.first()).toHaveAttribute('alt', draft)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await page.reload()
+    await expect(pictures.first()).toHaveAttribute('alt', draft)
+    await expect(pictures.nth(1)).toHaveAttribute('alt', '第二张原说明')
+  }
+})
+
 test('held image descriptions survive remote changes and removal without writing to the other image', async ({ page, browser, request }) => {
   const author = await createAccount(request)
   const teammate = await createAccount(request)

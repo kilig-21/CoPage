@@ -3,6 +3,46 @@ import { Alert, Button, Input, Modal, Typography } from 'antd'
 import { usePageRequest } from '../auth/PageSessionContext'
 import { loadPrivateImages, privateImagePath } from '../editor/privateImages'
 
+function DocumentImagePreview({ image, ordinal }) {
+  const request = usePageRequest()
+  const [attempt, setAttempt] = useState(0)
+  const [status, setStatus] = useState('loading')
+  const preview = useRef(null)
+  const statusText = useRef(null)
+  const retryButton = useRef(null)
+  const managed = privateImagePath(image.src)
+
+  useLayoutEffect(() => {
+    if (managed) return loadPrivateImages(preview.current, request)
+    return undefined
+  }, [attempt, managed, request])
+
+  function retry() {
+    if (status !== 'failed') return
+    setStatus('loading')
+    setAttempt(value => value + 1)
+  }
+
+  function loaded() {
+    if (retryButton.current === document.activeElement) statusText.current?.focus({ preventScroll: true })
+    setStatus('ready')
+  }
+
+  const loading = status === 'loading'
+  const ready = status === 'ready'
+  return <div className="document-image-preview" ref={preview}>
+    <img key={attempt} hidden={!ready} src={managed ? undefined : image.src}
+      data-copage-image={managed ? image.src : undefined} data-copage-image-pending={managed ? '' : undefined}
+      alt={image.alt || `图片 ${ordinal}（尚未填写说明）`} onLoad={loaded} onError={() => setStatus('failed')} />
+    {(!ready || attempt > 0) && <div className="document-image-preview-feedback">
+      <span className="document-image-preview-status" role="status" tabIndex={-1} ref={statusText}>
+        {loading ? '正在加载图片预览…' : ready ? '图片预览已重新加载。' : '图片预览未能加载，说明仍保留。'}
+      </span>
+      {!ready && (!loading || attempt > 0) && <Button ref={retryButton} aria-disabled={loading} onClick={retry}>重试预览</Button>}
+    </div>}
+  </div>
+}
+
 export default function DocumentImagesModal({ state, permission, onSave, onClose }) {
   const { images, canEdit } = state
   const [selectedId, setSelectedId] = useState(null)
@@ -10,21 +50,13 @@ export default function DocumentImagesModal({ state, permission, onSave, onClose
   const [reviewingDiscard, setReviewingDiscard] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [imageFailed, setImageFailed] = useState(false)
   const inputRef = useRef(null)
   const feedbackRef = useRef(null)
-  const previewRef = useRef(null)
   const keepEditingRef = useRef(null)
   const wasReviewingDiscard = useRef(false)
-  const request = usePageRequest()
   const firstImageId = images[0]?.id
   useEffect(() => { if (selectedId === null && firstImageId) setSelectedId(firstImageId) }, [selectedId, firstImageId])
   const image = images.find(item => item.id === selectedId)
-  const managed = image && privateImagePath(image.src)
-  useEffect(() => {
-    if (previewRef.current) return loadPrivateImages(previewRef.current, request)
-    return undefined
-  }, [image?.id, managed, request])
   const ordinal = image ? images.indexOf(image) + 1 : 0
   const draft = drafts.get(selectedId)
   const description = draft?.description ?? image?.alt ?? ''
@@ -37,7 +69,7 @@ export default function DocumentImagesModal({ state, permission, onSave, onClose
 
   function selectImage(id) {
     setSelectedId(id)
-    setError(''); setNotice(''); setImageFailed(false)
+    setError(''); setNotice('')
   }
 
   function updateDraft(nextDraft) {
@@ -118,9 +150,7 @@ export default function DocumentImagesModal({ state, permission, onSave, onClose
             ? '未保存说明' : item.alt.slice(0, 40) || '未填写说明'}</option>)}
           {removedDraftIds.map(id => <option key={id} value={id}>已移除图片 · {drafts.get(id).description.slice(0, 40) || '清空说明'}</option>)}
         </select>
-        {image && <div className="document-image-preview" ref={previewRef}><img key={image.id} src={managed ? undefined : image.src}
-          data-copage-image={managed ? image.src : undefined} data-copage-image-pending={managed ? '' : undefined} alt={image.alt || `图片 ${ordinal}（尚未填写说明）`}
-          onError={() => setImageFailed(true)} />{imageFailed && <Typography.Text>图片暂时无法显示，原地址和说明仍保留。</Typography.Text>}</div>}
+        {image && <DocumentImagePreview key={image.id} image={image} ordinal={ordinal} />}
         <label className="document-images-label" htmlFor="document-image-description">图片内容说明</label>
         <Input id="document-image-description" ref={inputRef} aria-label="图片内容说明" maxLength={512} showCount
           value={description} onChange={event => editDescription(event.target.value)}
