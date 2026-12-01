@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRightOutlined, CloseCircleOutlined, DeleteOutlined, FileTextOutlined, MoreOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
-import { Alert, App, Button, Card, Dropdown, Input, Layout, List, Pagination, Popconfirm, Radio, Space, Tag, Tooltip } from 'antd'
+import { Alert, App, Button, Card, Dropdown, Input, Layout, List, Modal, Pagination, Radio, Tag, Tooltip } from 'antd'
 import ListEmptyState from '../components/ListEmptyState'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { documentHref } from '../navigation/documents'
@@ -21,6 +21,7 @@ import CopyModal from '../components/CopyModal'
 import RenameModal from '../components/RenameModal'
 import PendingCopies from '../components/PendingCopies'
 import PendingDocumentCreations from '../components/PendingDocumentCreations'
+import { focusDialogControl } from '../components/dialogFocus'
 
 const PAGE_SIZE = 20
 
@@ -56,6 +57,10 @@ export default function DocList() {
   const [savingTemplate, setSavingTemplate] = useState(null)
   const [templatePendingName, setTemplatePendingName] = useState(null)
   const [loadedFrom, setLoadedFrom] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const deleteTrigger = useRef(null)
+  const cancelDelete = useRef(null)
+  const deleteFeedback = useRef(null)
   const listRegion = useRef(null)
   const listKey = JSON.stringify([page, keyword, scope, refresh])
   const listReady = loadedFrom === listKey && !loading && !loadError
@@ -74,8 +79,26 @@ export default function DocList() {
     setRefresh(value => value + 1)
   }
 
+  function onDeleteDialogChange(open) {
+    if (open) {
+      focusDialogControl(cancelDelete.current)
+      return
+    }
+    const trigger = deleteTrigger.current
+    if (!trigger) return
+    deleteTrigger.current = null
+    if (trigger.isConnected && !trigger.disabled) trigger.focus({ preventScroll: true })
+    else focusWorkspaceRegion(deleteFeedback.current?.firstElementChild ? deleteFeedback.current : listRegion.current)
+  }
+
+  async function confirmDeletion() {
+    if (!deleteTarget || deletion.blocked) return
+    await deletion.run(deleteTarget)
+    setDeleteTarget(null)
+  }
+
   useEffect(() => {
-    setCopying(null); setImporting(false); setSavingTemplate(null)
+    setCopying(null); setImporting(false); setSavingTemplate(null); setDeleteTarget(null)
   }, [location.key])
 
   useEffect(() => {
@@ -127,7 +150,9 @@ export default function DocList() {
           <Button type="link" onClick={() => applyFilter('')}>清除筛选</Button></div>}
         {templatePendingName && <Alert type="warning" showIcon message="模板保存结果未确认，请先核对我的模板，再决定是否重试。"
           action={<Button onClick={() => navigate('/templates?' + new URLSearchParams({ source: 'personal', keyword: templatePendingName }).toString())}>核对我的模板</Button>} />}
-        <DocumentLifecycleFeedback lifecycle={deletion} returnTo={sourcePath} />
+        <div ref={deleteFeedback} tabIndex={-1} className="document-delete-feedback">
+          <DocumentLifecycleFeedback lifecycle={deletion} returnTo={sourcePath} />
+        </div>
         <Card ref={listRegion} tabIndex={-1} className="doc-list-card" role="region" aria-label="文档列表" aria-busy={reading}>
           {loadError && <Alert type="error" showIcon message={loadError}
             action={<Button disabled={reading} onClick={retryList}>重试文档列表</Button>} />}
@@ -136,8 +161,9 @@ export default function DocList() {
             loading={{ spinning: reading, tip: '正在加载…' }}
             dataSource={listReady ? docs : []}
             locale={{ emptyText: loadError ? '列表暂不可用' : <ListEmptyState description={keyword ? '没有匹配的标题，试试其他关键词' : scope === 'shared' ? '还没有共享给你的文档，请文档所有者添加你为协作者' : '还没有文档，先新建一篇吧'} /> }}
-            renderItem={(doc) => (
-              <List.Item actions={[
+            renderItem={doc => {
+              const contextId = `library-document-meta-${doc.id}`
+              return <List.Item actions={[
                 <Dropdown key="more" trigger={['click']} autoFocus menu={{ items: [
                   { key: 'copy', label: '创建副本', onClick: () => setCopying(doc) },
                   { key: 'template', label: '保存为模板', disabled: Boolean(templatePendingName), onClick: () => setSavingTemplate(doc) },
@@ -145,27 +171,41 @@ export default function DocList() {
                   ...(doc.isOwner ? [{ key: 'members', label: '协作者管理', onClick: () => setManaging(doc) }] : []),
                 ] }}>
                   <Button type="text" icon={<MoreOutlined aria-hidden="true" />} disabled={loading || deletion.busy}
-                    aria-label={'更多操作：' + doc.title}><span className="doc-list-action-label">更多</span></Button>
+                    aria-label={'更多操作：' + doc.title} aria-describedby={contextId}><span className="doc-list-action-label">更多</span></Button>
                 </Dropdown>,
-                doc.isOwner && <Popconfirm key="delete" overlayClassName="document-action-confirm" title={`将“${doc.title}”移入回收站？`} description="协作者将停止访问，你可以在回收站恢复。"
-                  disabled={deletion.blocked} onConfirm={() => deletion.run(doc)}>
-                  <Button type="text" danger aria-label="删除" icon={<DeleteOutlined aria-hidden="true" />}
-                    disabled={deletion.blocked} loading={deletion.pendingId === doc.id}><span className="doc-list-action-label">删除</span></Button>
-                </Popconfirm>,
+                doc.isOwner && <Button key="delete" type="text" danger aria-label={`删除文档 #${doc.id}：${doc.title}`}
+                  icon={<DeleteOutlined aria-hidden="true" />} disabled={deletion.blocked} onClick={event => {
+                    deleteTrigger.current = event.currentTarget
+                    setDeleteTarget(doc)
+                  }}><span className="doc-list-action-label">删除</span></Button>,
               ].filter(Boolean)}>
                 <List.Item.Meta avatar={<FileTextOutlined className="doc-icon" aria-hidden="true" />}
-                  title={<Link to={documentHref(doc.id, sourcePath)} data-document-id={doc.id}><span>{doc.title}</span><ArrowRightOutlined aria-hidden="true" /></Link>}
-                  description={<div className="doc-list-metadata"><Tag>{doc.isOwner ? '我创建的' : doc.permission === 2 ? '可编辑' : '只读'}</Tag>
+                  title={<Link to={documentHref(doc.id, sourcePath)} data-document-id={doc.id} aria-describedby={contextId}>
+                    <span>{doc.title}</span><ArrowRightOutlined aria-hidden="true" /></Link>}
+                  description={<div id={contextId} className="doc-list-metadata"><Tag>{doc.isOwner ? '我创建的' : doc.permission === 2 ? '可编辑' : '只读'}</Tag>
+                    <span className="doc-list-document-id">文档 #{doc.id}</span>
                     {!doc.isOwner && <span>{typeof doc.ownerName === 'string' && doc.ownerName.trim() ? doc.ownerName
                       : Number.isSafeInteger(doc.ownerId) && doc.ownerId > 0 ? '用户 #' + doc.ownerId : '所有者暂不可用'}</span>}
                     <DocumentUpdatedAt value={doc.updateTime} /></div>} />
               </List.Item>
-            )}
+            }}
           />
           {listReady && total > PAGE_SIZE && <Pagination current={page} pageSize={PAGE_SIZE} total={total} showSizeChanger={false}
             disabled={deletion.busy} onChange={openPage} />}
         </Card>
       </main>
+      <Modal open={Boolean(deleteTarget)} title="移入回收站？" width={440} className="document-delete-modal"
+        maskClosable={false} keyboard={!deletion.busy} closable={!deletion.busy} focusTriggerAfterClose={false}
+        transitionName="" maskTransitionName="" afterOpenChange={onDeleteDialogChange}
+        onCancel={() => { if (!deletion.busy) setDeleteTarget(null) }} onOk={confirmDeletion}
+        okText={deletion.busy ? '正在移入…' : '移入回收站'} cancelText="取消" confirmLoading={deletion.busy}
+        cancelButtonProps={{ ref: cancelDelete, disabled: deletion.busy }}
+        okButtonProps={{ danger: true, disabled: deletion.blocked && !deletion.busy }}>
+        {deleteTarget && <div className="document-delete-target">
+          <strong>{deleteTarget.title}</strong><span>文档 #{deleteTarget.id}</span>
+        </div>}
+        <p className="document-delete-effect">协作者将停止访问，你可以在回收站恢复。</p>
+      </Modal>
       {savingTemplate && <SavePersonalTemplateModal key={savingTemplate.id} doc={savingTemplate} onClose={() => setSavingTemplate(null)} onUncertain={setTemplatePendingName}
         onSaved={data => { message.success('已保存服务端版本 ' + data.sourceRevision + ' 的个人模板'); navigate('/templates?' + new URLSearchParams({ source: 'personal', keyword: data.name }).toString()) }}
         onReview={name => navigate('/templates?' + new URLSearchParams({ source: 'personal', keyword: name }).toString())} />}

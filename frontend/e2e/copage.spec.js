@@ -2570,12 +2570,108 @@ test('document menus and deletion confirmation stay on screen with reduced motio
     await expect(copy).toBeInViewport({ ratio: 1 })
     await copy.press('Escape')
     await expect(copy).toBeHidden()
-    await row.getByRole('button', { name: '删除', exact: true }).press('Enter')
-    const cancel = page.locator('.document-action-confirm').getByRole('button', { name: /^取\s*消$/ })
+    await row.getByRole('button', { name: /^删除文档 #/ }).press('Enter')
+    const cancel = page.getByRole('dialog', { name: '移入回收站？' }).getByRole('button', { name: /^取\s*消$/ })
     await expect(cancel).toBeInViewport({ ratio: 1 })
     await cancel.press('Enter')
     await expect(cancel).toBeHidden()
     await expect(entry).toBeVisible()
+  }
+})
+
+test('deleting one of two same-title documents confirms its identity and keeps keyboard focus', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const dialog = page.getByRole('dialog', { name: '移入回收站？' })
+  const cancel = dialog.getByRole('button', { name: /^取\s*消$/ })
+  const confirm = dialog.getByRole('button', { name: '移入回收站' })
+  const feedback = page.locator('.document-delete-feedback')
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    const docTitle = width === 1280 ? '读书节现场签到与资料交接记录' : '读书节现场签到与资料交接记录（志愿者现场核对使用）'
+    const ids = []
+    for (let index = 0; index < 2; index++) {
+      const response = await request.post(`${backend}/api/doc`, {
+        headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() }, data: { title: docTitle },
+      })
+      expect(response.status()).toBe(200)
+      const result = await response.json()
+      expect(result.code).toBe(0)
+      ids.unshift(result.data.id)
+    }
+    const [targetId, otherId] = ids
+    await page.setViewportSize({ width, height })
+    await page.goto('/docs?keyword=' + encodeURIComponent(docTitle))
+    const target = page.locator(`[data-document-id="${targetId}"]`)
+    const other = page.locator(`[data-document-id="${otherId}"]`)
+    await expect(target).toHaveAccessibleDescription(new RegExp(`文档 #${targetId} `))
+    await expect(other).toHaveAccessibleDescription(new RegExp(`文档 #${otherId} `))
+    const remove = page.getByRole('button', { name: `删除文档 #${targetId}：${docTitle}` })
+    await remove.press('Enter')
+    await expect(cancel).toBeFocused()
+    await expect(dialog.getByText(docTitle, { exact: true })).toBeVisible()
+    await expect(dialog.getByText(`文档 #${targetId}`, { exact: true })).toBeVisible()
+    await expect(confirm).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+    if (width === 320) expect((await confirm.boundingBox()).height).toBeGreaterThanOrEqual(44)
+    await page.keyboard.press('Tab')
+    await expect(confirm).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(remove).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(cancel).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(dialog).toBeHidden()
+    await expect(remove).toBeFocused()
+    await expect(other).toBeVisible()
+
+    let releaseDelete
+    const held = new Promise(resolve => { releaseDelete = resolve })
+    const hideDeleteReply = width === 320
+    let deleteCalls = 0
+    const deletePath = `**/api/doc/${targetId}`
+    const holdDeletion = async route => {
+      deleteCalls++
+      await held
+      if (!hideDeleteReply) return route.continue()
+      const response = await route.fetch()
+      expect(response.ok()).toBe(true)
+      expect(await response.json()).toMatchObject({ code: 0, data: null })
+      await route.fulfill({ response, status: 503, json: { code: 503 } })
+    }
+    await page.route(deletePath, holdDeletion)
+    try {
+      await page.keyboard.press('Enter')
+      await expect(cancel).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(confirm).toBeFocused()
+      await page.keyboard.press('Enter')
+      const pending = dialog.getByRole('button', { name: '正在移入…' })
+      await expect(pending).toBeFocused()
+      await expect(cancel).toBeDisabled()
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Enter')
+      await expect(pending).toBeVisible()
+      await expect.poll(() => deleteCalls).toBe(1)
+    } finally {
+      releaseDelete()
+    }
+    await expect(dialog).toBeHidden()
+    await page.unroute(deletePath, holdDeletion)
+    await expect(feedback).toBeFocused()
+    if (hideDeleteReply) {
+      await expect(feedback).toContainText(`删除结果未确认，请核对文档 #${targetId}`)
+      await page.keyboard.press('Tab')
+      await expect(feedback.getByRole('button', { name: '核对删除结果' })).toBeFocused()
+      await page.keyboard.press('Enter')
+    }
+    await expect(target).toBeHidden()
+    await expect(other).toBeVisible()
+    const trash = feedback.getByRole('link', { name: '查看回收站' })
+    await trash.press('Enter')
+    await expect(page.getByRole('button', { name: `恢复文档 #${targetId}：${docTitle}` })).toBeVisible()
+    await expect(page.getByRole('button', { name: `恢复文档 #${otherId}：${docTitle}` })).toHaveCount(0)
   }
 })
 
@@ -2590,8 +2686,8 @@ test('trash removes a document from the list and restores the same document and 
     await page.getByRole('button', { name: '返回文档列表' }).press('Enter')
     const entry = page.getByRole('link', { name: docTitle, exact: true })
     const row = page.locator('.ant-list-item').filter({ has: entry })
-    await row.getByRole('button', { name: /^删\s*除$/ }).click()
-    await page.getByRole('button', { name: /^确\s*定$/ }).click()
+    await row.getByRole('button', { name: /^删除文档 #/ }).click()
+    await page.getByRole('dialog', { name: '移入回收站？' }).getByRole('button', { name: '移入回收站' }).click()
     await expect(entry).toBeHidden()
 
     await page.goto('/trash')

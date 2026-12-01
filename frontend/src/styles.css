@@ -189,6 +189,11 @@ body { margin: 0; min-width: 0; }
   color: var(--cp-muted); font-size: var(--cp-type-meta); overflow-wrap: anywhere;
 }
 .doc-list-metadata .ant-tag { margin: 0; }
+.doc-list-document-id { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.document-delete-feedback:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 2px; }
+.document-delete-target { display: grid; gap: 4px; margin-block-end: 12px; overflow-wrap: anywhere; }
+.document-delete-target span { color: var(--cp-muted); font-size: var(--cp-type-meta); }
+.document-delete-effect { margin: 0; }
 .document-updated-at { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .document-action-confirm { max-width: calc(100vw - 24px); }
 .document-action-confirm .ant-popconfirm-title { overflow-wrap: anywhere; }
@@ -203,7 +208,8 @@ body { margin: 0; min-width: 0; }
 .collaborator-removal { display: grid; gap: 8px; overflow-wrap: anywhere; }
 .collaborator-removal .ant-typography { margin-bottom: 0; }
 @media (max-width: 640px) {
-  .trash-restore-confirm .ant-popconfirm-buttons .ant-btn { min-height: 44px; }
+  .trash-restore-confirm .ant-popconfirm-buttons .ant-btn,
+  .document-delete-modal .ant-modal-footer .ant-btn { min-height: 44px; }
 }
 .editor-host .ql-editor img { max-width: 100%; }
 @media (max-width: 640px) {
