@@ -1406,6 +1406,84 @@ test('a shared chapter opens after login and permission checks and handles an ol
   }
 })
 
+test('a live chapter change clears the share address and offers current headings', async ({ page, browser, request }) => {
+  await login(page, await createAccount(request))
+  const peerAccount = await createAccount(request)
+  const peerContext = await browser.newContext({ baseURL: new URL(page.url()).origin })
+  try {
+    const peer = await peerContext.newPage()
+    await login(peer, peerAccount)
+    const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+    const chapter = '场地收尾'
+    const replacement = '材料交接'
+    const firstChapter = '活动安排'
+    const ops = [{ insert: firstChapter }, { insert: '\n', attributes: { header: 1 } },
+      { insert: '核对事项。\n'.repeat(18) }, { insert: chapter }, { insert: '\n', attributes: { header: 2 } },
+      { insert: '离场前清点材料。\n' }]
+    const share = page.getByRole('dialog', { name: '分享文档链接' })
+    const scope = share.getByLabel('分享范围')
+    const field = share.getByRole('textbox', { name: '文档分享链接' })
+    const copy = share.getByRole('button', { name: '复制链接' })
+    const changed = share.getByRole('alert').filter({ hasText: '所选章节已变更' })
+
+    async function changePeerHeading(text) {
+      await editor(peer).locator('h2').click()
+      await peer.keyboard.press('Home')
+      await peer.keyboard.press('Shift+End')
+      if (text) await peer.keyboard.insertText(text)
+      else await peer.keyboard.press('Backspace')
+      await expect(saved(peer)).toHaveText('所有修改已保存')
+    }
+
+    for (const [width, height] of [[1280, 850], [320, 480]]) {
+      await page.setViewportSize({ width, height })
+      const response = await request.post(`${backend}/api/doc/import`, {
+        headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() },
+        multipart: { file: { name: '阅读节.copage.json', mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify({ format: 'copage', version: 1, title: '活动手册', content: { ops } })) } },
+      })
+      const imported = await response.json()
+      expect(imported.code).toBe(0)
+      const id = imported.data.id
+      await grantEditor(page, request, id, peerAccount.username)
+      await page.goto(`/docs/${id}`)
+      await peer.goto(`/docs/${id}`)
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await expect(saved(peer)).toHaveText('所有修改已保存')
+      await page.getByRole('button', { name: '分享链接' }).press('Enter')
+      await scope.selectOption({ label: chapter })
+      await expect(field).toHaveValue(/#section=[a-f0-9]{32}$/)
+      const original = await field.inputValue()
+      await share.getByRole('button', { name: '设置协作者权限' }).press('Enter')
+      await changePeerHeading(replacement)
+      await expect(editor(page).locator('h2')).toHaveText(replacement)
+      await page.getByRole('button', { name: '返回分享' }).press('Enter')
+      await expect(changed).toBeVisible()
+      await expect(field).toHaveCount(0)
+      await expect(copy).toBeDisabled()
+      await expect(scope).toBeFocused()
+      await expect(scope).toHaveAccessibleDescription(/所选章节已变更/)
+
+      await scope.selectOption({ label: replacement })
+      await expect(field).toHaveValue(/#section=[a-f0-9]{32}$/)
+      expect(await field.inputValue()).not.toBe(original)
+      await field.focus()
+      await changePeerHeading(width === 1280 ? '' : firstChapter)
+      await expect(changed).toBeVisible()
+      await expect(field).toHaveCount(0)
+      await expect(copy).toBeDisabled()
+      await expect(scope).toBeFocused()
+      if (width === 320) await expect(scope.locator('option').filter({ hasText: firstChapter })).toHaveCount(0)
+      await scope.selectOption('')
+      await expect(changed).toHaveCount(0)
+      await expect(field).toHaveValue(new RegExp(`/docs/${id}$`))
+      await expect(copy).toBeEnabled()
+    }
+  } finally {
+    await peerContext.close()
+  }
+})
+
 test('Escape closes narrow format tools without losing the selected writing', async ({ page, request }) => {
   await page.setViewportSize({ width: 320, height: 480 })
   await login(page, await createAccount(request))

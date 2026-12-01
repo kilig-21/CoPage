@@ -475,7 +475,7 @@ export default function Editor() {
       {renaming && permission === 2 && <RenameModal doc={{ id: docId, title }} selectInitialTitle={renaming === 'title'}
         onSaved={refreshTitle} onClose={closeRename} />}
       {(sharing || managing?.fromShare) && <ShareModal open={sharing} docId={docId} isOwner={isOwner && permission === 2}
-        getHeadings={getHeadings} managementError={shareError} onClose={closeShare}
+        editorHostRef={editorHostRef} managementError={shareError} onClose={closeShare}
         onManage={() => openManagement(true)} />}
       {managing && currentManagement(managing) && <CollaboratorModal doc={{ id: docId, title }} returnToShare={managing.fromShare} onClose={() => closeManagement(managing)} />}
       {showHistory && permission > 0 && <HistoryDrawer docId={docId} isOwner={isOwner && permission === 2}
