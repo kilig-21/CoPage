@@ -859,7 +859,7 @@ export default function useQuillCollab(docId) {
     closeDocumentFind: () => { documentFindRef.current?.pause() },
     queryDocument: (query, caseSensitive, selectMatches) => documentFindRef.current?.setQuery(query, caseSensitive, selectMatches),
     nextDocumentMatch: step => documentFindRef.current?.next(step),
-    replaceDocumentMatch: (replacement, all) => documentFindRef.current?.replace(replacement, all),
+    replaceDocumentMatch: (replacement, all, review) => documentFindRef.current?.replace(replacement, all, review),
     focusEditorAtHeading: heading => {
       const quill = quillRef.current
       if (!quill?.isEnabled() || !quill.root.contains(heading)) return false

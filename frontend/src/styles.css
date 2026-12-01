@@ -295,6 +295,17 @@ body { margin: 0; min-width: 0; }
 .document-find-navigation .ant-btn { flex: none; }
 .document-find-count { flex: 1; }
 .document-find-replacement:not([hidden]) { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--cp-line); }
+.document-find-review-terms { display: grid; gap: 4px; margin: 0 0 16px; }
+.document-find-review-terms dt { color: var(--cp-muted); font-size: var(--cp-type-meta); }
+.document-find-review-terms dd {
+  margin: 0 0 4px; padding: 8px 10px; background: var(--cp-paper);
+  border-radius: var(--cp-radius-control); max-height: 72px; overflow: auto;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .document-find-review.ant-modal { top: 24px; }
+  .document-find-review .ant-btn { min-height: 44px; }
+}
 :root::highlight(copage-document-find-current) { background-color: #fde68a; color: #172033; }
 
 .document-print-sheet { margin-top: 20px; padding: 28px; border: 1px solid #e8ecf3; background: #fff; color: #172033; overflow-wrap: anywhere; max-height: 55vh; overflow-y: auto; }

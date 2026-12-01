@@ -159,6 +159,28 @@ test('大量匹配扩张超正文上限时，在构造巨型结果前拒绝且�
   assert.equal(JSON.stringify(content), before)
 })
 
+test('全部替换的确认在正文或匹配条件改变后失效，即使匹配数量相同', () => {
+  const { quill, finder, state, applied } = findFixture()
+  finder.start()
+  finder.setQuery('目标')
+  const beforeEdit = state()
+  const remote = new Delta().retain(2).insert('备注')
+  quill.updateContents(remote, 'api')
+  finder.changed(remote)
+  assert.equal(state().count, beforeEdit.count)
+  finder.replace('', true, beforeEdit)
+  assert.equal(applied.length, 1)
+  assert.match(state().notice, /已变化/)
+
+  const beforeFilter = state()
+  finder.setQuery('目标', true)
+  finder.replace('已核对', true, beforeFilter)
+  assert.equal(applied.length, 1)
+  finder.replace('已核对', true, state())
+  assert.equal(applied.length, 2)
+  assert.equal(quill.getContents().ops[0].insert, '已核对备注 已核对\n')
+})
+
 test('查找框输入期间更新匹配但不移动正文选区或提交替换，结束后才定位', () => {
   const { quill, finder, state, applied } = findFixture()
   finder.start()

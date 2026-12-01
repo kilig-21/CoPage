@@ -1291,6 +1291,81 @@ test('the document outline navigates by headings without editing the document', 
   await expect(dialog.getByRole('button', { name: '关闭目录' })).toBeFocused()
 })
 
+test('replace all requires a fresh review after an edit with the same match count', async ({ page, browser, request }, testInfo) => {
+  await login(page, await createAccount(request))
+  const peerAccount = await createAccount(request)
+  const peerContext = await browser.newContext({ baseURL: new URL(page.url()).origin })
+  try {
+    const peer = await peerContext.newPage()
+    await login(peer, peerAccount)
+    const find = page.getByRole('region', { name: '文档内查找与替换' })
+    const query = find.getByRole('textbox', { name: '查找本文文字' })
+    const replace = find.getByRole('button', { name: '全部替换', exact: true })
+    const review = page.getByRole('dialog', { name: '确认全部替换' })
+    const cancel = review.getByRole('button', { name: /^取\s*消$/ })
+    const confirm = review.getByRole('button', { name: '确认替换' })
+
+    for (const [width, height] of [[1280, 850], [320, 480]]) {
+      await page.setViewportSize({ width, height })
+      await page.goto('/home')
+      const id = await createDocument(page)
+      await append(page, '场地待核对，物料待核对。')
+      await grantEditor(page, request, id, peerAccount.username)
+      await peer.goto(`/docs/${id}`)
+      await expect(saved(peer)).toHaveText('所有修改已保存')
+      await page.getByRole('button', { name: '文档内查找' }).press('Enter')
+      await query.fill('待核对')
+      await find.getByRole('button', { name: '替换', exact: true }).press('Enter')
+      await find.getByRole('textbox', { name: '替换为' }).fill('已核对')
+      await replace.press('Enter')
+      await expect(review).toContainText('共 2 处匹配')
+      await expect(review).toContainText('已核对')
+      await expect(cancel).toBeFocused()
+      await expect(confirm).toBeInViewport({ ratio: 1 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+      await page.keyboard.press('Control+f')
+      await page.keyboard.press('Control+p')
+      await expect(page.getByRole('dialog')).toHaveCount(1)
+      await expect(cancel).toBeFocused()
+      if (width === 320) {
+        await page.context().setOffline(true)
+        try {
+          await expect(review.getByRole('alert')).toContainText('暂时无法替换')
+          await expect(confirm).toBeDisabled()
+        } finally {
+          await page.context().setOffline(false)
+        }
+        await expect(confirm).toBeEnabled()
+      }
+
+      await append(peer, ' 新备注')
+      await expect(editor(page)).toContainText('新备注')
+      await expect(review.getByRole('alert')).toContainText('正文或查找条件已变化')
+      await expect(confirm).toBeDisabled()
+      await expect(editor(page)).toHaveText('场地待核对，物料待核对。 新备注')
+      if (width === 320) await page.screenshot({ path: testInfo.outputPath('replace-review-stale-320.png'), animations: 'disabled' })
+      await page.keyboard.press('Escape')
+      await expect(review).toBeHidden()
+      await expect(query).toBeFocused()
+      await expect(find.locator('.document-find-count')).toContainText('/ 2')
+
+      await replace.press('Enter')
+      await confirm.press('Enter')
+      await expect(review).toBeHidden()
+      await expect(query).toBeFocused()
+      await expect(editor(peer)).toHaveText('场地已核对，物料已核对。 新备注')
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await expect(find.getByText('没有匹配的文字')).toBeVisible()
+      await query.press('Escape')
+      await editor(page).press('Control+z')
+      await expect(editor(peer)).toHaveText('场地待核对，物料待核对。 新备注')
+      await expect(saved(page)).toHaveText('所有修改已保存')
+    }
+  } finally {
+    await peerContext.close()
+  }
+})
+
 test('a shared chapter opens after login and permission checks and handles an old title', async ({ page, browser, request }) => {
   await login(page, await createAccount(request))
   const guest = await createAccount(request)

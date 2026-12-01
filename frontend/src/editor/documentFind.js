@@ -1,6 +1,6 @@
 import { clipboardPasteError } from './clipboardImages.js'
 
-export const EMPTY_DOCUMENT_FIND = { query: '', caseSensitive: false, count: 0, current: 0, canReplace: false, notice: '' }
+export const EMPTY_DOCUMENT_FIND = { query: '', caseSensitive: false, count: 0, current: 0, contentVersion: 0, canReplace: false, notice: '' }
 
 export function findDocumentMatches(content, query, caseSensitive = false) {
   if (!query || query.includes('\0')) return new Uint32Array()
@@ -84,8 +84,10 @@ export function documentReplacement(content, matches, replacement, Delta) {
 
 export function createDocumentFind(quill, { Delta, canReplace, onState }) {
   let query = '', caseSensitive = false, matches = new Uint32Array(), current = -1, notice = '', lastState = null, opened = false, selectionSuspended = false
+  let contentVersion = 0
   const publish = () => {
-    const next = { query, caseSensitive, count: matches.length / 2, current: current + 1, canReplace: opened && canReplace() && !selectionSuspended, notice }
+    const next = { query, caseSensitive, count: matches.length / 2, current: current + 1, contentVersion,
+      canReplace: opened && canReplace() && !selectionSuspended, notice }
     if (!lastState || Object.keys(next).some(key => next[key] !== lastState[key])) {
       lastState = next
       onState(next)
@@ -206,6 +208,7 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
     },
     changed(delta) {
       if (!opened) { publish(); return }
+      contentVersion++
       const awaitingChoice = current < 0 && matches.length > 0
       const anchor = current >= 0 ? delta.transformPosition(matches[current * 2], true) : 0
       recompute(anchor)
@@ -215,8 +218,13 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
     },
     refreshSelection: select,
     refreshStatus: publish,
-    replace(replacement, all = false) {
+    replace(replacement, all = false, review) {
       if (!opened || !canReplace() || selectionSuspended) { notice = '当前不能替换，请确认编辑权限并等待同步或输入完成'; publish(); return }
+      if (all && review && (review.contentVersion !== contentVersion || review.query !== query || review.caseSensitive !== caseSensitive)) {
+        notice = '正文或查找条件已变化，请核对匹配后重新发起全部替换'
+        publish()
+        return
+      }
       if (!all && current < 0) { notice = matches.length ? '请选择一处匹配再替换' : '没有匹配的文字'; publish(); return }
       try {
         const anchor = current >= 0 ? matches[current * 2] : 0
