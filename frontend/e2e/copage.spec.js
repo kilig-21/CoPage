@@ -1065,9 +1065,12 @@ test('returning from the editor focuses the same project document among identica
     expect((await reply.json()).code).toBe(0)
   }
   const source = '/projects?' + new URLSearchParams({ project: String(projectId), docKeyword: '交接' })
+  const detailPath = url => url.pathname === `/api/projects/${projectId}`
+  const overviewFilter = page.getByRole('textbox', { name: '筛选项目名称' })
+  const projectHeading = page.locator('#project-detail-title')
 
   for (const width of [1280, 320]) {
-    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    await page.setViewportSize({ width, height: width === 320 ? 480 : 850 })
     await page.goto(source)
     const results = page.getByRole('region', { name: '项目文档' })
     const titles = page.locator('#project-detail .ant-list-item-meta-title')
@@ -1083,6 +1086,55 @@ test('returning from the editor focuses the same project document among identica
     await expect(page.getByRole('textbox', { name: '筛选项目内文档' })).toHaveValue('交接')
     await expect(original).toBeFocused()
     await expect(original).toBeInViewport({ ratio: 1 })
+
+    const twin = titles.getByRole('link', { name: docTitle, exact: true })
+      .and(page.locator(`a[href^="/docs/${twinId}?"]`))
+    await twin.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await page.goBack()
+    await expect(twin).toBeFocused()
+    await expect(twin).toBeInViewport({ ratio: 1 })
+    await expect(page).toHaveURL(url => url.searchParams.get('project') === String(projectId) &&
+      url.searchParams.get('docKeyword') === '交接')
+
+    await twin.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    let releaseDetail
+    const pendingDetail = new Promise(resolve => { releaseDetail = resolve })
+    await page.route(detailPath, async route => {
+      await pendingDetail
+      await route.continue()
+    }, { times: 1 })
+    try {
+      await page.goBack()
+      await expect(overviewFilter).toBeVisible()
+      await expect(twin).toHaveCount(0)
+      await overviewFilter.fill('继续输入项目名')
+    } finally {
+      releaseDetail()
+    }
+    await expect(twin).toBeVisible()
+    await expect(overviewFilter).toBeFocused()
+    await expect(overviewFilter).toHaveValue('继续输入项目名')
+
+    await twin.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await page.route(detailPath, async route => {
+      if (width === 1280) {
+        await route.fulfill({ status: 503, json: { code: 503, message: '项目文档未能加载' } })
+        return
+      }
+      const response = await route.fetch()
+      const result = await response.json()
+      result.data.list = result.data.list.filter(doc => doc.id !== twinId)
+      result.data.total = result.data.list.length
+      await route.fulfill({ response, json: result })
+    }, { times: 1 })
+    await page.goBack()
+    await expect(twin).toHaveCount(0)
+    if (width === 1280) await expect(results.getByRole('button', { name: '重试项目资料' })).toBeVisible()
+    else await expect(original).toBeVisible()
+    await expect(projectHeading).toBeFocused()
   }
 })
 

@@ -3,10 +3,14 @@ import { useLocation } from 'react-router-dom'
 
 export const DocumentHistoryReturnContext = createContext(null)
 
+export function useDocumentReturnTarget(location) {
+  const historyReturn = useContext(DocumentHistoryReturnContext)
+  return historyReturn ?? location.state
+}
+
 export default function useDocumentReturnFocus(ready) {
   const location = useLocation()
-  const historyReturn = useContext(DocumentHistoryReturnContext)
-  const target = historyReturn ?? location.state
+  const target = useDocumentReturnTarget(location)
   const documentId = target?.returnDocumentId
   const passage = target?.returnDocumentPassage === true
   const handled = useRef(null)

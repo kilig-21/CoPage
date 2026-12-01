@@ -4,6 +4,7 @@ import { Alert, Button, Card, Input, Layout, List, Modal, Pagination, Popconfirm
 import ListEmptyState from '../components/ListEmptyState'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { documentHref } from '../navigation/documents'
+import { useDocumentReturnTarget } from '../navigation/useDocumentReturnFocus'
 import { usePageRequest } from '../auth/PageSessionContext'
 import WorkspaceHeader from '../components/WorkspaceHeader'
 import WorkspacePageHeading from '../components/WorkspacePageHeading'
@@ -55,7 +56,8 @@ export default function Projects() {
   const sourcePath = location.pathname + location.search + location.hash
   const selected = idValue(params.get('project'))
   const [detailArrival, setDetailArrival] = useState(null)
-  const returnedDocumentId = detailArrival ? null : location.state?.returnDocumentId
+  const returnTarget = useDocumentReturnTarget(location)
+  const returnedDocumentId = detailArrival ? null : returnTarget?.returnDocumentId
   const returnedDocumentLink = useRef(null)
   const groupId = idValue(params.get('groupId'))
   const page = Math.min(idValue(params.get('page')) || 1, 1000000)
