@@ -2675,6 +2675,74 @@ test('deleting one of two same-title documents confirms its identity and keeps k
   }
 })
 
+test('trash restore confirmation stays with the selected document and the keyboard', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const name = '读书节现场签到与资料交接记录'
+  const ids = []
+  for (let index = 0; index < 2; index++) {
+    const headers = { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() }
+    const created = await request.post(`${backend}/api/doc`, { headers, data: { title: name } })
+    const result = await created.json()
+    expect(result.code).toBe(0)
+    const deleted = await request.delete(`${backend}/api/doc/${result.data.id}`, { headers })
+    expect((await deleted.json()).code).toBe(0)
+    ids.unshift(result.data.id)
+  }
+
+  const [first, second] = ids.map(id => page.getByRole('button', { name: `恢复文档 #${id}：${name}` }))
+  const review = page.getByRole('group', { name: /恢复「/ })
+  const cancel = review.getByRole('button', { name: /^取\s*消$/ })
+  const confirm = review.getByRole('button', { name: '确认恢复' })
+  const query = page.getByRole('textbox', { name: '按标题查找已删除文档' })
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/trash')
+    await first.press('Enter')
+    await expect(first).toHaveAttribute('aria-expanded', 'true')
+    await expect(cancel).toBeFocused()
+    await expect(review).toContainText(`文档 #${ids[0]}`)
+    await expect(review).toContainText('原协作者将重新获得原来的权限')
+    await expect(cancel).toBeInViewport({ ratio: 1 })
+    await expect(confirm).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+    if (width === 320) expect((await confirm.boundingBox()).height).toBeGreaterThanOrEqual(44)
+    await page.keyboard.press('Tab')
+    await expect(confirm).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(review).toBeHidden()
+    await expect(first).toBeFocused()
+
+    await page.keyboard.press('Enter')
+    await expect(cancel).toBeFocused()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(second).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(review).toHaveCount(1)
+    await expect(review).toContainText(`文档 #${ids[1]}`)
+    await expect(first).toHaveAttribute('aria-expanded', 'false')
+    await expect(cancel).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(review).toBeHidden()
+    await expect(second).toBeFocused()
+
+    await first.press('Enter')
+    await expect(cancel).toBeFocused()
+    await page.route('**/api/doc/trash?*', route => route.fulfill({ status: 503, json: { code: 503 } }), { times: 1 })
+    await query.fill('不存在的回收站标题')
+    await query.press('Enter')
+    await expect(review).toBeHidden()
+    await expect(page.getByText('回收站未能加载，请重试。')).toBeVisible()
+    await page.getByRole('button', { name: /^重\s*试$/ }).press('Enter')
+    await expect(page.getByText(/没有匹配标题/)).toBeVisible()
+    await page.getByRole('button', { name: '清除查找' }).press('Enter')
+    await expect(first).toBeVisible()
+    await expect(second).toBeVisible()
+    await expect(review).toBeHidden()
+  }
+})
+
 test('trash removes a document from the list and restores the same document and content', async ({ page, request }) => {
   await login(page, await createAccount(request))
   for (const width of [1280, 320]) {
@@ -2693,16 +2761,27 @@ test('trash removes a document from the list and restores the same document and 
     await page.goto('/trash')
     const restore = page.getByRole('button', { name: `恢复文档 #${docId}：${docTitle}` })
     await restore.press('Enter')
+    const cancel = page.getByRole('button', { name: /^取\s*消$/ })
     const confirm = page.getByRole('button', { name: '确认恢复' })
     let release
+    let restoreCalls = 0
     const held = new Promise(resolve => { release = resolve })
     await page.route(`**/api/doc/${docId}/restore`, async route => {
+      restoreCalls++
       await held
       await route.continue()
-    }, { times: 1 })
+    })
     try {
-      await confirm.press('Enter')
+      await expect(cancel).toBeFocused()
+      await page.keyboard.press('Tab')
       await expect(confirm).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(page.getByText('正在恢复文档…')).toBeVisible()
+      await expect(confirm).toBeFocused()
+      await page.keyboard.press('Enter')
+      await page.keyboard.press('Escape')
+      await expect(confirm).toBeVisible()
+      await expect.poll(() => restoreCalls).toBe(1)
       await expect(page.getByRole('link', { name: '打开文档' })).toHaveCount(0)
     } finally {
       release()
@@ -2746,27 +2825,36 @@ test('restoring a document respects later focus and still allows confirmation af
       if (!loseReply) { await route.continue(); return }
       const response = await route.fetch()
       expect((await response.json()).code).toBe(0)
-      await route.fulfill({ status: 503, json: { code: 503, message: '暂未收到恢复结果' } })
+      await route.fulfill({ response, status: 503, json: { code: 503, message: '暂未收到恢复结果' } })
     }, { times: 1 })
     try {
       await page.getByRole('button', { name: '确认恢复' }).press('Enter')
       await sent
-      await workbench.focus()
-      await expect(workbench).toBeFocused()
+      if (!loseReply) {
+        await workbench.focus()
+        await expect(workbench).toBeFocused()
+      }
     } finally {
       release()
     }
     if (loseReply) {
       const review = page.getByRole('button', { name: '核对恢复结果' })
-      await expect(review).toBeVisible()
+      await expect(page.locator('.trash-restore-feedback')).toBeFocused()
       await expect(restored).toHaveCount(0)
-      await review.press('Enter')
+      await page.keyboard.press('Tab')
+      await expect(review).toBeFocused()
+      await page.keyboard.press('Enter')
       await expect(restored).toBeFocused()
     } else {
       await expect(restored).toBeVisible()
       await expect(workbench).toBeFocused()
     }
     await expect(restored).toHaveAttribute('href', `/docs/${data.id}?returnTo=%2Ftrash`)
+    if (loseReply) {
+      await page.keyboard.press('Enter')
+      await expect(page).toHaveURL(new RegExp(`/docs/${data.id}\\?`))
+      await expect(saved(page)).toHaveText('所有修改已保存')
+    }
   }
 })
 
