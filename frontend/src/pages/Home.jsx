@@ -10,6 +10,7 @@ import { hasAccountDraftRecords } from '../editor/accountDrafts'
 import WorkspaceOverview from '../components/WorkspaceOverview'
 import WorkspaceHeader from '../components/WorkspaceHeader'
 import DocumentLifecycleFeedback from '../components/DocumentLifecycleFeedback'
+import DocumentUpdatedAt from '../components/DocumentUpdatedAt'
 import PendingDocumentCreations from '../components/PendingDocumentCreations'
 import useBlankDocumentCreation from '../api/useBlankDocumentCreation'
 import useDocumentLifecycle from '../api/useDocumentLifecycle'
@@ -168,9 +169,9 @@ export default function Home() {
                 <strong>{doc.title}</strong>
                 <span className="cp-recent-document-meta">
                   <span>{doc.isOwner ? '我创建的' : doc.permission === 2 ? '可编辑' : '只读'}</span>
-                  <span>{typeof doc.ownerName === 'string' && doc.ownerName.trim() ? doc.ownerName
-                    : Number.isSafeInteger(doc.ownerId) && doc.ownerId > 0 ? '用户 #' + doc.ownerId : '所有者暂不可用'}</span>
-                  <span>更新于 {doc.updateTime}</span>
+                  {!doc.isOwner && <span>{typeof doc.ownerName === 'string' && doc.ownerName.trim() ? doc.ownerName
+                    : Number.isSafeInteger(doc.ownerId) && doc.ownerId > 0 ? '用户 #' + doc.ownerId : '所有者暂不可用'}</span>}
+                  <DocumentUpdatedAt value={doc.updateTime} />
                 </span>
               </span>
               <ArrowRightOutlined className="cp-recent-arrow" aria-hidden="true" />

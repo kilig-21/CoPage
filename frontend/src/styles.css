@@ -187,6 +187,7 @@ body { margin: 0; min-width: 0; }
   color: var(--cp-muted); font-size: var(--cp-type-meta); overflow-wrap: anywhere;
 }
 .doc-list-metadata .ant-tag { margin: 0; }
+.document-updated-at { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .document-action-confirm { max-width: calc(100vw - 24px); }
 .document-action-confirm .ant-popconfirm-title { overflow-wrap: anywhere; }
 .collaborator-add-result { display: flex; align-items: start; gap: 8px; margin-bottom: 12px; padding: 10px 12px;

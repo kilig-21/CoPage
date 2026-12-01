@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { documentHref, documentPassageQuery, documentReturn } from './documents.js'
 import { safeReturnPath } from '../auth/session.js'
 import { findSectionHeading, sectionFingerprint, sectionFingerprintFromHash, uniqueSectionHeadings } from '../editor/documentHeadings.js'
+import { formatDocumentTime } from '../components/documentTime.js'
 
 test('打开文档、刷新与登录返回保留来源的中文关键词、分页和锚点', () => {
   for (const from of ['/docs?scope=shared&keyword=中文%26%25&page=2#list',
@@ -64,6 +65,18 @@ test('纯空标题和 Unicode 规范化后重复的标题不提供章节链接',
   const end = { label: '收尾' }
   assert.equal(await sectionFingerprint(first.label), await sectionFingerprint(duplicate.label))
   assert.deepEqual(uniqueSectionHeadings([first, { label: '' }, duplicate, end]), [end])
+})
+
+test('文档时间省略当年年份和可见秒数，原始日历时间完整保留', () => {
+  assert.deepEqual(formatDocumentTime('2026-04-03 08:09:07', 2026), {
+    dateTime: '2026-04-03T08:09:07', label: '4月3日 08:09', detail: '2026年4月3日 08:09:07',
+  })
+  assert.deepEqual(formatDocumentTime('2024-02-29T00:01:05', 2026), {
+    dateTime: '2024-02-29T00:01:05', label: '2024年2月29日 00:01', detail: '2024年2月29日 00:01:05',
+  })
+  for (const value of [null, '', '2026-04-31 00:00:00', '2025-02-29 12:00:00', '0000-01-01 00:00:00', '2026-01-01 24:00:00']) {
+    assert.equal(formatDocumentTime(value, 2026), null)
+  }
 })
 
 test('伪造的外部、协议相对、登录、编辑器、控制字符与超长来源退回文档列表', () => {

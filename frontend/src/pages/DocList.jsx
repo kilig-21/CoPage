@@ -11,6 +11,7 @@ import useBlankDocumentCreation from '../api/useBlankDocumentCreation'
 import { requestFailureMessage } from '../api/requestError'
 import useDocumentLifecycle from '../api/useDocumentLifecycle'
 import DocumentLifecycleFeedback from '../components/DocumentLifecycleFeedback'
+import DocumentUpdatedAt from '../components/DocumentUpdatedAt'
 import WorkspaceHeader from '../components/WorkspaceHeader'
 import WorkspacePageHeading from '../components/WorkspacePageHeading'
 import SavePersonalTemplateModal from '../components/SavePersonalTemplateModal'
@@ -154,10 +155,10 @@ export default function DocList() {
               ].filter(Boolean)}>
                 <List.Item.Meta avatar={<FileTextOutlined className="doc-icon" aria-hidden="true" />}
                   title={<Link to={documentHref(doc.id, sourcePath)} data-document-id={doc.id}><span>{doc.title}</span><ArrowRightOutlined aria-hidden="true" /></Link>}
-                  description={<div className="doc-list-metadata"><Tag>{doc.isOwner ? '所有者' : doc.permission === 2 ? '可编辑' : '只读'}</Tag>
-                    <span>{typeof doc.ownerName === 'string' && doc.ownerName.trim() ? doc.ownerName
-                      : Number.isSafeInteger(doc.ownerId) && doc.ownerId > 0 ? '用户 #' + doc.ownerId : '所有者暂不可用'}</span>
-                    <span>{doc.updateTime}</span></div>} />
+                  description={<div className="doc-list-metadata"><Tag>{doc.isOwner ? '我创建的' : doc.permission === 2 ? '可编辑' : '只读'}</Tag>
+                    {!doc.isOwner && <span>{typeof doc.ownerName === 'string' && doc.ownerName.trim() ? doc.ownerName
+                      : Number.isSafeInteger(doc.ownerId) && doc.ownerId > 0 ? '用户 #' + doc.ownerId : '所有者暂不可用'}</span>}
+                    <DocumentUpdatedAt value={doc.updateTime} /></div>} />
               </List.Item>
             )}
           />
