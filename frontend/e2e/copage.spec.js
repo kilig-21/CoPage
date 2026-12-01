@@ -2423,6 +2423,81 @@ test('revision gaps and a missed final broadcast catch up on the same socket', a
   }
 })
 
+test('a slow history preview lets the reader keep navigating the drawer', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const firstLine = '下周值班安排已确认。'
+  const response = await request.post(`${backend}/api/doc/import`, {
+    headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() },
+    multipart: { file: { name: '编辑部交接.txt', mimeType: 'text/plain',
+      buffer: Buffer.from(firstLine + '\n\n' + '会议记录待复核。\n'.repeat(14)) } },
+  })
+  expect(response.ok()).toBe(true)
+  const imported = await response.json()
+  expect(imported.code).toBe(0)
+  const id = imported.data.id
+  const drawer = page.getByRole('dialog', { name: '历史版本' })
+  const body = drawer.locator('.ant-drawer-body')
+  const version = drawer.getByRole('button', { name: '查看版本 0', exact: true })
+  const refresh = drawer.getByRole('button', { name: '刷新列表' })
+  const preview = drawer.getByRole('region', { name: '版本 0 预览' })
+  const previewPath = url => url.pathname === `/api/doc/${id}/history/0`
+
+  for (const [width, height, reducedMotion] of [[1280, 850, 'no-preference'], [320, 640, 'reduce']]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion })
+    await page.goto('/docs/' + id)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await tool(page, '历史版本')
+    await expect(version).toBeEnabled()
+    for (const failed of [false, true]) {
+      const held = Promise.withResolvers()
+      await page.route(previewPath, async route => {
+        await held.promise
+        if (failed) await route.fulfill({ status: 503, json: { code: 503, message: '暂时无法读取版本' } })
+        else await route.continue()
+      }, { times: 1 })
+      try {
+        await version.press('Enter')
+        await expect(preview).toBeFocused()
+        const loading = preview.getByRole('status')
+        await expect(loading).toHaveText('正在加载版本…')
+        await expect(loading).toBeInViewport({ ratio: 1 })
+        await page.keyboard.press('Shift+Tab')
+        await expect(refresh).toBeFocused()
+        const scroll = await body.evaluate(el => el.scrollTop)
+        held.resolve()
+        const settled = failed ? preview.getByRole('alert') : preview.getByText(firstLine, { exact: true })
+        await expect(settled).toBeVisible()
+        await expect(refresh).toBeFocused()
+        expect(await body.evaluate(el => el.scrollTop)).toBe(scroll)
+      } finally {
+        held.resolve()
+      }
+    }
+
+    await page.keyboard.press('Tab')
+    const retry = preview.getByRole('button', { name: '重试此版本' })
+    await expect(retry).toBeFocused()
+    const recovered = Promise.withResolvers()
+    await page.route(previewPath, async route => {
+      await recovered.promise
+      await route.continue()
+    }, { times: 1 })
+    try {
+      await page.keyboard.press('Enter')
+      await expect(preview).toBeFocused()
+      await expect(preview.getByRole('status')).toHaveText('正在加载版本…')
+    } finally {
+      recovered.resolve()
+    }
+    await expect(preview.getByText(firstLine, { exact: true })).toBeVisible()
+    await expect(preview).toBeFocused()
+    await expect(drawer.getByText(/当前版本：0/)).toBeVisible()
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+  }
+})
+
 test('history preview restores the old text as a new revision', async ({ page, request }) => {
   await login(page, await createAccount(request))
   await createDocument(page)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, Drawer, Input, List, Modal, Space, Spin, Tag, Typography } from 'antd'
 import { usePageRequest } from '../auth/PageSessionContext'
 import DocumentPreview from './DocumentPreview'
@@ -15,7 +15,8 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
   const [storedHistory, setHistory] = useState(null)
   const historyContext = useRef(null)
   const [versions, setVersions] = useState([])
-  const [selected, setSelected] = useState(null)
+  const [previewSelection, setPreviewSelection] = useState(null)
+  const selected = previewSelection?.revision ?? null
   const [storedPreview, setPreview] = useState(null)
   const previewContext = useRef(null)
   const [previewLoading, setPreviewLoading] = useState(false)
@@ -46,6 +47,12 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
   const restoreError = restoreOperation.error
   const restoreNotice = restoreOperation.notice?.message
   const restoreRequestId = restoreOperation.target?.requestId
+  useLayoutEffect(() => {
+    const region = previewRegion.current
+    if (!previewSelection || !region) return
+    region.focus({ preventScroll: true })
+    region.scrollIntoView({ block: 'start', behavior: previewScrollBehavior() })
+  }, [previewSelection])
   useEffect(() => {
     if (!restoreError && !restoreNotice && !restoreRequestId) return
     const frame = requestAnimationFrame(() => {
@@ -123,7 +130,7 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
     const invalidateSelection = () => { selectionRequest.current++ }
     alive.current = true
     historyContext.current = null; previewContext.current = null
-    setHistory(null); setVersions([]); setSelected(null); setPreview(null); setPreviewLoading(false)
+    setHistory(null); setVersions([]); setPreviewSelection(null); setPreview(null); setPreviewLoading(false)
     setPreviewError(''); setRetention(null); setBusy(false); setLoading(false); setError(''); setNotice(''); setName('')
     load()
     return () => {
@@ -140,7 +147,7 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
     if (!controller) return
     previewRequest.current = controller
     const ticket = ++selectionRequest.current
-    setSelected(revision); setPreview(null); setPreviewLoading(true); setPreviewError(''); setName('')
+    setPreviewSelection({ revision }); setPreview(null); setPreviewLoading(true); setPreviewError(''); setName('')
     try {
       const response = await request.get(`${base}/${revision}`, restoreOperation.config(controller.context, controller.signal))
       if (isLive(controller) && ticket === selectionRequest.current) {
@@ -152,14 +159,7 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
     finally {
       requests.current.delete(controller)
       if (previewRequest.current === controller) previewRequest.current = null
-      if (alive.current && ticket === selectionRequest.current) {
-        setPreviewLoading(false)
-        requestAnimationFrame(() => {
-          if (!isLive(controller) || ticket !== selectionRequest.current) return
-          previewRegion.current?.focus({ preventScroll: true })
-          previewRegion.current?.scrollIntoView({ block: 'start', behavior: previewScrollBehavior() })
-        })
-      }
+      if (alive.current && ticket === selectionRequest.current) setPreviewLoading(false)
     }
   }
   const mark = async (remove = false) => {
@@ -183,7 +183,7 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
     if (!controller) return
     try {
       await request.post(base + '/compact', { expectedRevision: retention.currentRevision, beforeRevision: retention.proposedMinimumRevision }, restoreOperation.config(controller.context, controller.signal))
-      if (isLive(controller)) { setSelected(null); setPreview(null); setNotice('历史已清理，重要版本继续保留'); await load() }
+      if (isLive(controller)) { setPreviewSelection(null); setPreview(null); setNotice('历史已清理，重要版本继续保留'); await load() }
     } catch (ex) { if (isLive(controller)) setError(mutationError(ex, '历史清理结果未确认，请刷新列表和保留范围后再决定是否重试')) }
     finally { finishMutation(controller) }
   }
