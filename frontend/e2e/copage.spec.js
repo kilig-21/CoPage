@@ -433,6 +433,67 @@ test('share and collaborator dialogs keep keyboard focus at desktop and narrow w
   }
 })
 
+test('a late clipboard failure keeps the current share action reachable by keyboard', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const response = await request.post(`${backend}/api/doc`, {
+    headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() }, data: { title: '读书节协作清单' },
+  })
+  expect(response.ok()).toBe(true)
+  const result = await response.json()
+  expect(result.code).toBe(0)
+  const id = result.data.id
+  await page.addInitScript(() => {
+    window.pendingClipboardRejections = []
+    Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: () => new Promise((_, reject) => {
+      window.pendingClipboardRejections.push(() => reject(new DOMException('Clipboard denied', 'NotAllowedError')))
+    }) })
+  })
+  const start = page.getByRole('button', { name: '分享链接', exact: true })
+  const share = page.getByRole('dialog', { name: '分享文档链接' })
+  const copy = share.getByRole('button', { name: '复制链接' })
+  const manage = share.getByRole('button', { name: '设置协作者权限' })
+  const link = share.getByRole('textbox', { name: '文档分享链接' })
+  const status = share.getByRole('status')
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/docs/' + id)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await start.press('Enter')
+    await expect(copy).toBeFocused()
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => window.pendingClipboardRejections.length === 1)
+    await expect(copy).toHaveClass(/ant-btn-loading/)
+    await page.keyboard.press('Tab')
+    await expect(manage).toBeFocused()
+    await page.evaluate(() => window.pendingClipboardRejections.shift()())
+    await expect(status).toHaveText('无法自动复制。可从上方链接框手动复制。')
+    await expect(manage).toBeFocused()
+    await expect(status).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+
+    await page.keyboard.press('Enter')
+    const collaborators = page.getByRole('dialog', { name: /^协作者管理/ })
+    await expect(collaborators.getByText('尚未添加协作者')).toBeVisible()
+    await expect(share).toBeHidden()
+    await collaborators.getByRole('button', { name: '返回分享' }).press('Enter')
+    await expect(copy).toBeFocused()
+
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => window.pendingClipboardRejections.length === 1)
+    await expect(status).toBeEmpty()
+    await page.evaluate(() => window.pendingClipboardRejections.shift()())
+    await expect(link).toBeFocused()
+    await expect(status).toHaveText('无法自动复制。可从上方链接框手动复制。')
+    const address = new URL('/docs/' + id, page.url()).href
+    expect(await link.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd))).toBe(address)
+    await page.keyboard.press('Escape')
+    await expect(share).toBeHidden()
+    await expect(start).toBeFocused()
+  }
+})
+
 test('adding a collaborator confirms the grant in place and keeps sharing reachable', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const colleague = await createAccount(request)
@@ -1604,7 +1665,7 @@ test('a shared chapter opens after login and permission checks and handles an ol
     value: () => Promise.reject(new Error('Controlled clipboard failure')),
   }))
   await share.getByRole('button', { name: '复制链接' }).press('Enter')
-  await expect(share.getByText('无法自动复制。链接已选中，可手动复制。')).toBeVisible()
+  await expect(share.getByRole('status')).toHaveText('无法自动复制。可从上方链接框手动复制。')
   await expect(field).toBeFocused()
   expect(await field.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd))).toBe(address)
 

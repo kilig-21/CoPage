@@ -83,7 +83,7 @@ export default function ShareModal({ open, docId, isOwner, editorHostRef, onMana
     } catch {
       if (attempt.current === current) {
         setCopyState('failed')
-        linkInput.current?.focus({ cursor: 'all' })
+        if (document.activeElement === copyButton.current) linkInput.current?.focus({ cursor: 'all' })
       }
     }
   }
@@ -115,8 +115,10 @@ export default function ShareModal({ open, docId, isOwner, editorHostRef, onMana
       <Button ref={copyButton} type="primary" disabled={!link} loading={copyState === 'copying'} onClick={copy}>复制链接</Button>
       {isOwner && <Button onClick={onManage}>设置协作者权限</Button>}
     </Space>
-    <div role="status">{link && copyState === 'copied' && <Alert role="presentation" type="success" showIcon message="已复制链接" />}</div>
-    {link && copyState === 'failed' && <Alert type="info" showIcon message="无法自动复制。链接已选中，可手动复制。" />}
+    <div role="status">
+      {link && copyState === 'copied' && <Alert role="presentation" type="success" showIcon message="已复制链接" />}
+      {link && copyState === 'failed' && <Alert role="presentation" type="info" showIcon message="无法自动复制。可从上方链接框手动复制。" />}
+    </div>
     {managementError && <Alert type="warning" showIcon message={managementError} />}
   </Modal>
 }
