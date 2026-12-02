@@ -66,7 +66,7 @@ export function embeddedImageFile(value, index) {
 }
 
 // Clipboard 转换同步完成；含内嵌图片的整段内容只在上传全部成功后插入。
-export function configureClipboardImages(quill, uploadFiles, notify) {
+export function configureClipboardImages(quill, { uploadFiles, notify, notifyCapacity }) {
   const Delta = quill.constructor.import('delta')
   let conversion = null
   quill.clipboard.addMatcher('IMG', (node, delta) => {
@@ -106,7 +106,7 @@ export function configureClipboardImages(quill, uploadFiles, notify) {
     }
     const operation = new Delta().retain(range.index).delete(range.length).concat(pasted)
     const failure = clipboardPasteError(operation, quill.getContents())
-    if (failure) { notify(failure); return }
+    if (failure) { notifyCapacity(failure); return }
     if (context.files.length) {
       void uploadFiles(range, context.files, operation, notice)
     } else {

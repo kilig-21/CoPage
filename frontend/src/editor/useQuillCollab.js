@@ -150,8 +150,15 @@ export default function useQuillCollab(docId) {
     const updateToolbar = configureEditorToolbar(quill)
     updateToolbar()
     const linkEditor = configureLinkEditor(quill)
+    let capacityNoticeShown = false
+    const showCapacityNotice = notice => {
+      capacityNoticeShown = true
+      setEditCapacityNotice(notice)
+    }
     quill.clipboard.addMatcher('A', normalizePastedLinks)
-    configureClipboardImages(quill, (...args) => uploadImageFiles(...args), setError)
+    configureClipboardImages(quill, {
+      uploadFiles: (...args) => uploadImageFiles(...args), notify: setError, notifyCapacity: showCapacityNotice,
+    })
     quill.root.setAttribute('role', 'textbox')
     quill.root.setAttribute('aria-label', '文档正文')
     quill.root.setAttribute('aria-multiline', 'true')
@@ -564,11 +571,7 @@ export default function useQuillCollab(docId) {
       drafts.schedule()
       updateSaveStatus()
     }
-    let capacityNoticeShown = false
-    const editCapacityGuard = createEditCapacityGuard(quill, notice => {
-      capacityNoticeShown = true
-      setEditCapacityNotice(notice)
-    }, updateToolbar)
+    const editCapacityGuard = createEditCapacityGuard(quill, showCapacityNotice, updateToolbar)
     const onTextChange = (delta, old, source) => {
       if (!editCapacityGuard.accept(delta, old, source)) { updateToolbar(); return }
       updateToolbar()

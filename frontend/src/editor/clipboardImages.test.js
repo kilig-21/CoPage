@@ -60,7 +60,10 @@ test('纯文本空字符过滤后全部为空时，不删除当前选区或产�
     updateContents() { assert.fail('空内容不得替换选区') },
     setSelection() { assert.fail('空内容不得移动光标') },
   }
-  configureClipboardImages(quill, () => assert.fail('不应上传'), notice => notices.push(notice))
+  configureClipboardImages(quill, {
+    uploadFiles: () => assert.fail('不应上传'), notify: notice => notices.push(notice),
+    notifyCapacity: () => assert.fail('规范化提示不属于容量错误'),
+  })
   quill.clipboard.onPaste({ index: 3, length: 5 }, { text: '\u0000\u0000' })
   assert.equal(notices.length, 1)
   assert.match(notices[0], /空字符/)
@@ -104,7 +107,10 @@ test('整篇容量超限时不插入、不改变选区，也不启动图片上�
     updateContents() { assert.fail('超限正文不得进入编辑器') },
     setSelection() { assert.fail('拒绝时保留选区') },
   }
-  configureClipboardImages(quill, () => assert.fail('超限粘贴不得上传图片'), notice => notices.push(notice))
+  configureClipboardImages(quill, {
+    uploadFiles: () => assert.fail('超限粘贴不得上传图片'), notify: () => assert.fail('容量拒绝应就近提示'),
+    notifyCapacity: notice => notices.push(notice),
+  })
   quill.clipboard.onPaste({ index: 1, length: 2 }, { text: 'large' })
   assert.match(notices[0], /正文会超过 2 MiB/)
 })
@@ -122,7 +128,10 @@ test('格式过于复杂时不修改正文或选区，不启动图片上传', ()
     updateContents() { assert.fail('拒绝的粘贴不产生编辑') },
     setSelection() { assert.fail('拒绝的粘贴不改变选区') },
   }
-  configureClipboardImages(quill, () => assert.fail('拒绝的粘贴不应上传'), notice => notices.push(notice))
+  configureClipboardImages(quill, {
+    uploadFiles: () => assert.fail('拒绝的粘贴不应上传'), notify: () => assert.fail('容量拒绝应就近提示'),
+    notifyCapacity: notice => notices.push(notice),
+  })
   quill.clipboard.onPaste({ index: 3, length: 2 }, { text: '复杂格式' })
   assert.match(notices[0], /原选区已保留/)
 })

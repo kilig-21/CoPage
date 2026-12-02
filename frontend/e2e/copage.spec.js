@@ -636,6 +636,7 @@ test('create, approximate composition in Quill, and reload the saved document', 
 
 test('the document capacity warning stays with writing at the end of a long draft', async ({ page, request }) => {
   await login(page, await createAccount(request))
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
   const limit = 2 * 1024 * 1024
   const bytes = text => Buffer.byteLength(JSON.stringify({ ops: [{ insert: text }] }))
@@ -646,7 +647,11 @@ test('the document capacity warning stays with writing at the end of a long draf
   const prefix = line.repeat(lineCount)
   const nearCapacity = prefix + 'x'.repeat(limit - bytes(prefix + ending) - 3) + ending
   expect(bytes(nearCapacity)).toBe(limit - 3)
-  const warning = page.getByRole('alert').filter({ hasText: /修改后正文会超过 2 MiB/ })
+  const warning = page.getByRole('alert').filter({ hasText: /正文会超过 2 MiB/ })
+  const paste = async text => {
+    await page.evaluate(value => navigator.clipboard.writeText(value), text)
+    await page.keyboard.press('Control+v')
+  }
 
   for (const [width, height] of [[1280, 850], [320, 640]]) {
     const headers = { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() }
@@ -679,6 +684,21 @@ test('the document capacity warning stays with writing at the end of a long draf
     })).toBe(true)
     expect(Math.abs(await page.evaluate(() => window.scrollY) - before)).toBeLessThan(height)
     await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+
+    await paste('字')
+    await expect(warning).toHaveText(/粘贴后正文会超过 2 MiB/)
+    await expect(warning).toBeInViewport({ ratio: 1 })
+    await expect(editor(page)).toBeFocused()
+    await page.keyboard.press('Shift+ArrowLeft')
+    await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toBe('中')
+    await paste('甲乙')
+    await expect(warning).toHaveCount(1)
+    await expect(warning).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toBe('中')
+    await expect(editor(page).getByText(new RegExp(tail + '中$'))).toBeVisible()
+    await paste('甲')
+    await expect(warning).toHaveCount(0)
+    await expect(editor(page).getByText(new RegExp(tail + '甲$'))).toBeVisible()
 
     await page.keyboard.press('Backspace')
     await expect(warning).toHaveCount(0)
