@@ -76,7 +76,8 @@ export function configureLinkEditor(quill) {
     return edit(...args)
   }
   tooltip.save = () => {
-    if (tooltip.root.getAttribute('data-mode') === 'link') {
+    const isLink = tooltip.root.getAttribute('data-mode') === 'link'
+    if (isLink) {
       try {
         if (!quill.isEnabled()) throw new Error('文档尚未就绪，暂时不能保存链接')
         if (!editingRange?.length) throw new Error('所选文字已被删除，请取消后重新选择链接文字')
@@ -93,7 +94,8 @@ export function configureLinkEditor(quill) {
     }
     clearError()
     editingRange = null
-    return save()
+    save()
+    if (isLink) tooltip.restoreFocus()
   }
   const action = tooltip.root.querySelector('.ql-action')
   const remove = tooltip.root.querySelector('.ql-remove')
