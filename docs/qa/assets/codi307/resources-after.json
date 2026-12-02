@@ -1,0 +1,344 @@
+[
+  {
+    "width": 1280,
+    "height": 850,
+    "list": [
+      {
+        "name": "dialogFocus-CtPlxzLk.js",
+        "raw": 770,
+        "transfer": 1070,
+        "encoded": 770
+      },
+      {
+        "name": "DocumentUpdatedAt-DgaZcoFi.js",
+        "raw": 1302,
+        "transfer": 1161,
+        "encoded": 861
+      },
+      {
+        "name": "DownOutlined-CQXwvI8E.js",
+        "raw": 23233,
+        "transfer": 8510,
+        "encoded": 8210
+      },
+      {
+        "name": "EllipsisOutlined-DBpJ3YNv.js",
+        "raw": 26702,
+        "transfer": 10243,
+        "encoded": 9943
+      },
+      {
+        "name": "FileTextOutlined-Br8oJluj.js",
+        "raw": 5808,
+        "transfer": 2851,
+        "encoded": 2551
+      },
+      {
+        "name": "index-B9UQ2nGn.css",
+        "raw": 50701,
+        "transfer": 8908,
+        "encoded": 8608
+      },
+      {
+        "name": "index-BRYx_zWN.js",
+        "raw": 116028,
+        "transfer": 37090,
+        "encoded": 36790
+      },
+      {
+        "name": "index-C2XUCFGr.js",
+        "raw": 11901,
+        "transfer": 4376,
+        "encoded": 4076
+      },
+      {
+        "name": "index-C37gwT-p.js",
+        "raw": 16573,
+        "transfer": 6561,
+        "encoded": 6261
+      },
+      {
+        "name": "index-Cp4Dt_MC.js",
+        "raw": 5512,
+        "transfer": 2508,
+        "encoded": 2208
+      },
+      {
+        "name": "index-DHnIO96b.js",
+        "raw": 351959,
+        "transfer": 120730,
+        "encoded": 120430
+      },
+      {
+        "name": "index-DXGJExLe.js",
+        "raw": 4007,
+        "transfer": 1962,
+        "encoded": 1662
+      },
+      {
+        "name": "index-NXVLTq_E.js",
+        "raw": 44432,
+        "transfer": 13912,
+        "encoded": 13612
+      },
+      {
+        "name": "LazyTemplatePreview-CRFdE-vg.js",
+        "raw": 1039,
+        "transfer": 960,
+        "encoded": 660
+      },
+      {
+        "name": "LazyUserGuide-Csu3Y3nj.js",
+        "raw": 127738,
+        "transfer": 43360,
+        "encoded": 43060
+      },
+      {
+        "name": "ListEmptyState-BFGwxKP-.js",
+        "raw": 328,
+        "transfer": 628,
+        "encoded": 328
+      },
+      {
+        "name": "Projects-2W6tYLMt.css",
+        "raw": 5173,
+        "transfer": 1475,
+        "encoded": 1175
+      },
+      {
+        "name": "Projects-Bbd7A7Ls.js",
+        "raw": 57715,
+        "transfer": 18584,
+        "encoded": 18284
+      },
+      {
+        "name": "react-vendor-CGrbwry7.js",
+        "raw": 181926,
+        "transfer": 60325,
+        "encoded": 60025
+      },
+      {
+        "name": "RightOutlined-B445nSaq.js",
+        "raw": 519,
+        "transfer": 819,
+        "encoded": 519
+      },
+      {
+        "name": "useCreationTrackingWarning-CD4bOnNf.js",
+        "raw": 190,
+        "transfer": 490,
+        "encoded": 190
+      },
+      {
+        "name": "WorkspaceDetailCard-B9NoKjNx.js",
+        "raw": 1576,
+        "transfer": 1073,
+        "encoded": 773
+      },
+      {
+        "name": "WorkspaceHeader-D-73vDvD.js",
+        "raw": 6433,
+        "transfer": 3431,
+        "encoded": 3131
+      },
+      {
+        "name": "WorkspacePageHeading-CBD-M8c_.js",
+        "raw": 424,
+        "transfer": 724,
+        "encoded": 424
+      }
+    ],
+    "blank": [],
+    "preview": [
+      {
+        "name": "Delta-BVhryo_u.js",
+        "raw": 36834,
+        "transfer": 12383,
+        "encoded": 12083
+      },
+      {
+        "name": "DocumentPreview-Bf4bJ6eu.css",
+        "raw": 24226,
+        "transfer": 3913,
+        "encoded": 3613
+      },
+      {
+        "name": "DocumentPreview-BgpzJoz8.js",
+        "raw": 168188,
+        "transfer": 49807,
+        "encoded": 49507
+      }
+    ]
+  },
+  {
+    "width": 320,
+    "height": 640,
+    "list": [
+      {
+        "name": "dialogFocus-CtPlxzLk.js",
+        "raw": 770,
+        "transfer": 1070,
+        "encoded": 770
+      },
+      {
+        "name": "DocumentUpdatedAt-DgaZcoFi.js",
+        "raw": 1302,
+        "transfer": 1161,
+        "encoded": 861
+      },
+      {
+        "name": "DownOutlined-CQXwvI8E.js",
+        "raw": 23233,
+        "transfer": 8510,
+        "encoded": 8210
+      },
+      {
+        "name": "EllipsisOutlined-DBpJ3YNv.js",
+        "raw": 26702,
+        "transfer": 10243,
+        "encoded": 9943
+      },
+      {
+        "name": "FileTextOutlined-Br8oJluj.js",
+        "raw": 5808,
+        "transfer": 2851,
+        "encoded": 2551
+      },
+      {
+        "name": "index-B9UQ2nGn.css",
+        "raw": 50701,
+        "transfer": 8908,
+        "encoded": 8608
+      },
+      {
+        "name": "index-BRYx_zWN.js",
+        "raw": 116028,
+        "transfer": 37090,
+        "encoded": 36790
+      },
+      {
+        "name": "index-C2XUCFGr.js",
+        "raw": 11901,
+        "transfer": 4376,
+        "encoded": 4076
+      },
+      {
+        "name": "index-C37gwT-p.js",
+        "raw": 16573,
+        "transfer": 6561,
+        "encoded": 6261
+      },
+      {
+        "name": "index-Cp4Dt_MC.js",
+        "raw": 5512,
+        "transfer": 2508,
+        "encoded": 2208
+      },
+      {
+        "name": "index-DHnIO96b.js",
+        "raw": 351959,
+        "transfer": 120730,
+        "encoded": 120430
+      },
+      {
+        "name": "index-DXGJExLe.js",
+        "raw": 4007,
+        "transfer": 1962,
+        "encoded": 1662
+      },
+      {
+        "name": "index-NXVLTq_E.js",
+        "raw": 44432,
+        "transfer": 13912,
+        "encoded": 13612
+      },
+      {
+        "name": "LazyTemplatePreview-CRFdE-vg.js",
+        "raw": 1039,
+        "transfer": 960,
+        "encoded": 660
+      },
+      {
+        "name": "LazyUserGuide-Csu3Y3nj.js",
+        "raw": 127738,
+        "transfer": 43360,
+        "encoded": 43060
+      },
+      {
+        "name": "ListEmptyState-BFGwxKP-.js",
+        "raw": 328,
+        "transfer": 628,
+        "encoded": 328
+      },
+      {
+        "name": "Projects-2W6tYLMt.css",
+        "raw": 5173,
+        "transfer": 1475,
+        "encoded": 1175
+      },
+      {
+        "name": "Projects-Bbd7A7Ls.js",
+        "raw": 57715,
+        "transfer": 18584,
+        "encoded": 18284
+      },
+      {
+        "name": "react-vendor-CGrbwry7.js",
+        "raw": 181926,
+        "transfer": 60325,
+        "encoded": 60025
+      },
+      {
+        "name": "RightOutlined-B445nSaq.js",
+        "raw": 519,
+        "transfer": 819,
+        "encoded": 519
+      },
+      {
+        "name": "useCreationTrackingWarning-CD4bOnNf.js",
+        "raw": 190,
+        "transfer": 490,
+        "encoded": 190
+      },
+      {
+        "name": "WorkspaceDetailCard-B9NoKjNx.js",
+        "raw": 1576,
+        "transfer": 1073,
+        "encoded": 773
+      },
+      {
+        "name": "WorkspaceHeader-D-73vDvD.js",
+        "raw": 6433,
+        "transfer": 3431,
+        "encoded": 3131
+      },
+      {
+        "name": "WorkspacePageHeading-CBD-M8c_.js",
+        "raw": 424,
+        "transfer": 724,
+        "encoded": 424
+      }
+    ],
+    "blank": [],
+    "preview": [
+      {
+        "name": "Delta-BVhryo_u.js",
+        "raw": 36834,
+        "transfer": 12383,
+        "encoded": 12083
+      },
+      {
+        "name": "DocumentPreview-Bf4bJ6eu.css",
+        "raw": 24226,
+        "transfer": 3913,
+        "encoded": 3613
+      },
+      {
+        "name": "DocumentPreview-BgpzJoz8.js",
+        "raw": 168188,
+        "transfer": 49807,
+        "encoded": 49507
+      }
+    ]
+  }
+]

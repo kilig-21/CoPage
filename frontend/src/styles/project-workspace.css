@@ -65,5 +65,7 @@
   .project-document-create-modal .ant-modal-title { padding-right: 32px; overflow-wrap: anywhere; }
   .project-document-create-modal .ant-btn, .project-document-create-modal .ant-input,
   .project-document-create-modal .ant-select-selector, .project-document-create-modal .ant-modal-close { min-height: 44px; }
+  .project-document-template-preview .template-preview-loading { min-height: 72px; }
+  .project-document-template-preview .ant-alert { padding: var(--cp-space-3); }
   .project-document-pending .ant-list .ant-list-item { flex-wrap: wrap; }
 }

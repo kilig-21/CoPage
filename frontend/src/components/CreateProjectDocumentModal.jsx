@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Input, Modal, Select, Typography } from 'antd'
 import { usePageSession } from '../auth/PageSessionContext'
 import { createProjectDocument, confirmProjectDocument, sameProjectDocumentIdentity } from '../api/projectDocuments'
-import DocumentPreview from './DocumentPreview'
+import LazyTemplatePreview from './LazyTemplatePreview'
 import { useCreationTrackingWarning } from './useCreationTrackingWarning'
 
 export default function CreateProjectDocumentModal({ project, contextKey, onClose, onCreated, onBusyChange }) {
@@ -79,7 +79,7 @@ export default function CreateProjectDocumentModal({ project, contextKey, onClos
     {templateError && <Alert className="project-read-alert" type="info" showIcon message={templateError}
       action={<Button disabled={frozen || loadingTemplates} onClick={() => setReload(value => value + 1)}>重试模板</Button>} />}
     {selected && <div className="project-document-template-preview"><Typography.Paragraph type="secondary">{selected.description}</Typography.Paragraph>
-      <DocumentPreview content={selected.content} label="起始模板预览" /></div>}
+      <LazyTemplatePreview content={selected.content} label="起始模板预览" /></div>}
     <Typography.Paragraph type="secondary" className="project-document-local-note">回复暂未取得时，可从项目页的“待确认的新文档”继续原创建；记录只在当前浏览器保留，不含正文或登录凭据。</Typography.Paragraph>
   </Modal>
 }

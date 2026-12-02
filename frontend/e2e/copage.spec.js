@@ -1418,6 +1418,80 @@ test('project lists and selected documents load independently at desktop and nar
   }
 })
 
+test('project document preview waits for a template choice and preserves the draft through a load failure', async ({ page, request }, testInfo) => {
+  await login(page, await createAccount(request))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const previewAsset = url => /^\/assets\/DocumentPreview-[^/]+\.js$/.test(url.pathname)
+  let previewRequests = 0
+  page.on('request', request => { if (previewAsset(new URL(request.url()))) previewRequests++ })
+  const newDocument = page.getByRole('button', { name: '新建文档', exact: true })
+  const dialog = page.getByRole('dialog', { name: '新建文档并加入项目' })
+  const field = dialog.getByRole('textbox', { name: '新文档标题' })
+  const selection = dialog.locator('.ant-select-selection-item')
+  const chooseMeetingTemplate = async () => {
+    await dialog.getByRole('combobox', { name: '起始内容' }).press('ArrowDown')
+    await page.locator('.ant-select-dropdown').getByText('会议纪要', { exact: true }).click()
+    await expect(selection).toHaveText('会议纪要')
+  }
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    const project = await createProject(page, request, '项目模板验收 ' + width)
+    const projectUrl = '/projects?project=' + project
+    const initialRequests = previewRequests
+    const draftTitle = '选题编辑会 ' + width
+    await page.goto(projectUrl)
+    await expect(newDocument).toBeEnabled()
+    expect(previewRequests).toBe(initialRequests)
+    await newDocument.press('Enter')
+    await expect(field).toHaveValue('未命名文档')
+    await expect(selection).toHaveText('空白文档')
+    expect(previewRequests).toBe(initialRequests)
+    await field.fill(draftTitle)
+
+    const held = Promise.withResolvers()
+    const keepPreviewUnavailable = async route => {
+      await held.promise
+      await route.fulfill({ status: 503 })
+    }
+    await page.route(previewAsset, keepPreviewUnavailable)
+    try {
+      await chooseMeetingTemplate()
+      await expect.poll(() => previewRequests).toBeGreaterThan(initialRequests)
+      const loading = dialog.getByRole('status').filter({ hasText: '正在加载模板预览' })
+      await expect(loading).toBeInViewport({ ratio: 1 })
+      await expect(field).toHaveValue(draftTitle)
+      await page.screenshot({ path: testInfo.outputPath(`project-preview-loading-${width}.png`) })
+      held.resolve()
+
+      const error = dialog.getByRole('alert').filter({ hasText: '模板预览加载失败' })
+      await expect(error).toBeInViewport({ ratio: 1 })
+      await expect(field).toHaveValue(draftTitle)
+      await expect(selection).toHaveText('会议纪要')
+      await page.screenshot({ path: testInfo.outputPath(`project-preview-failure-${width}.png`) })
+      await dialog.getByRole('button', { name: /^取\s*消$/ }).press('Enter')
+      await expect(dialog).toBeHidden()
+    } finally {
+      held.resolve()
+      await page.unroute(previewAsset, keepPreviewUnavailable)
+    }
+
+    await page.reload()
+    await newDocument.press('Enter')
+    await field.fill(draftTitle)
+    await chooseMeetingTemplate()
+    await expect(dialog.locator('.document-preview .ql-editor')).toContainText('议题与讨论')
+    await expect(field).toHaveValue(draftTitle)
+    await dialog.getByRole('button', { name: '新建并开始编辑' }).press('Enter')
+    await expect(page).toHaveURL(/\/docs\/\d+/)
+    await expect(page.getByRole('banner').getByRole('heading', { level: 1 })).toHaveText(draftTitle)
+    await expect(editor(page)).toContainText('议题与讨论')
+    await page.getByRole('button', { name: '返回项目', exact: true }).press('Enter')
+    await expect(page).toHaveURL(url => url.searchParams.get('project') === String(project))
+    await expect(page.getByRole('link', { name: draftTitle })).toBeVisible()
+  }
+})
+
 test('a pending project document filter keeps focus and discards results from older queries', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const name = '校园写作项目'

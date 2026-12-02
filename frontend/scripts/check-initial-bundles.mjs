@@ -26,36 +26,40 @@ function loadBuild(directory) {
     return { raw, gzip }
   }
 
-  function initialFiles(route) {
+  function initialEntries(route) {
     const pending = ['index.html', route]
     const seen = new Set()
-    const files = new Set()
     while (pending.length) {
       const id = pending.pop()
       if (seen.has(id)) continue
       seen.add(id)
       const chunk = manifest[id]
       assert.ok(chunk, `Manifest entry is missing for ${id}`)
-      if (chunk.file.endsWith('.js')) files.add(chunk.file)
       pending.push(...(chunk.imports ?? []))
     }
-    return files
+    return seen
   }
 
-  return { manifest, initialFiles, total }
+  function initialFiles(route) {
+    return new Set([...initialEntries(route)].map(id => manifest[id].file).filter(file => file.endsWith('.js')))
+  }
+
+  return { manifest, initialEntries, initialFiles, total }
 }
 
 const candidate = loadBuild(dist)
 const previous = baseline ? loadBuild(baseline) : null
 const guide = candidate.manifest['src/components/UserGuide.jsx']
 assert.ok(guide?.isDynamicEntry, 'UserGuide must emit a dynamic entry')
-const templateRoute = 'src/pages/TemplateCenter.jsx'
-const templatePreview = candidate.manifest[templateRoute]?.dynamicImports
-  ?.map(id => candidate.manifest[id])
-  .find(chunk => /^assets\/DocumentPreview-[^/]+\.js$/.test(chunk.file))
-assert.ok(templatePreview?.isDynamicEntry, 'DocumentPreview must emit a dynamic entry')
-assert.ok(!candidate.initialFiles(templateRoute).has(templatePreview.file),
-  'DocumentPreview is in the initial template center dependency graph')
+for (const route of ['src/pages/TemplateCenter.jsx', 'src/pages/Projects.jsx']) {
+  const initial = [...candidate.initialEntries(route)].map(id => candidate.manifest[id])
+  const templatePreview = initial.flatMap(chunk => chunk.dynamicImports ?? [])
+    .map(id => candidate.manifest[id])
+    .find(chunk => /^assets\/DocumentPreview-[^/]+\.js$/.test(chunk.file))
+  assert.ok(templatePreview?.isDynamicEntry, `DocumentPreview must be loaded on demand from ${route}`)
+  assert.ok(!initial.some(chunk => chunk.file === templatePreview.file),
+    `DocumentPreview is in the initial dependency graph of ${route}`)
+}
 const entryRoutes = candidate.manifest['index.html'].dynamicImports ?? []
 const routes = Object.keys(candidate.manifest).filter(id => candidate.manifest[id].isDynamicEntry &&
   (id.startsWith('src/pages/') || entryRoutes.includes(id)))
