@@ -36,11 +36,11 @@ async function createDocument(page) {
   return id
 }
 
-async function createProject(page, request, name) {
+async function createProject(page, request, name, description = '') {
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
   const reply = await request.post(`${backend}/api/projects`, {
     headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() },
-    data: { name, description: '', groupId: 0 },
+    data: { name, description, groupId: 0 },
   })
   expect(reply.status()).toBe(200)
   const project = await reply.json()
@@ -1749,18 +1749,91 @@ test('accepting a group invitation shows progress and respects later keyboard na
   }
 })
 
-test('project lists and selected documents load independently at desktop and narrow widths', async ({ page, request }) => {
+test('project reads keep the keyboard in the relevant section at desktop and narrow widths', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   const name = '校园写作项目'
-  const projectId = await createProject(page, request, name)
+  const projectId = await createProject(page, request, name, '供编辑部整理校园文章与采访记录。')
   const listPath = '/api/projects'
   const detailPath = `${listPath}/${projectId}`
   const open = page.getByRole('button', { name: '查看项目' })
   const detail = page.getByRole('region', { name })
   const heading = detail.getByRole('heading', { name, exact: true })
+  const detailRoute = `**${detailPath}?*`
+  const fail = { status: 503, json: { code: 503, message: '暂时无法读取' } }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
 
-  for (const width of [1280, 320]) {
-    await page.setViewportSize({ width, height: 760 })
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/projects')
+    await expect(open).toBeEnabled()
+    const firstHeading = page.getByRole('heading', { name: '项目资料', exact: true })
+    const retry = page.getByRole('button', { name: '重试项目资料' })
+    let releaseFailure
+    const delayedFailure = new Promise(resolve => { releaseFailure = resolve })
+    let firstReads = 0
+    await page.route(detailRoute, async route => {
+      firstReads += 1
+      if (firstReads === 2) await delayedFailure
+      if (firstReads <= 2) await route.fulfill(fail)
+      else await route.continue()
+    })
+    try {
+      await open.press('Enter')
+      await expect(retry).toBeVisible()
+      await expect(firstHeading).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(retry).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('status').filter({ hasText: '正在读取项目资料…' })).toBeVisible()
+      await expect(firstHeading).toBeFocused()
+      await expect(firstHeading).toBeInViewport({ ratio: 1 })
+      await expect(firstHeading).toHaveCSS('outline-style', 'solid')
+      await expect(firstHeading.locator('..')).toHaveCSS('overflow', 'visible')
+      await page.screenshot({ path: testInfo.outputPath(`project-retry-after-${width}.png`) })
+      releaseFailure()
+      await expect(retry).toBeVisible()
+      await expect(firstHeading).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(retry).toBeFocused()
+      const recovered = page.waitForResponse(response => new URL(response.url()).pathname === detailPath)
+      await page.keyboard.press('Enter')
+      expect((await recovered).ok()).toBe(true)
+      await expect(heading).toBeFocused()
+      await expect(heading).toBeInViewport({ ratio: 1 })
+      await expect(detail.getByText('还没有你可访问的文档，可以新建一篇或加入已有文档')).toBeVisible()
+      await page.keyboard.press('Tab')
+      await expect(detail.getByRole('button', { name: '刷新项目资料' })).toBeFocused()
+      expect(firstReads).toBe(3)
+    } finally {
+      releaseFailure()
+      await page.unroute(detailRoute)
+    }
+
+    await page.goto('/projects')
+    await expect(open).toBeEnabled()
+    await page.route(detailRoute, route => route.fulfill(fail), { times: 1 })
+    await open.press('Enter')
+    await expect(retry).toBeVisible()
+    await expect(firstHeading).toBeFocused()
+    let releaseRecovery
+    const delayedRecovery = new Promise(resolve => { releaseRecovery = resolve })
+    await page.route(detailRoute, async route => {
+      await delayedRecovery
+      await route.continue()
+    }, { times: 1 })
+    try {
+      await retry.press('Enter')
+      await expect(page.getByRole('status').filter({ hasText: '正在读取项目资料…' })).toBeVisible()
+      const projectFilter = page.getByRole('textbox', { name: '筛选项目名称' })
+      await projectFilter.fill('校园')
+      releaseRecovery()
+      await expect(heading).toBeVisible()
+      await expect(projectFilter).toBeFocused()
+      await expect(projectFilter).toHaveValue('校园')
+    } finally {
+      releaseRecovery()
+    }
+
     await page.goto('/projects')
     await expect(open).toBeEnabled()
     const reads = []
@@ -1769,7 +1842,6 @@ test('project lists and selected documents load independently at desktop and nar
       if (request.method() === 'GET' && [listPath, detailPath].includes(url.pathname)) reads.push(url)
     }
     page.on('request', record)
-    const detailRoute = `**${detailPath}?*`
     let release
     const delayed = new Promise(resolve => { release = resolve })
     await page.route(detailRoute, async route => {
@@ -1794,7 +1866,6 @@ test('project lists and selected documents load independently at desktop and nar
     await filter.press('Enter')
     await expect(detail.getByText('没有符合条件且可访问的文档')).toBeVisible()
     await expect(open).toBeEnabled()
-    const fail = { status: 503, json: { code: 503, message: '暂时无法读取' } }
     await page.route(detailRoute, route => route.fulfill(fail), { times: 1 })
     await detail.getByRole('button', { name: '刷新项目资料' }).press('Enter')
     const failed = detail.getByRole('region', { name: '项目文档' })

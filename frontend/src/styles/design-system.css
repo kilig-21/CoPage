@@ -60,7 +60,8 @@ button[data-password-toggle]:disabled { cursor: not-allowed; }
 .content-wrap .ant-card { border-color: var(--cp-line); box-shadow: none; background: var(--cp-surface); }
 .content-wrap .ant-card-head { border-bottom-color: var(--cp-line); padding-inline: var(--cp-card-inset); }
 .content-wrap .ant-card-body { padding: var(--cp-card-inset); }
-.workspace-detail-title { margin: 0; font: inherit; white-space: normal; overflow-wrap: anywhere; }
+.workspace-detail-card .ant-card-head-title { min-inline-size: 0; overflow: visible; }
+.workspace-detail-title { margin: 0; font: inherit; inline-size: fit-content; max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
 .workspace-detail-title:focus { outline: 2px solid var(--cp-accent); outline-offset: 4px; border-radius: 2px; }
 .content-wrap .ant-list-item-meta-title { font-size: var(--cp-type-label); }
 .content-wrap .ant-list-item-meta-description { line-height: var(--cp-leading-body); }

@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react'
 import { Card } from 'antd'
 
 // 只消费显式到达意图；同一资料的刷新、筛选和分页不重新移动焦点。
-export default function WorkspaceDetailCard({ id, title, arrival, arrivalTarget, waiting, children, className, ...props }) {
-  const heading = useRef(null)
+export default function WorkspaceDetailCard({ id, title, headingRef, arrival, arrivalTarget, waiting, children, className, ...props }) {
+  const internalHeading = useRef(null)
+  const heading = headingRef ?? internalHeading
   const previousArrival = useRef(arrival)
   const pending = useRef(true)
   useEffect(() => {
@@ -41,7 +42,7 @@ export default function WorkspaceDetailCard({ id, title, arrival, arrivalTarget,
       pending.current = false
     })
     return () => cancelAnimationFrame(frame)
-  }, [arrival, arrivalTarget, waiting])
+  }, [arrival, arrivalTarget, heading, waiting])
   return <Card {...props} className={'workspace-detail-card' + (className ? ' ' + className : '')} id={id} role="region" aria-labelledby={id + '-title'}
     title={<h3 id={id + '-title'} ref={heading} tabIndex={-1} className="workspace-detail-title">{title}</h3>}>
     {children}

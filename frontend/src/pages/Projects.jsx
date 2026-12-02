@@ -4,6 +4,7 @@ import { Alert, Button, Card, Input, Layout, List, Modal, Pagination, Popconfirm
 import ListEmptyState from '../components/ListEmptyState'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { documentHref } from '../navigation/documents'
+import { focusWorkspaceRegion } from '../navigation/focusWorkspaceRegion'
 import { useDocumentReturnTarget } from '../navigation/useDocumentReturnFocus'
 import { usePageRequest } from '../auth/PageSessionContext'
 import WorkspaceHeader from '../components/WorkspaceHeader'
@@ -80,6 +81,7 @@ export default function Projects() {
   const docKeyword = (params.get('docKeyword') || '').slice(0, 200).trim()
   const [docInput, setDocInput] = useState(docKeyword)
   const docFilter = useRef(null)
+  const detailHeading = useRef(null)
   const [loading, setLoading] = useState(true)
   const [detailLoading, setDetailLoading] = useState(false)
   const [error, setError] = useState('')
@@ -207,7 +209,8 @@ export default function Projects() {
   const current = !detailPending && detailFrom === detailKey ? summary : null
   const visibleDetailError = detailSettledFrom === detailKey ? detailError : ''
   const retryDetail = () => {
-    docFilter.current?.focus()
+    if (docFilter.current) docFilter.current.focus()
+    else focusWorkspaceRegion(detailHeading.current)
     setDetailRefresh(n => n + 1)
   }
   const manage = current?.canManage
@@ -342,12 +345,13 @@ export default function Projects() {
         {listed?.total > SIZE && <Pagination current={page} total={listed.total} pageSize={SIZE} showSizeChanger={false}
           disabled={!ready} onChange={next => navigate({ page: String(next) })} />}
       </Card>
-      {selected > 0 && !archived && <WorkspaceDetailCard key={selected} id="project-detail" arrival={detailArrival}
+      {selected > 0 && !archived && <WorkspaceDetailCard key={selected} id="project-detail" arrival={detailArrival} headingRef={detailHeading}
         arrivalTarget={arrivingAtAddition ? addResult : returnedDocumentId ? returnedDocumentLink : undefined}
         waiting={arrivingAtAddition ? loading || (!listed && !error) : detailPending}
         title={summary?.name || (additionNotice && latestAddition.projectName) || '项目资料'}
         loading={detailPending && !summary && !additionNotice} className="project-section"
-        extra={<Button disabled={detailPending || busy} onClick={() => setDetailRefresh(n => n + 1)}>刷新项目资料</Button>}>
+        extra={summary ? <Button disabled={detailPending || busy} onClick={() => setDetailRefresh(n => n + 1)}>刷新项目资料</Button>
+          : <Typography.Text type="secondary" role="status">{detailPending && '正在读取项目资料…'}</Typography.Text>}>
         {additionNotice && <div ref={addResult} className="project-add-feedback" tabIndex={-1} role="region" aria-label="加入文档结果">
           <Alert className="project-read-alert" type={additionNotice.type} showIcon message={additionNotice.message}
             description={<>{latestAddition.title} · 文档 #{latestAddition.docId}</>}
