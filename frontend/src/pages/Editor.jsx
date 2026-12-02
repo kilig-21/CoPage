@@ -122,6 +122,10 @@ export default function Editor() {
       const current = target && uniqueSectionHeadings(getHeadings()).find(heading =>
         heading.element === target.element && heading.label === target.label)
       const label = current && scrollHeadingIntoView(current.element) ? current.label : ''
+      const activeElement = document.activeElement
+      if (label && permission === 1 && (activeElement === document.body || activeElement === documentMain.current)) {
+        focusReadingHeading(current.element)
+      }
       setSectionResult({ locationKey: location.key, label })
     }
     locate()
@@ -281,11 +285,7 @@ export default function Editor() {
         toolsButtonRef.current?.focus({ preventScroll: true })
         return
       }
-      if (!focusEditorAtHeading(heading)) {
-        heading.tabIndex = -1
-        heading.addEventListener('blur', () => heading.removeAttribute('tabindex'), { once: true })
-        heading.focus({ preventScroll: true })
-      }
+      if (!focusEditorAtHeading(heading)) focusReadingHeading(heading)
       scrollHeadingIntoView(heading)
     })
   }
@@ -547,4 +547,10 @@ export default function Editor() {
       </Modal>}
     </Layout>
   )
+}
+
+function focusReadingHeading(heading) {
+  heading.tabIndex = -1
+  heading.addEventListener('blur', () => heading.removeAttribute('tabindex'), { once: true })
+  heading.focus({ preventScroll: true })
 }

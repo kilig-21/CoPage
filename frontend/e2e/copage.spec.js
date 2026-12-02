@@ -2713,15 +2713,18 @@ test('replace all requires a fresh review after an edit with the same match coun
   }
 })
 
-test('a shared chapter opens after login and permission checks and handles an old title', async ({ page, browser, request }) => {
+test('a shared chapter opens after login and permission checks and handles an old title', async ({ page, browser, request }, testInfo) => {
   await login(page, await createAccount(request))
   const guest = await createAccount(request)
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
   const headers = { Authorization: `Bearer ${token}` }
   const chapter = '活动收尾'
   const ops = [{ insert: '活动目标' }, { insert: '\n', attributes: { header: 1 } },
+    { insert: '开场资料', attributes: { link: 'https://example.invalid/opening' } }, { insert: '\n' },
     { insert: '请确认签到、场地安排及资料交接。\n'.repeat(40) },
-    { insert: chapter }, { insert: '\n', attributes: { header: 2 } }, { insert: '请在离场前核对资料。\n'.repeat(12) }]
+    { insert: chapter }, { insert: '\n', attributes: { header: 2 } },
+    { insert: '收尾清单', attributes: { link: 'https://example.invalid/closing' } }, { insert: '\n' },
+    { insert: '请在离场前核对资料。\n'.repeat(12) }]
   const response = await request.post(`${backend}/api/doc/import`, {
     headers: { ...headers, 'Idempotency-Key': randomUUID() },
     multipart: { file: { name: '章节分享.copage.json', mimeType: 'application/json',
@@ -2780,7 +2783,7 @@ test('a shared chapter opens after login and permission checks and handles an ol
   await expect(field).toBeFocused()
   expect(await field.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd))).toBe(address)
 
-  const receiver = await browser.newContext({ viewport: { width: 320, height: 480 } })
+  const receiver = await browser.newContext({ viewport: { width: 320, height: 640 }, reducedMotion: 'reduce' })
   try {
     const guestPage = await receiver.newPage()
     await guestPage.goto(address)
@@ -2806,11 +2809,40 @@ test('a shared chapter opens after login and permission checks and handles an ol
       release()
     }
     for (const width of [320, 1280]) {
-      await guestPage.setViewportSize({ width, height: width === 320 ? 480 : 850 })
+      await guestPage.setViewportSize({ width, height: width === 320 ? 640 : 850 })
       if (width === 1280) await guestPage.reload()
+      const heading = guestPage.getByRole('heading', { name: chapter, exact: true })
+      const checklist = guestPage.getByRole('link', { name: '收尾清单' })
       await expect(saved(guestPage)).toHaveText('只读 · 内容已同步')
-      await expect(guestPage.getByRole('heading', { name: chapter, exact: true })).toBeInViewport({ ratio: 1 })
+      await expect(heading).toBeInViewport({ ratio: 1 })
+      await expect(heading).toBeFocused()
       await expect(editor(guestPage)).toHaveAttribute('aria-readonly', 'true')
+      await guestPage.screenshot({ path: testInfo.outputPath(`shared-chapter-heading-${width}.png`) })
+      await guestPage.keyboard.press('Tab')
+      await expect(checklist).toBeFocused()
+      await expect(checklist).toBeInViewport({ ratio: 1 })
+      await expect(checklist).toHaveCSS('outline-width', '2px')
+      await expect(checklist).toHaveCSS('outline-style', 'solid')
+      await expect(heading).not.toHaveAttribute('tabindex', '-1')
+      await guestPage.screenshot({ path: testInfo.outputPath(`shared-chapter-next-${width}.png`) })
+
+      const heldRead = Promise.withResolvers()
+      await guestPage.route(url => url.pathname === `/api/doc/${id}`, async route => {
+        await heldRead.promise
+        await route.continue()
+      }, { times: 1 })
+      const titleControl = guestPage.locator('.editor-title-reveal')
+      try {
+        await guestPage.reload()
+        await expect(guestPage.getByText('正在读取正文…')).toBeVisible()
+        await guestPage.getByRole('button', { name: '返回文档列表' }).press('Tab')
+        await expect(titleControl).toBeFocused()
+      } finally {
+        heldRead.resolve()
+      }
+      await expect(guestPage.getByText(`已定位到章节：${chapter}`)).toHaveCount(1)
+      await expect(heading).toBeInViewport({ ratio: 1 })
+      await expect(titleControl).toBeFocused()
     }
 
     await page.keyboard.press('Escape')
