@@ -6,6 +6,11 @@ body { margin: 0; min-width: 0; }
 .page-load-message .startup-retry { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px;
   border: 1px solid var(--cp-accent, #274de5); border-radius: 8px; background: var(--cp-accent, #274de5); color: #fff; text-decoration: none; }
 .page-load-message .startup-retry:focus-visible { outline: 2px solid var(--cp-accent, #274de5); outline-offset: 4px; }
+.route-load-error h1 { inline-size: fit-content; }
+.page-load-actions { display: flex; flex-wrap: wrap; gap: var(--cp-space-2); }
+.page-load-actions button { min-height: 44px; }
+.page-load-actions .page-load-back { border-color: var(--cp-line); background: var(--cp-surface); color: var(--cp-ink); }
+.route-load-error :is(h1, button):focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 3px; }
 .local-draft-backup { margin-block: clamp(12px, 6vh, 44px); }
 .local-draft-backup h1 { width: fit-content; }
 .local-draft-backup h1:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 4px; }

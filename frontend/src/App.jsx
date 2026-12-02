@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { safeReturnPath, subscribeSessionChanges } from './auth/session'
 import LocalDraftBackup from './components/LocalDraftBackup'
@@ -31,13 +31,25 @@ class PageBoundary extends Component {
   static getDerivedStateFromError() { return { failed: true } }
   componentDidCatch(error) { reportFrontendError('render', error) }
   render() {
-    if (this.state.failed) return <main className="page-load-message" role="alert">
-      <h1>页面暂时无法打开</h1>
-      <p>请检查网络后重新加载。已保存在浏览器中的编辑草稿会保留。</p>
-      <button onClick={() => window.location.reload()}>重新加载页面</button>
-    </main>
-    return this.props.children
+    return this.state.failed ? this.props.fallback : this.props.children
   }
+}
+
+function PageLoadFailure({ onBack, previousSurface }) {
+  const heading = useRef(null)
+  const { pathname } = useLocation()
+  useLayoutEffect(() => {
+    previousSurface.current = pathname
+    heading.current?.focus({ preventScroll: true })
+  }, [pathname, previousSurface])
+  return <main className="page-load-message route-load-error" role="alert">
+    <h1 ref={heading} tabIndex={-1}>页面暂时无法打开</h1>
+    <p>请检查网络后重新加载。已保存在浏览器中的编辑草稿会保留。</p>
+    <div className="page-load-actions">
+      <button type="button" onClick={() => window.location.reload()}>重新加载页面</button>
+      {onBack && <button type="button" className="page-load-back" onClick={onBack}>返回上一页</button>}
+    </div>
+  </main>
 }
 
 function RequireAuth({ children }) {
@@ -58,6 +70,7 @@ function SessionApp() {
   const [sessionEpoch, setSessionEpoch] = useState(0)
   const [localBackup, setLocalBackup] = useState(null)
   const previousWorkspaceSurface = useRef(null)
+  const canReturnFromFailure = navigationType === 'PUSH' && routeEntry.previous && routeEntry.previous.pathname !== location.pathname
   useEffect(() => {
     const preserve = event => setLocalBackup(current => current || event.detail)
     window.addEventListener('copage-draft-backup', preserve)
@@ -99,7 +112,8 @@ function SessionApp() {
     }} />
   }
   return (
-    <PageBoundary key={`${location.pathname}:${sessionEpoch}`}>
+    <PageBoundary key={`${location.pathname}:${sessionEpoch}`} fallback={<PageLoadFailure previousSurface={previousWorkspaceSurface}
+      onBack={canReturnFromFailure ? () => navigate(-1) : undefined} />}>
     <PageSessionProvider>
     <DocumentHistoryReturnContext.Provider value={historyReturn}>
     <Suspense fallback={<main className="page-load-message" role="status">正在加载页面，请稍候…</main>}>

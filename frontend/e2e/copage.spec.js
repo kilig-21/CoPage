@@ -187,7 +187,7 @@ test('opening a document separates the reading state from saving and keeps retry
   await append(page, '并继续写作')
 })
 
-test('narrow navigation keeps primary links visible and keyboard access to other pages', async ({ page, request }) => {
+test('workspace navigation keeps keyboard access and recovers from a missing page resource', async ({ page, request }, testInfo) => {
   await page.setViewportSize({ width: 320, height: 850 })
   await login(page, await createAccount(request))
   const navigation = page.getByRole('navigation', { name: '应用导航' })
@@ -211,6 +211,64 @@ test('narrow navigation keeps primary links visible and keyboard access to other
   await navigation.getByRole('link', { name: '回收站' }).press('Enter')
   await expect(page).toHaveURL(/\/trash$/)
   await expect(navigation.getByRole('button', { name: '更多页面，当前是回收站' })).toHaveAttribute('aria-expanded', 'false')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const searchChunk = url => /\/Search-[^/]+\.js$/.test(url.pathname)
+  const failure = page.getByRole('heading', { name: '页面暂时无法打开' })
+  const reload = page.getByRole('button', { name: '重新加载页面' })
+  const goBack = page.getByRole('button', { name: '返回上一页' })
+  const search = page.getByRole('link', { name: '搜索文档' })
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    const original = `/home?from=resource-${width}#workbench`
+    await page.goto(original)
+    const timeOrigin = await page.evaluate(() => performance.timeOrigin)
+    await page.route(searchChunk, route => route.fulfill({ status: 503, body: '' }))
+    try {
+      const asset = page.waitForResponse(response => searchChunk(new URL(response.url())))
+      await search.press('Enter')
+      expect((await asset).status()).toBe(503)
+      await expect(page).toHaveURL(/\/search$/)
+      await expect(failure).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(reload).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(goBack).toBeFocused()
+      await expect(goBack).toBeInViewport({ ratio: 1 })
+      await page.screenshot({ path: testInfo.outputPath(`route-return-after-${width}.png`) })
+      await page.keyboard.press('Enter')
+      await expect(page).toHaveURL(original)
+      await expect(page.getByRole('heading', { name: '工作台' })).toBeFocused()
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin)
+    } finally {
+      await page.unroute(searchChunk)
+    }
+
+    let releaseAsset
+    const loadingAsset = new Promise(resolve => { releaseAsset = resolve })
+    await page.route(searchChunk, async route => {
+      await loadingAsset
+      await route.fulfill({ status: 503, body: '' })
+    })
+    try {
+      await page.goto('/search?q=synthetic-resource-retry', { waitUntil: 'domcontentloaded' })
+      await expect(page.getByRole('status').filter({ hasText: '正在加载页面，请稍候…' })).toBeVisible()
+      releaseAsset()
+      await expect(failure).toBeFocused()
+      await expect(goBack).toHaveCount(0)
+    } finally {
+      releaseAsset()
+      await page.unroute(searchChunk)
+    }
+    const reloaded = page.waitForEvent('domcontentloaded')
+    await page.keyboard.press('Tab')
+    await expect(reload).toBeFocused()
+    await page.keyboard.press('Enter')
+    await reloaded
+    await expect(page.getByRole('heading', { name: '搜索文档' })).toBeVisible()
+    await expect(page.getByRole('textbox', { name: '搜索标题和正文' })).toHaveValue('synthetic-resource-retry')
+    await expect(page.getByText('没有找到相关文档')).toBeVisible()
+  }
 })
 
 test('a slow account profile failure leaves recent documents in the workbench viewport', async ({ page, request }) => {
