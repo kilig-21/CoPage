@@ -17,6 +17,7 @@ export default function Trash() {
   const [params,setParams]=useSearchParams()
   const keyword=(params.get('keyword')||'').slice(0,200).trim()
   const [input,setInput]=useState(keyword)
+  const filterField=useRef(null)
   const rawPage=Number(params.get('page')||1)
   const page=Number.isSafeInteger(rawPage)&&rawPage>0&&rawPage<=1000000?rawPage:1
   const setPage = useCallback(next => setParams({ ...(keyword ? { keyword } : {}), page: String(next) }), [keyword, setParams])
@@ -95,6 +96,10 @@ export default function Trash() {
     setParams({...(next?{keyword:next}:{}),page:'1'})
     if(next===keyword&&page===1)setRefresh(n=>n+1)
   }
+  function clearFilter() {
+    applyFilter('')
+    filterField.current?.focus()
+  }
   useEffect(()=>{
     const controller=new AbortController()
     const current=()=>!controller.signal.aborted&&currentKey.current===listKey
@@ -118,12 +123,12 @@ export default function Trash() {
       <WorkspacePageHeading title="找回删除的文档" description="这里只显示你拥有的已删除文档。恢复保留正文、版本与原协作者权限；已清理的普通历史不会重建。">
         <Button disabled={loading||restoration.busy} onClick={()=>setRefresh(n=>n+1)}>刷新回收站</Button>
       </WorkspacePageHeading>
-      <Input.Search aria-label="按标题查找已删除文档" placeholder="按文档标题查找" maxLength={200} value={input}
+      <Input.Search ref={filterField} aria-label="按标题查找已删除文档" placeholder="按文档标题查找" maxLength={200} value={input}
         disabled={restoration.busy} onChange={event=>setInput(event.target.value)} onSearch={applyFilter} enterButton="查找文档"
         size="large" style={{width:'100%',maxWidth:480,marginBottom:12}} />
       <Space wrap style={{display:'flex',marginBottom:16}}>
         {listReady&&<Typography.Text role="status">{keyword?'匹配的已删除文档：':'回收站文档：'}{total} 篇</Typography.Text>}
-        {keyword&&<Button disabled={restoration.busy} onClick={()=>applyFilter('')}>清除查找</Button>}
+        {keyword&&<Button disabled={restoration.busy} onClick={clearFilter}>清除查找</Button>}
       </Space>
       {error&&<Alert type="error" showIcon message={error} action={<Button disabled={loading} onClick={()=>setRefresh(n=>n+1)}>重试</Button>} />}
       <div ref={restoreFeedback} tabIndex={-1} className="trash-restore-feedback">

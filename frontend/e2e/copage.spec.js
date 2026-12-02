@@ -3474,6 +3474,80 @@ test('trash restore confirmation stays with the selected document and the keyboa
   }
 })
 
+test('clearing a trash title search keeps the keyboard ready to find another document', async ({ page, request }, testInfo) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const titles = ['周会纪要', '活动记录']
+  for (const title of titles) {
+    const headers = { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() }
+    const created = await request.post(`${backend}/api/doc`, { headers, data: { title } })
+    expect(created.ok()).toBe(true)
+    const result = await created.json()
+    expect(result.code).toBe(0)
+    const trashed = await request.delete(`${backend}/api/doc/${result.data.id}`, { headers })
+    expect((await trashed.json()).code).toBe(0)
+  }
+
+  const field = page.getByRole('textbox', { name: '按标题查找已删除文档' })
+  const clear = page.getByRole('button', { name: '清除查找' })
+  const minutes = page.getByText(titles[0], { exact: true })
+  const activity = page.getByText(titles[1], { exact: true })
+  const unfiltered = url => url.pathname === '/api/doc/trash' && !url.searchParams.get('keyword')
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/trash')
+    await expect(minutes).toBeVisible()
+    await field.fill('不存在的标题')
+    await field.press('Enter')
+    await expect(page.getByText('没有匹配标题的已删除文档', { exact: false })).toBeVisible()
+
+    const held = Promise.withResolvers()
+    const requested = page.waitForRequest(request => unfiltered(new URL(request.url())))
+    await page.route(unfiltered, async route => {
+      await held.promise
+      await route.continue()
+    }, { times: 1 })
+    try {
+      await clear.press('Enter')
+      expect(new URL((await requested).url()).searchParams.get('page')).toBe('1')
+      await expect(page).toHaveURL(url => !url.searchParams.has('keyword') && url.searchParams.get('page') === '1')
+      await expect(field).toBeFocused()
+      await expect(field).toHaveValue('')
+      await expect(field).toBeInViewport({ ratio: 1 })
+      await expect(page.getByText('正在加载…')).toBeVisible()
+      await page.screenshot({ path: testInfo.outputPath(`clear-loading-${width}.png`) })
+    } finally {
+      held.resolve()
+    }
+    await expect(minutes).toBeVisible()
+    await expect(activity).toBeVisible()
+    await expect(field).toBeFocused()
+    await page.keyboard.insertText('周会')
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('匹配的已删除文档：1 篇')).toBeVisible()
+    await expect(minutes).toBeVisible()
+    await expect(activity).toHaveCount(0)
+
+    await page.route(unfiltered, route => route.fulfill({ status: 503,
+      json: { code: 503, message: '回收站未能加载，请重试。' } }), { times: 1 })
+    await clear.press('Enter')
+    await expect(page.getByRole('alert')).toContainText('回收站未能加载')
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue('')
+    await expect(field).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: testInfo.outputPath(`clear-failure-${width}.png`) })
+
+    await page.keyboard.insertText('活动')
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('匹配的已删除文档：1 篇')).toBeVisible()
+    await expect(activity).toBeVisible()
+    await expect(minutes).toHaveCount(0)
+    await expect(field).toBeFocused()
+    await expect(page.locator('.trash-list-card .ant-spin-container')).toHaveCSS('opacity', '1')
+    await page.screenshot({ path: testInfo.outputPath(`next-search-${width}.png`) })
+  }
+})
+
 test('trash removes a document from the list and restores the same document and content', async ({ page, request }) => {
   await login(page, await createAccount(request))
   for (const width of [1280, 320]) {
