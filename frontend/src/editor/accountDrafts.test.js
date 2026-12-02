@@ -64,6 +64,19 @@ test('一次枚举当前账号全部槽位，只返回摘要，不读取近似�
   assert.ok(!JSON.stringify(summaries).includes('未确认正文'))
 })
 
+test('有效的保存时标题可用于清单和下载，旧记录或异常标题回退为文档编号', () => {
+  const valid = source([[keyFor(), JSON.stringify({ ...draftFor(), documentTitle: ' 图书借还记录 ' })]])
+  assert.equal(enumerateAccountDrafts(options(valid.storage))[0].title, '图书借还记录')
+  assert.equal(readAccountDraft({ ...options(valid.storage), key: keyFor() }).backup.title, '图书借还记录')
+  for (const documentTitle of [undefined, 217, '   ', '长'.repeat(201)]) {
+    const fallback = source([[keyFor(), JSON.stringify({ ...draftFor(), documentTitle })]])
+    const summary = enumerateAccountDrafts(options(fallback.storage))[0]
+    assert.equal(summary.title, undefined)
+    assert.equal(summary.readable, true)
+    assert.equal(readAccountDraft({ ...options(fallback.storage), key: keyFor() }).backup.title, '文档 #217')
+  }
+})
+
 test('账号中的冒号、中文与百分号按现有编码精确匹配', () => {
   const account = '用户:a%😀', key = keyFor(217, 'not-uuid', account)
   const f = source([[key, JSON.stringify(draftFor(217, 'not-uuid'))],

@@ -3320,7 +3320,8 @@ test('two accounts converge and recover a draft after losing the connection', as
     await expect(openDrafts).toBeInViewport({ ratio: 1 })
     await openDrafts.press('Enter')
     const localDrafts = recovered.getByRole('dialog', { name: '本地草稿' })
-    await expect(localDrafts.getByRole('heading', { name: `文档 ${docId}`, exact: true })).toBeVisible()
+    await expect(localDrafts.getByRole('heading', { name: '未命名文档', exact: true })).toBeVisible()
+    await expect(localDrafts.getByText(`文档 #${docId}`, { exact: false })).toBeVisible()
     await localDrafts.getByRole('button', { name: '继续处理此文档' }).press('Enter')
     const choice = recovered.getByRole('dialog', { name: '发现未确认的本地编辑' })
     await expect(choice).toBeVisible()
@@ -3342,6 +3343,88 @@ test('two accounts converge and recover a draft after losing the connection', as
     heldJoin.resolve()
     await peerContext.close()
   }
+})
+
+test('local draft titles identify two unsynced documents offline', async ({ page, context, request }, testInfo) => {
+  const account = await createAccount(request)
+  await login(page, account)
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const drafts = []
+  for (const title of ['志愿者排班表', '图书借还记录']) {
+    const response = await request.post(`${backend}/api/doc`, {
+      data: { title }, headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() },
+    })
+    const created = await response.json()
+    expect(created.code).toBe(0)
+    const id = created.data.id
+    const tab = await context.newPage()
+    const draftText = title + '的未同步修改'
+    let held = false
+    await tab.routeWebSocket('**/ws/collab', route => {
+      const upstream = route.connectToServer()
+      route.onMessage(frame => {
+        if (JSON.parse(frame).type === 'op') held = true
+        else upstream.send(frame)
+      })
+    })
+    await tab.goto('/docs/' + id)
+    await expect(editor(tab)).toHaveAttribute('contenteditable', 'true')
+    await append(tab, draftText, { acknowledge: false })
+    await expect.poll(() => held).toBe(true)
+    const prefix = `copage-draft:v1:${encodeURIComponent(account.username)}:${id}:`
+    await expect.poll(() => tab.evaluate(keyPrefix => Object.keys(localStorage).some(key => key.startsWith(keyPrefix)), prefix)).toBe(true)
+    tab.on('dialog', dialog => dialog.accept())
+    const closed = tab.waitForEvent('close')
+    await tab.close({ runBeforeUnload: true })
+    await closed
+    drafts.push({ id, title, draftText })
+  }
+  await page.goto('/home')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const reminder = page.getByRole('region', { name: '本地草稿提醒' })
+  const openDrafts = reminder.getByRole('button', { name: '查看本地草稿' })
+  const drawer = page.getByRole('dialog', { name: '本地草稿' })
+  const rowFor = title => drawer.locator('.cp-local-draft-record').filter({
+    has: page.getByRole('heading', { name: title, exact: true }),
+  })
+  for (const [index, width] of [1280, 320].entries()) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    await openDrafts.press('Enter')
+    await expect(drawer).toBeVisible()
+    await context.setOffline(true)
+    try {
+      await drawer.getByRole('button', { name: '刷新清单' }).press('Enter')
+      for (const draft of drafts) {
+        await expect(rowFor(draft.title)).toContainText(`文档 #${draft.id}`)
+        await expect(rowFor(draft.title)).not.toContainText(draft.draftText)
+      }
+      await page.screenshot({ path: testInfo.outputPath(`draft-titles-${width}.png`) })
+      const draft = drafts[index]
+      const pendingDownload = page.waitForEvent('download')
+      await rowFor(draft.title).getByRole('button', { name: '下载富文本草稿' }).press('Enter')
+      const downloaded = JSON.parse(await readFile(await (await pendingDownload).path(), 'utf8'))
+      expect(downloaded.title).toBe(draft.title)
+      expect(downloaded.content.ops).toEqual([{ insert: draft.draftText + '\n' }])
+    } finally {
+      await context.setOffline(false)
+    }
+    await page.keyboard.press('Escape')
+    await expect(drawer).toBeHidden()
+  }
+
+  for (const [index, draft] of drafts.entries()) {
+    await page.setViewportSize({ width: index === 0 ? 1280 : 320, height: index === 0 ? 850 : 640 })
+    await openDrafts.press('Enter')
+    await rowFor(draft.title).getByRole('button', { name: '继续处理此文档' }).press('Enter')
+    await expect(page).toHaveURL(new RegExp(`/docs/${draft.id}\\?`))
+    const choice = page.getByRole('dialog', { name: '发现未确认的本地编辑' })
+    await choice.getByRole('button', { name: '恢复草稿并同步' }).press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await expect(editor(page)).toHaveText(draft.draftText)
+    await page.getByRole('button', { name: '返回工作台' }).press('Enter')
+    await expect(page).toHaveURL(/\/home$/)
+  }
+  await expect(reminder).toBeHidden()
 })
 
 async function rejectDraftWrites(page) {

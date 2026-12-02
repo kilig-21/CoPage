@@ -519,7 +519,7 @@ export default function useQuillCollab(docId) {
       const key = draftPrefix + client.clientId
       try {
         const draft = client.hasUnconfirmedChanges() ? client.exportDraft(quill.getContents(), { copy: false }) : null
-        if (draft) localStorage.setItem(key, JSON.stringify(draft))
+        if (draft) localStorage.setItem(key, JSON.stringify({ ...draft, documentTitle: draftTitle || undefined }))
         else localStorage.removeItem(key)
         setFailedDraftDoc(null)
         return true

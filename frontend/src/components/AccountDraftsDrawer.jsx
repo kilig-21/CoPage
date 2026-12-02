@@ -112,10 +112,14 @@ export default function AccountDraftsDrawer({ onClose, sourcePath }) {
     {notice && current && <Alert showIcon type="info" role="status" message={notice} />}
     {visible === null && !error && current && <Spin aria-label="正在读取本地草稿" />}
     {visible && <List dataSource={visible} rowKey="key" locale={{ emptyText: <ListEmptyState description="当前账号未找到本地草稿记录" /> }}
-      renderItem={(record, index) => <List.Item className="cp-local-draft-record" aria-label={`${record.docId ? '文档 ' + record.docId : '未知文档'}的本地记录 ${index + 1}`}>
-        <div className="cp-local-draft-heading"><Typography.Title level={3}>{record.docId ? `文档 ${record.docId}` : '无法识别文档编号的记录'}</Typography.Title>
+      renderItem={(record, index) => <List.Item className="cp-local-draft-record"
+        aria-label={`${record.title ? record.title + '，' : ''}${record.docId ? '文档 ' + record.docId : '未知文档'}的本地记录 ${index + 1}`}>
+        <div className="cp-local-draft-heading"><Typography.Title level={3}>{record.title || (record.docId ? `文档 ${record.docId}` : '无法识别文档编号的记录')}</Typography.Title>
           <Tag>记录 {index + 1}</Tag></div>
-        <Typography.Paragraph type="secondary">{record.savedAt ? '本地保存于 ' + new Date(record.savedAt).toLocaleString() : '本地保存时间未知或异常'}</Typography.Paragraph>
+        <Typography.Paragraph type="secondary">
+          {record.title && `文档 #${record.docId} · `}
+          {record.savedAt ? '本地保存于 ' + new Date(record.savedAt).toLocaleString() : '本地保存时间未知或异常'}
+        </Typography.Paragraph>
         {!record.readable && <Typography.Paragraph>这份记录无法自动恢复，可保存原始记录留存。原始记录不能直接导入为文档。</Typography.Paragraph>}
         <Space wrap className="cp-local-draft-actions">
           {record.readable ? <><Button onClick={() => download(record, 'json')}>下载富文本草稿</Button><Button onClick={() => download(record, 'text')}>下载纯文本草稿</Button></>

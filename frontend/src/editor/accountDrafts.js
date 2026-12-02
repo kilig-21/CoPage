@@ -50,7 +50,9 @@ function inspect({ key, raw, prefix, Delta, now }) {
   if (!slot) return { key, docId: null, savedAt: null, readable: false }
   try {
     const draft = validateDraftRecord({ key, raw, prefix: slot.prefix, docId: slot.docId, Delta })
-    return { key, docId: slot.docId, savedAt: reliableTime(draft.savedAt, now), readable: true, draft }
+    const title = typeof draft.documentTitle === 'string' ? draft.documentTitle.trim() : ''
+    return { key, docId: slot.docId, savedAt: reliableTime(draft.savedAt, now), readable: true,
+      ...(title && title.length <= 200 ? { title } : {}), draft }
   } catch { return { key, docId: slot.docId, savedAt: null, readable: false } }
 }
 
@@ -98,7 +100,7 @@ export function readAccountDraft({ storage, username, key, Delta, isCurrent = ()
   if (typeof raw !== 'string') throw failure('DRAFT_STORAGE_UNAVAILABLE', '浏览器暂时无法读取本地草稿，原记录保留。')
   const { draft, ...summary } = inspect({ key, raw, prefix, Delta, now })
   const result = draft ? { ...summary, backup: {
-    docId: summary.docId, username, title: `文档 #${summary.docId}`, savedAt: summary.savedAt,
+    docId: summary.docId, username, title: summary.title || `文档 #${summary.docId}`, savedAt: summary.savedAt,
     content: draft.content,
   } } : { ...summary, raw }
   checkIdentity(isCurrent)
