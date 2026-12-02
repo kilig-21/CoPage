@@ -433,6 +433,93 @@ test('share and collaborator dialogs keep keyboard focus at desktop and narrow w
   }
 })
 
+test('retrying a collaborator list keeps keyboard navigation at the list', async ({ page, request }) => {
+  const owner = await createAccount(request)
+  const member = await createAccount(request)
+  await login(page, owner)
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const created = await request.post(`${backend}/api/doc`, {
+    headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() }, data: { title: '周五活动协作清单' },
+  })
+  const result = await created.json()
+  expect(result.code).toBe(0)
+  const id = result.data.id
+  const endpoint = url => url.pathname === `/api/doc/${id}/collaborators`
+  const failRead = route => route.fulfill({ status: 503, json: { code: 503, message: '协作者名单暂时无法加载' } })
+  const shareButton = page.getByRole('button', { name: '分享链接', exact: true })
+  const share = page.getByRole('dialog', { name: '分享文档链接' })
+  const manage = share.getByRole('button', { name: '设置协作者权限' })
+  const modal = page.getByRole('dialog', { name: /^协作者管理/ })
+  const results = modal.getByRole('region', { name: '协作者名单' })
+  const retry = results.getByRole('button', { name: '刷新列表' })
+  const back = modal.getByRole('button', { name: '返回分享' })
+  const error = results.getByRole('alert')
+  const empty = results.getByText('尚未添加协作者')
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/docs/' + id)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await page.route(endpoint, failRead, { times: 1 })
+    await shareButton.press('Enter')
+    await manage.press('Enter')
+    await expect(error).toContainText('协作者名单暂时无法加载')
+
+    for (const failed of [true, false]) {
+      const hold = Promise.withResolvers()
+      await page.route(endpoint, async route => {
+        await hold.promise
+        if (failed) await failRead(route)
+        else await route.continue()
+      }, { times: 1 })
+      try {
+        await retry.press('Enter')
+        await expect(results).toBeFocused()
+        await expect(results.getByRole('status')).toHaveText('正在读取协作者名单…')
+        await expect(results.getByRole('status')).toBeInViewport({ ratio: 1 })
+      } finally {
+        hold.resolve()
+      }
+      await expect(failed ? error : empty).toBeVisible()
+      await expect(results).toBeFocused()
+      await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+      await page.keyboard.press('Tab')
+      await expect(failed ? retry : back).toBeFocused()
+    }
+    await page.keyboard.press('Enter')
+    await expect(share.getByRole('button', { name: '复制链接' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(shareButton).toBeFocused()
+  }
+
+  await grantEditor(page, request, id, member.username)
+  await page.route(endpoint, failRead, { times: 1 })
+  await shareButton.press('Enter')
+  await manage.press('Enter')
+  await expect(error).toBeVisible()
+  const hold = Promise.withResolvers()
+  await page.route(endpoint, async route => { await hold.promise; await route.continue() }, { times: 1 })
+  const username = modal.getByRole('textbox', { name: '已注册用户名' })
+  try {
+    await retry.press('Enter')
+    await expect(results).toBeFocused()
+    await expect(results.getByRole('status')).toHaveText('正在读取协作者名单…')
+    await username.fill('下一位协作者')
+  } finally {
+    hold.resolve()
+  }
+  const permission = results.getByRole('combobox', { name: `${member.username} 的权限` })
+  await expect(permission).toBeEnabled()
+  await expect(username).toBeFocused()
+  await expect(username).toHaveValue('下一位协作者')
+  await page.keyboard.press('Tab')
+  await expect(modal.getByRole('combobox', { name: '访问权限', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(modal.getByRole('button', { name: '添加协作者' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(permission).toBeFocused()
+})
+
 test('a late clipboard failure keeps the current share action reachable by keyboard', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))

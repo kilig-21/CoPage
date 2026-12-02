@@ -25,6 +25,7 @@ export default function CollaboratorModal({ doc, onClose, returnToShare = false 
   const addButton = useRef(null)
   const additionResult = useRef(null)
   const cancelRemovalButton = useRef(null)
+  const listResults = useRef(null)
   const base = '/doc/' + doc.id + '/collaborators'
 
   useDialogEscapeFallback(dismiss, () => !busy && !mutation.current)
@@ -103,6 +104,13 @@ export default function CollaboratorModal({ doc, onClose, returnToShare = false 
     })
   }
 
+  function retryList() {
+    listResults.current?.focus({ preventScroll: true })
+    setLoading(true)
+    setError('')
+    setRefresh(value => value + 1)
+  }
+
   async function confirmRemoval() {
     if (!removal || busy || !listReady || mutation.current) return
     const { userId } = removal.member
@@ -144,19 +152,21 @@ export default function CollaboratorModal({ doc, onClose, returnToShare = false 
           <Typography.Text type="secondary">「{addition.username}」 · 本次授予{options.find(option => option.value === addition.permission)?.label}</Typography.Text>
         </div>
       </div>}
-      {error && <Alert type="error" showIcon message={error} action={<Button size="small" disabled={busy || loading} onClick={() => { setError(''); setRefresh((value) => value + 1) }}>刷新列表</Button>} />}
-      {loading && <Typography.Paragraph className="collaborator-list-status" role="status">正在读取协作者名单…</Typography.Paragraph>}
-      {(listReady || members.length > 0) && <List rowKey="userId" loading={loading} dataSource={members}
-        locale={{ emptyText: <ListEmptyState description="尚未添加协作者" /> }} renderItem={(member) => <List.Item actions={[
-          <Select key="permission" aria-label={member.username + ' 的权限'} value={member.permission} options={options}
-            disabled={busy || !listReady} style={{ width: 110 }} onChange={permission => mutate(signal => request.put(base + '/' + member.userId, { permission }, { signal }))} />,
-          <Button key="remove" type="link" danger disabled={busy || !listReady} aria-label={'移除「' + member.username + '」的访问权限'}
-            onClick={event => {
-              const trigger = event.currentTarget
-              const body = trigger.closest('.ant-modal-body')
-              setRemoval({ member, trigger, body, scrollTop: body?.scrollTop || 0 })
-            }}>移除</Button>,
-        ]}><List.Item.Meta title={member.nickname || member.username} description={member.username} /></List.Item>} />}
+      <section ref={listResults} tabIndex={-1} className="collaborator-list-results" aria-label="协作者名单">
+        {error && <Alert type="error" showIcon message={error} action={<Button size="small" disabled={busy || loading} onClick={retryList}>刷新列表</Button>} />}
+        {loading && <Typography.Paragraph className="collaborator-list-status" role="status">正在读取协作者名单…</Typography.Paragraph>}
+        {(listReady || members.length > 0) && <List rowKey="userId" loading={loading} dataSource={members}
+          locale={{ emptyText: <ListEmptyState description="尚未添加协作者" /> }} renderItem={(member) => <List.Item actions={[
+            <Select key="permission" aria-label={member.username + ' 的权限'} value={member.permission} options={options}
+              disabled={busy || !listReady} style={{ width: 110 }} onChange={permission => mutate(signal => request.put(base + '/' + member.userId, { permission }, { signal }))} />,
+            <Button key="remove" type="link" danger disabled={busy || !listReady} aria-label={'移除「' + member.username + '」的访问权限'}
+              onClick={event => {
+                const trigger = event.currentTarget
+                const body = trigger.closest('.ant-modal-body')
+                setRemoval({ member, trigger, body, scrollTop: body?.scrollTop || 0 })
+              }}>移除</Button>,
+          ]}><List.Item.Meta title={member.nickname || member.username} description={member.username} /></List.Item>} />}
+      </section>
     </div>
   </Modal>
 }
