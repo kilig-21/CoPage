@@ -26,7 +26,7 @@ export default function Home() {
   const sourcePath = location.pathname + location.search + location.hash
   const workspace = useWorkspaceOverview()
   const invitationCount = workspace.data?.pendingInvitationCount ?? 0
-  const { creating, createBlankDocument, openCreatedDocument, creationIdentity } = useBlankDocumentCreation()
+  const { creating, activeCreationKey, createBlankDocument, openCreatedDocument, creationIdentity } = useBlankDocumentCreation()
   const [data, setData] = useState(null)
   useDocumentReturnFocus(Boolean(data))
   const recent = data?.recent ?? []
@@ -146,7 +146,7 @@ export default function Home() {
         {displayName && <p ref={greeting} tabIndex={-1} className="cp-workbench-greeting">你好，{displayName}</p>}
         <div className="cp-workbench-actions">
           <Button size="large" type="primary" icon={<PlusOutlined aria-hidden="true" />}
-            loading={creating} onClick={createBlankDocument}>新建文档</Button>
+            loading={creating} aria-busy={creating} onClick={createBlankDocument}>新建文档</Button>
           <Link to="/search" className="cp-workbench-action"><SearchOutlined aria-hidden="true" />搜索文档</Link>
           <Link to="/templates" className="cp-workbench-action">从模板开始<ArrowRightOutlined aria-hidden="true" /></Link>
         </div>
@@ -161,7 +161,7 @@ export default function Home() {
         </p>
         <Link to="/groups#group-invitations" className="cp-workbench-action">查看并处理邀请<ArrowRightOutlined aria-hidden="true" /></Link>
       </section>}
-      <PendingDocumentCreations expectedIdentity={creationIdentity} disabled={creating} onCreated={openCreatedDocument} />
+      <PendingDocumentCreations expectedIdentity={creationIdentity} disabled={creating} activeCreationKey={activeCreationKey} onCreated={openCreatedDocument} />
       <DocumentLifecycleFeedback lifecycle={lifecycle} returnTo={sourcePath} />
       <section ref={recentSection} className="workbench-documents" aria-labelledby="workbench-recent-title">
         <div className="cp-workbench-section-title">

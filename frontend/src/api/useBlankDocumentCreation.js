@@ -17,10 +17,12 @@ export default function useBlankDocumentCreation() {
   const navigate = useNavigate()
   const sourcePath = location.pathname + location.search + location.hash
   const [creating, setCreating] = useState(false)
+  const [activeCreationKey, setActiveCreationKey] = useState(null)
   const attempt = useRef(null)
 
   useEffect(() => {
     setCreating(false)
+    setActiveCreationKey(null)
     return () => {
       attempt.current?.abort()
       attempt.current = null
@@ -42,6 +44,9 @@ export default function useBlankDocumentCreation() {
       const response = await createDocumentRequest('/doc', { title: UNTITLED_DOCUMENT_TITLE }, {
         signal: controller.signal,
         expectedIdentity: identity,
+        onPrepared: record => {
+          if (!controller.signal.aborted) setActiveCreationKey(record.key)
+        },
       })
       if (controller.signal.aborted) return
       message.destroy(feedbackKey)
@@ -49,6 +54,7 @@ export default function useBlankDocumentCreation() {
       openCreatedDocument(response.data, focusBody)
     } catch (error) {
       if (controller.signal.aborted) return
+      setActiveCreationKey(null)
       const detail = requestFailureMessage(error, '')
       const retry = '创建结果未确认。可以重试本次创建，或先刷新列表核对。相同请求不会重复创建文档。'
       message.error({
@@ -61,5 +67,5 @@ export default function useBlankDocumentCreation() {
     }
   }
 
-  return { creating, createBlankDocument, openCreatedDocument, creationIdentity: identity }
+  return { creating, activeCreationKey, createBlankDocument, openCreatedDocument, creationIdentity: identity }
 }

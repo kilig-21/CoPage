@@ -6,8 +6,9 @@ import usePendingDocumentCreations from '../api/usePendingDocumentCreations'
 import '../styles/document-creations.css'
 
 const label = record => record.kind === 'import' ? '导入文档' : record.kind.startsWith('personal-template:') ? '私人模板创建' : record.templateId ? '内置模板创建' : '新建文档'
-export default function PendingDocumentCreations({ expectedIdentity, onCreated, disabled }) {
+export default function PendingDocumentCreations({ expectedIdentity, onCreated, disabled, activeCreationKey }) {
   const pending = usePendingDocumentCreations(expectedIdentity)
+  const records = activeCreationKey ? pending.records.filter(record => record.key !== activeCreationKey) : pending.records
   const [busy, setBusy] = useState(''), [errors, setErrors] = useState({}), [notice, setNotice] = useState(null)
   const alive = useRef(false), attempt = useRef(null), ending = useRef(null)
   useEffect(() => {
@@ -50,7 +51,7 @@ export default function PendingDocumentCreations({ expectedIdentity, onCreated, 
       if (attempt.current === controller) { attempt.current = null; if (alive.current) setBusy('') }
     }
   }
-  if (!pending.records.length && !pending.error && !pending.unreadable && !notice) return null
+  if (!records.length && !pending.error && !pending.unreadable && !notice) return null
   return <Card className="document-creation-review" role="region" aria-label="待确认的创建" title="待确认的创建"
     extra={<Button disabled={Boolean(busy) || pending.loading} onClick={pending.refresh}>刷新记录</Button>}>
     <Typography.Paragraph>这些新建、模板创建或导入尚未取得确认。按原请求查询结果，不重新上传文件，也不改写文档。</Typography.Paragraph>
@@ -58,7 +59,7 @@ export default function PendingDocumentCreations({ expectedIdentity, onCreated, 
     {pending.error && <Alert type="warning" showIcon message={pending.error} />}
     {pending.unreadable > 0 && <Alert type="warning" showIcon message={`${pending.unreadable} 份创建记录无法读取，已保留；仍可核对下方可用记录。`} />}
     {notice && <Alert role="status" type={notice.type} showIcon message={notice.text} action={notice.trash && <Link to="/trash">查看回收站</Link>} />}
-    {pending.records.length > 0 && <List rowKey="key" dataSource={pending.records} pagination={pending.records.length > 10 ? { pageSize: 10, showSizeChanger: false } : false}
+    {records.length > 0 && <List rowKey="key" dataSource={records} pagination={records.length > 10 ? { pageSize: 10, showSizeChanger: false } : false}
       renderItem={record => <List.Item actions={[
         <Button key="confirm" loading={busy === record.key} disabled={Boolean(busy) || pending.loading || disabled}
           onClick={() => perform(record)}>确认原创建</Button>,

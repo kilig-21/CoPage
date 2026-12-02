@@ -28,7 +28,7 @@ const PAGE_SIZE = 20
 export default function DocList() {
   const { message } = App.useApp()
   const request = usePageRequest()
-  const { creating, createBlankDocument, openCreatedDocument, creationIdentity } = useBlankDocumentCreation()
+  const { creating, activeCreationKey, createBlankDocument, openCreatedDocument, creationIdentity } = useBlankDocumentCreation()
   const [managing, setManaging] = useState(null)
   const [copying, setCopying] = useState(null)
   const navigate = useNavigate()
@@ -135,10 +135,10 @@ export default function DocList() {
       <WorkspaceHeader title="我的文档" />
       <main id="workspace-main" tabIndex={-1} className="content-wrap document-library">
         <WorkspacePageHeading title="我的文档">
-          <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} loading={creating} onClick={createBlankDocument}>新建文档</Button>
+          <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} loading={creating} aria-busy={creating} onClick={createBlankDocument}>新建文档</Button>
         </WorkspacePageHeading>
         <PendingCopies onCreated={data => navigate(documentHref(data.id, sourcePath))} />
-        <PendingDocumentCreations expectedIdentity={creationIdentity} disabled={creating} onCreated={openCreatedDocument} />
+        <PendingDocumentCreations expectedIdentity={creationIdentity} disabled={creating} activeCreationKey={activeCreationKey} onCreated={openCreatedDocument} />
         <div className="document-library-toolbar">
           <Radio.Group aria-label="文档分类" value={scope} disabled={deletion.busy} onChange={event => applyScope(event.target.value)}
             options={[{ label: '全部', value: 'all' }, { label: '我创建', value: 'owned' }, { label: '与我协作', value: 'shared' }]} />

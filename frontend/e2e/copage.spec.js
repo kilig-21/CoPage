@@ -705,6 +705,102 @@ test('document creation replaces its failure toast and dismisses it on success',
   await expect(saved(page)).toHaveText('所有修改已保存')
 })
 
+test('only unresolved document creations enter the recovery panel', async ({ page, request }, testInfo) => {
+  const endpoint = `${backend}/api/doc`
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await login(page, await createAccount(request))
+    const create = page.getByRole('button', { name: /新建文档$/ })
+    const recovery = page.getByRole('region', { name: '待确认的创建' })
+    const recent = page.getByRole('heading', { name: '最近文档' })
+    await expect(page.getByText('新建一篇文档，或请同伴与你共享文档。')).toBeVisible()
+    const held = Promise.withResolvers()
+    const sent = Promise.withResolvers()
+    const created = Promise.withResolvers()
+    await page.route(endpoint, async route => {
+      sent.resolve(route.request().headers()['idempotency-key'])
+      await held.promise
+      const response = await route.fetch()
+      const body = await response.json()
+      created.resolve(body)
+      await route.fulfill({ response, status: 503, json: { code: 503, message: '未收到创建确认' } })
+    }, { times: 1 })
+
+    let firstRequestId, firstDocumentId
+    try {
+      await create.press('Enter')
+      firstRequestId = await sent.promise
+      expect(firstRequestId).toMatch(/^[0-9a-f-]{36}$/)
+      await expect(create).toBeFocused()
+      await expect(create).toHaveAttribute('aria-busy', 'true')
+      await page.screenshot({ path: testInfo.outputPath(`create-pending-${width}.png`) })
+      await expect(recovery).toHaveCount(0)
+      await expect(recent).toBeInViewport({ ratio: 1 })
+      held.resolve()
+      const original = await created.promise
+      expect(original.code).toBe(0)
+      firstDocumentId = original.data.id
+      await expect(page.getByText(/创建结果未确认/)).toBeVisible()
+      const confirm = recovery.getByRole('button', { name: '确认原创建' })
+      await expect(confirm).toHaveCount(1)
+      await expect(confirm).toBeEnabled()
+      await expect(create).toBeFocused()
+      await page.screenshot({ path: testInfo.outputPath(`create-unconfirmed-${width}.png`) })
+    } finally {
+      held.resolve()
+      await page.unrouteAll({ behavior: 'wait' })
+    }
+
+    const otherTab = await page.context().newPage()
+    const nextHeld = Promise.withResolvers()
+    const nextSent = Promise.withResolvers()
+    try {
+      await otherTab.setViewportSize({ width, height })
+      await otherTab.emulateMedia({ reducedMotion: 'reduce' })
+      await otherTab.goto('/docs')
+      const otherRecovery = otherTab.getByRole('region', { name: '待确认的创建' })
+      const confirm = otherRecovery.getByRole('button', { name: '确认原创建' })
+      await expect(confirm).toBeEnabled()
+      await otherTab.route(endpoint, async route => {
+        nextSent.resolve(route.request().headers()['idempotency-key'])
+        await nextHeld.promise
+        await route.continue()
+      }, { times: 1 })
+      const newDocument = otherTab.getByRole('button', { name: /新建文档$/ })
+      await newDocument.press('Enter')
+      const nextRequestId = await nextSent.promise
+      expect(nextRequestId).toMatch(/^[0-9a-f-]{36}$/)
+      expect(nextRequestId).not.toBe(firstRequestId)
+      await expect(newDocument).toHaveAttribute('aria-busy', 'true')
+      await expect(confirm).toHaveCount(1)
+      await expect(confirm).toBeDisabled()
+      nextHeld.resolve()
+      await expect(editor(otherTab)).toBeFocused()
+      const newDocumentId = Number(new URL(otherTab.url()).pathname.split('/').at(-1))
+      expect(newDocumentId).toBeGreaterThan(0)
+      expect(newDocumentId).not.toBe(firstDocumentId)
+      await otherTab.keyboard.insertText('从文档列表继续写作')
+      await expect(saved(otherTab)).toHaveText('所有修改已保存')
+      await otherTab.getByRole('button', { name: '返回文档列表' }).press('Enter')
+      await expect(otherTab.locator(`[data-document-id="${newDocumentId}"]`)).toBeFocused()
+      await expect(confirm).toBeEnabled()
+      const receipt = otherTab.waitForResponse(response => response.url() === `${endpoint}/creation-requests/${firstRequestId}`
+        && response.request().method() === 'GET')
+      await confirm.press('Enter')
+      const confirmed = await (await receipt).json()
+      expect(confirmed.code).toBe(0)
+      expect(confirmed.data.id).toBe(firstDocumentId)
+      await expect(otherTab).toHaveURL(new RegExp(`/docs/${firstDocumentId}\\?`))
+      await expect(recovery).toHaveCount(0)
+    } finally {
+      nextHeld.resolve()
+      await otherTab.unrouteAll({ behavior: 'wait' })
+      await otherTab.close()
+    }
+  }
+})
+
 test('create, approximate composition in Quill, and reload the saved document', async ({ page, request }) => {
   await login(page, await createAccount(request))
   await createDocument(page)
