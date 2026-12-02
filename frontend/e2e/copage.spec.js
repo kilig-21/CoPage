@@ -987,8 +987,8 @@ test('personal template actions distinguish each row and keep keyboard focus on 
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 850 })
     await page.goto('/templates?source=personal')
-    const preview = page.getByRole('button', { name: '预览并使用「校刊采访记录」', exact: true })
-    await expect(page.getByRole('button', { name: '预览并使用「校园场地手记」', exact: true })).toBeVisible()
+    const preview = page.getByRole('button', { name: /^预览并使用「校刊采访记录」（模板 #\d+）$/ })
+    await expect(page.getByRole('button', { name: /^预览并使用「校园场地手记」（模板 #\d+）$/ })).toBeVisible()
     await preview.press('Enter')
     const dialog = page.getByRole('dialog', { name: '使用模板：校刊采访记录' })
     await dialog.getByRole('textbox', { name: '个人模板新文档标题' }).press('Escape')
@@ -996,7 +996,7 @@ test('personal template actions distinguish each row and keep keyboard focus on 
     await expect(preview).toBeFocused()
 
     await page.keyboard.press('Tab')
-    const remove = page.getByRole('button', { name: '删除模板「校刊采访记录」', exact: true })
+    const remove = page.getByRole('button', { name: /^删除模板「校刊采访记录」（模板 #\d+）$/ })
     await expect(remove).toBeFocused()
     await page.keyboard.press('Enter')
     const confirm = page.locator('.document-action-confirm')
@@ -1023,7 +1023,7 @@ test('personal template rereads keep the current keyboard action and draft title
   const failRead = route => route.fulfill({ status: 503, json: { code: 503, message: '个人模板暂时无法读取' } })
   let reads = 0
   page.on('request', request => { if (endpoint(new URL(request.url()))) reads++ })
-  const preview = page.getByRole('button', { name: '预览并使用「' + name + '」' })
+  const preview = page.getByRole('button', { name: /^预览并使用「校园采访模板」（模板 #\d+）$/ })
   const dialog = page.getByRole('dialog', { name: '使用模板：' + name })
   const retry = dialog.getByRole('button', { name: '重新读取模板' })
   const loading = dialog.getByRole('status')
@@ -1091,6 +1091,77 @@ test('personal template rereads keep the current keyboard action and draft title
       expect(new URL(page.url()).pathname).not.toBe(`/docs/${source}`)
       await expect(title(page)).toHaveText('约访记录 · 下一期')
       await expect(editor(page)).toHaveText(content)
+    }
+  }
+})
+
+test('same-name personal templates identify the exact preview and deletion target', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const headers = { Authorization: `Bearer ${token}` }
+  const name = '周刊整理模板'
+  const sources = []
+  for (const content of ['本周采访约访安排', '本周选题校对记录']) {
+    const imported = await request.post(`${backend}/api/doc/import`, {
+      headers: { ...headers, 'Idempotency-Key': randomUUID() }, multipart: {
+        file: { name: `${content}.txt`, mimeType: 'text/plain', buffer: Buffer.from(content + '\n') },
+      },
+    })
+    const result = await imported.json()
+    expect(result.code).toBe(0)
+    sources.push({ docId: result.data.id, content })
+  }
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    const templates = []
+    for (const { docId, content } of sources) {
+      const response = await request.post(`${backend}/api/personal-templates`, {
+        headers, data: { docId, name, description: '', category: 'collaboration' },
+      })
+      const result = await response.json()
+      expect(result.code).toBe(0)
+      templates.push({ id: result.data.id, content })
+    }
+    const [keep, target] = templates
+    expect(keep.id).not.toBe(target.id)
+    await page.setViewportSize({ width, height })
+    await page.goto('/templates?source=personal')
+    for (const { id, content } of templates) {
+      const preview = page.getByRole('button', { name: `预览并使用「${name}」（模板 #${id}）`, exact: true })
+      await expect(preview).toBeEnabled()
+      await expect(page.getByText(`模板 #${id}`, { exact: true })).toBeVisible()
+      await preview.press('Enter')
+      const dialog = page.getByRole('dialog', { name: '使用模板：' + name })
+      await expect(dialog.getByText(`模板 #${id}`, { exact: true })).toBeVisible()
+      await expect(dialog.getByText(content, { exact: true })).toBeVisible()
+      await dialog.getByRole('textbox', { name: '个人模板新文档标题' }).press('Escape')
+      await expect(preview).toBeFocused()
+    }
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+    const remove = page.getByRole('button', { name: `删除模板「${name}」（模板 #${target.id}）`, exact: true })
+    const confirmation = page.locator('.document-action-confirm:visible')
+    await remove.press('Enter')
+    await expect(confirmation.getByText(`模板 #${target.id}`, { exact: true })).toBeVisible()
+    await expect(confirmation.getByText(`模板 #${keep.id}`, { exact: true })).toHaveCount(0)
+    const confirmDelete = confirmation.getByRole('button', { name: '删除模板', exact: true })
+    await expect(confirmDelete).toBeInViewport({ ratio: 1 })
+    await confirmation.getByRole('button', { name: /^取\s*消$/ }).press('Enter')
+    await expect(confirmation).toBeHidden()
+    await expect(remove).toBeFocused()
+
+    await remove.press('Enter')
+    await confirmDelete.press('Enter')
+    await expect(page.getByText(`模板 #${target.id} 已删除，原文档保留`, { exact: true })).toBeVisible()
+    await expect(remove).toHaveCount(0)
+    await expect(page.getByRole('button', { name: `预览并使用「${name}」（模板 #${keep.id}）`, exact: true })).toBeVisible()
+    const listing = await request.get(`${backend}/api/personal-templates`, { headers })
+    const { data } = await listing.json()
+    expect(data.list.some(item => item.id === keep.id)).toBe(true)
+    expect(data.list.some(item => item.id === target.id)).toBe(false)
+    for (const { docId, content } of sources) {
+      const response = await request.get(`${backend}/api/doc/${docId}`, { headers })
+      const result = await response.json()
+      expect(result.data.content.ops[0].insert).toBe(content + '\n')
     }
   }
 })

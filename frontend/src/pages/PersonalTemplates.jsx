@@ -211,16 +211,21 @@ export default function PersonalTemplates() {
             <Button type="primary" className="personal-template-start" onClick={() => navigate('/docs')}>去我的文档</Button>
           </ListEmptyState>
         ) : <ListEmptyState description="没有匹配的个人模板" /> }}
-        renderItem={template => <List.Item actions={[
-          <Button key="open" aria-label={'预览并使用「' + template.name + '」'} disabled={!ready}
-            onClick={event => open(template, event.currentTarget)}>预览并使用</Button>,
-          <Popconfirm key="delete" overlayClassName="document-action-confirm" title={'删除模板“' + template.name + '”？'}
-            description="删除后无法恢复此模板，并释放模板容量；来源及已创建的文档保留。" disabled={!ready}
-            onCancel={() => deleteTrigger.current?.focus({ preventScroll: true })}
-            onConfirm={() => mutate('delete', signal => request.delete('/personal-templates/' + template.id, { signal, params: { expectedVersion: template.version } }), () => { closeTemplate(); setNotice('模板已删除，原文档保留'); setRefresh(n => n + 1) }, { name: template.name, category: template.category })}>
-            <Button aria-label={'删除模板「' + template.name + '」'} disabled={!ready} danger
-              onClick={event => { deleteTrigger.current = event.currentTarget }}>删除模板</Button></Popconfirm>,
-        ]}><List.Item.Meta title={template.name} description={<Space wrap><Tag>{categories[template.category]}</Tag><span>{template.description || '未填写说明'}</span><span>{template.updateTime}</span></Space>} /></List.Item>} />
+        renderItem={template => {
+          const reference = `模板 #${template.id}`
+          const target = `「${template.name}」（${reference}）`
+          return <List.Item actions={[
+            <Button key="open" aria-label={'预览并使用' + target} disabled={!ready}
+              onClick={event => open(template, event.currentTarget)}>预览并使用</Button>,
+            <Popconfirm key="delete" overlayClassName="document-action-confirm" title={'删除模板“' + template.name + '”？'}
+              description={<><strong>{reference}</strong><div>删除后无法恢复此模板，并释放模板容量。来源及已创建的文档保留。</div></>}
+              disabled={!ready} okText="删除模板" okButtonProps={{ danger: true }}
+              onCancel={() => deleteTrigger.current?.focus({ preventScroll: true })}
+              onConfirm={() => mutate('delete', signal => request.delete('/personal-templates/' + template.id, { signal, params: { expectedVersion: template.version } }), () => { closeTemplate(); setNotice(`${reference} 已删除，原文档保留`); setRefresh(n => n + 1) }, { name: template.name, category: template.category })}>
+              <Button aria-label={'删除模板' + target} disabled={!ready} danger
+                onClick={event => { deleteTrigger.current = event.currentTarget }}>删除模板</Button></Popconfirm>,
+          ]}><List.Item.Meta title={template.name} description={<Space wrap><Tag>{categories[template.category]}</Tag><span>{reference}</span><span>{template.description || '未填写说明'}</span><span>{template.updateTime}</span></Space>} /></List.Item>
+        }} />
         {data?.total > SIZE && <Pagination current={page} total={data.total} pageSize={SIZE} showSizeChanger={false} disabled={!ready} onChange={next => filter(category, keyword, next)} />}
       </Card>
     </main>
@@ -249,6 +254,7 @@ export default function PersonalTemplates() {
           }}>保存资料</Button>,
       ]}>
       <div ref={feedbackRef} />
+      <Typography.Paragraph className="template-target-reference" type="secondary">模板 #{selected.id}</Typography.Paragraph>
       {error && <Alert type={uncertain ? 'warning' : 'error'} showIcon message={error} />}
       {detailError && <Alert className="template-detail-notice" type="error" showIcon message={detailError} />}
       <Button disabled={busy} loading={detailLoading} aria-disabled={detailLoading || undefined} onClick={reread}>重新读取模板</Button>
