@@ -3416,7 +3416,7 @@ test('two accounts converge and recover a draft after losing the connection', as
   }
 })
 
-test('a workbench with local drafts can first open and download them offline', async ({ page, browser, context, request }, testInfo) => {
+test('a workbench can download drafts offline and resume the same document when connected', async ({ page, browser, context, request }, testInfo) => {
   const account = await createAccount(request)
   const draftChunk = url => /\/AccountDraftsDrawer-[^/]+\.js$/.test(url.pathname)
   const requestedChunks = []
@@ -3486,6 +3486,10 @@ test('a workbench with local drafts can first open and download them offline', a
       viewport: { width, height: width === 320 ? 640 : 850 }, reducedMotion: 'reduce', storageState })
     try {
       const workbench = await cold.newPage()
+      const editorRequests = []
+      workbench.on('request', request => {
+        if (/\/Editor-[^/]+\.js$/.test(new URL(request.url()).pathname)) editorRequests.push(request.url())
+      })
       const warmed = workbench.waitForResponse(response => draftChunk(new URL(response.url())))
       await workbench.goto('/home')
       const loadedChunk = await warmed
@@ -3506,13 +3510,42 @@ test('a workbench with local drafts can first open and download them offline', a
         await expect(localRow(draft.title)).toContainText(`文档 #${draft.id}`)
         await expect(localRow(draft.title)).not.toContainText(draft.draftText)
       }
-      await workbench.screenshot({ path: testInfo.outputPath(`offline-drawer-after-${width}.png`) })
       const draft = drafts[index]
+      const offlineHint = '当前离线。可以下载草稿副本，联网后可继续处理原文档。'
+      const status = localDrawer.getByRole('status').filter({ hasText: offlineHint })
+      const resume = localRow(draft.title).getByRole('button', { name: '继续处理此文档' })
+      await expect(status).toBeVisible()
+      await expect(resume).toBeDisabled()
+      await expect(resume).toHaveAccessibleDescription(offlineHint)
+      await resume.focus()
+      await workbench.keyboard.press('Enter')
+      await resume.click({ force: true })
+      await expect(resume).toBeFocused()
+      await expect(localDrawer).toBeVisible()
+      await expect(workbench).toHaveURL(/\/home$/)
       const pendingDownload = workbench.waitForEvent('download')
       await localRow(draft.title).getByRole('button', { name: '下载富文本草稿' }).press('Enter')
       const downloaded = JSON.parse(await readFile(await (await pendingDownload).path(), 'utf8'))
       expect(downloaded.title).toBe(draft.title)
       expect(downloaded.content.ops).toEqual([{ insert: draft.draftText + '\n' }])
+      await resume.focus()
+      await cold.setOffline(false)
+      await expect(resume).toBeEnabled()
+      await expect(resume).toBeFocused()
+      await cold.setOffline(true)
+      await expect(status).toBeVisible()
+      await expect(resume).toBeDisabled()
+      await expect(resume).toBeFocused()
+      await workbench.keyboard.press('Enter')
+      await expect(workbench).toHaveURL(/\/home$/)
+      expect(editorRequests).toHaveLength(0)
+      await workbench.screenshot({ path: testInfo.outputPath(`draft-resume-after-${width}.png`) })
+      await cold.setOffline(false)
+      await expect(resume).toBeEnabled()
+      await expect(resume).toBeFocused()
+      await workbench.keyboard.press('Enter')
+      await expect(workbench).toHaveURL(new RegExp(`/docs/${draft.id}\\?`))
+      await expect(workbench.getByRole('dialog', { name: '发现未确认的本地编辑' })).toBeVisible()
     } finally {
       await cold.close()
     }

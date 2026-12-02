@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { Alert, Button, Drawer, List, Space, Spin, Tag, Typography } from 'antd'
 import ListEmptyState from './ListEmptyState'
 import { useNavigate } from 'react-router-dom'
@@ -23,6 +23,18 @@ export default function AccountDraftsDrawer({ onClose, sourcePath }) {
   const [records, setRecords] = useState(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [browserOffline, setBrowserOffline] = useState(() => navigator.onLine === false)
+  const connectionHint = useId()
+  useEffect(() => {
+    const update = () => setBrowserOffline(navigator.onLine === false)
+    window.addEventListener('online', update)
+    window.addEventListener('offline', update)
+    update()
+    return () => {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+    }
+  }, [])
   const isCurrent = useCallback(() => {
     try { return Boolean(identity && localStorage.getItem('collab-token') === identity.token &&
       localStorage.getItem('collab-user') === identity.username) }
@@ -95,6 +107,7 @@ export default function AccountDraftsDrawer({ onClose, sourcePath }) {
     } catch (failure) { showFailure(failure, 'download') }
   }
   function continueDocument(record) {
+    if (browserOffline || navigator.onLine === false) return
     try {
       const current = read(record)
       if (!isCurrent()) throw Object.assign(new Error(), { code: 'DRAFT_IDENTITY_CHANGED' })
@@ -107,7 +120,8 @@ export default function AccountDraftsDrawer({ onClose, sourcePath }) {
   return <Drawer title="本地草稿" aria-label="本地草稿" open width="min(680px, 100vw)" rootClassName="cp-local-drafts" onClose={onClose}
     extra={<Button disabled={!current} onClick={refresh}>刷新清单</Button>}>
     <Typography.Paragraph>此浏览器、当前账号保存的本地记录，可能包含尚未同步的内容。正文只留在本机；清单不代表服务器保存状态。</Typography.Paragraph>
-    <Typography.Paragraph type="secondary">先下载副本留存，或回到原文档按提示处理。多标签可能留下多份记录；打开文档不会自动接管或提交草稿。撤权、删除或网络故障不影响本地下载。</Typography.Paragraph>
+    <Typography.Paragraph type="secondary" role="status" id={connectionHint}>{browserOffline
+      ? '当前离线。可以下载草稿副本，联网后可继续处理原文档。' : '可下载副本留存，或打开原文档按提示处理。'}</Typography.Paragraph>
     {(error || !current) && <Alert showIcon type="warning" message={error || '账号信息已变化，请关闭后重新登录原账号；本地记录保留。'} />}
     {notice && current && <Alert showIcon type="info" role="status" message={notice} />}
     {visible === null && !error && current && <Spin aria-label="正在读取本地草稿" />}
@@ -124,9 +138,11 @@ export default function AccountDraftsDrawer({ onClose, sourcePath }) {
         <Space wrap className="cp-local-draft-actions">
           {record.readable ? <><Button onClick={() => download(record, 'json')}>下载富文本草稿</Button><Button onClick={() => download(record, 'text')}>下载纯文本草稿</Button></>
             : <Button onClick={() => download(record, 'raw')}>保存原始记录</Button>}
-          {record.docId && <Button type="link" onClick={() => continueDocument(record)}>继续处理此文档</Button>}
+          {record.docId && <Button type="link" aria-disabled={browserOffline} aria-describedby={browserOffline ? connectionHint : undefined}
+            onClick={() => continueDocument(record)}>继续处理此文档</Button>}
         </Space>
       </List.Item>} />}
+    <Typography.Paragraph type="secondary">多标签可能留下多份记录。打开原文档后，由你确认如何处理草稿。撤权、删除或网络故障时仍可下载本地副本。</Typography.Paragraph>
     <Typography.Paragraph type="secondary">富文本副本包含完整正文、格式和图片地址，可从文档列表导入新文档；不包含图片文件、成员或历史。这里只读取记录，不删除或自动恢复草稿。</Typography.Paragraph>
   </Drawer>
 }

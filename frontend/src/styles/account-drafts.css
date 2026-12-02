@@ -6,6 +6,7 @@
 .cp-local-drafts .cp-local-draft-heading h3 { margin: 0; font-size: 17px; }
 .cp-local-drafts .cp-local-draft-heading .ant-tag { flex-shrink: 0; margin: 0; }
 .cp-local-drafts .cp-local-draft-actions { margin-bottom: 4px; }
+.cp-local-drafts .cp-local-draft-actions .ant-btn[aria-disabled="true"] { color: var(--cp-muted); cursor: not-allowed; }
 .cp-local-drafts .ant-btn:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 2px; }
 @media (max-width: 640px) {
   .cp-local-drafts .ant-drawer-body { padding: 20px; }
