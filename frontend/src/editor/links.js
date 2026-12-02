@@ -109,7 +109,7 @@ export function configureLinkEditor(quill) {
   tooltip.edit = (mode = 'link', preview, targetRange) => {
     // The native selection can be newer than Quill's deferred selectionchange update.
     const [nativeRange] = quill.selection.getRange()
-    const writingRange = nativeRange ?? quill.selection.savedRange
+    const writingRange = (quill.hasFocus() ? null : returnRange) ?? nativeRange ?? quill.selection.savedRange
     const range = targetRange ?? tooltip.linkRange ?? writingRange
     editingRange = range ? { index: range.index, length: range.length } : null
     returnRange = mode === 'link' ? writingRange : null
@@ -151,6 +151,24 @@ export function configureLinkEditor(quill) {
   const observer = new MutationObserver(updateAction)
   observer.observe(tooltip.root, { attributes: true, attributeFilter: ['class'] })
   updateAction()
+  const dismissFromControl = event => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+    event.preventDefault()
+    tooltip.cancel()
+  }
+  const enterPreview = event => {
+    if (event.key !== 'Tab' || event.defaultPrevented || event.isComposing ||
+      event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || !quill.isEnabled() ||
+      tooltip.root.classList.contains('ql-hidden') || tooltip.root.classList.contains('ql-editing')) return
+    const range = quill.getSelection()
+    if (range?.length !== 0 || !quill.getFormat(range).link) return
+    event.preventDefault()
+    returnRange = range
+    action.focus()
+  }
+  tooltip.root.addEventListener('keydown', dismissFromControl)
+  // Quill's built-in Tab can insert text before later keyboard bindings get a turn.
+  quill.root.addEventListener('keydown', enterPreview, true)
   window.addEventListener('resize', reposition)
   return {
     transform(delta) {
@@ -159,6 +177,12 @@ export function configureLinkEditor(quill) {
       if (tooltip.linkRange) tooltip.linkRange = transformLinkSelection(tooltip.linkRange, delta)
       reposition()
     },
-    dispose() { observer.disconnect(); input.removeEventListener('input', clearError); window.removeEventListener('resize', reposition) },
+    dispose() {
+      observer.disconnect()
+      input.removeEventListener('input', clearError)
+      tooltip.root.removeEventListener('keydown', dismissFromControl)
+      quill.root.removeEventListener('keydown', enterPreview, true)
+      window.removeEventListener('resize', reposition)
+    },
   }
 }
