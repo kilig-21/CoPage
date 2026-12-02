@@ -3345,9 +3345,31 @@ test('two accounts converge and recover a draft after losing the connection', as
   }
 })
 
-test('local draft titles identify two unsynced documents offline', async ({ page, context, request }, testInfo) => {
+test('a workbench with local drafts can first open and download them offline', async ({ page, browser, context, request }, testInfo) => {
   const account = await createAccount(request)
+  const draftChunk = url => /\/AccountDraftsDrawer-[^/]+\.js$/.test(url.pathname)
+  const requestedChunks = []
+  const watchCleanWorkbench = entry => {
+    if (draftChunk(new URL(entry.url()))) requestedChunks.push(entry.url())
+  }
+  page.on('request', watchCleanWorkbench)
   await login(page, account)
+  await expect(page.getByText('新建一篇文档，或请同伴与你共享文档。')).toBeVisible()
+  expect(requestedChunks).toHaveLength(0)
+  page.off('request', watchCleanWorkbench)
+  await page.route(draftChunk, route => route.fulfill({ status: 503, body: '' }))
+  await page.getByRole('button', { name: '查看本地草稿' }).press('Enter')
+  await expect(page.getByText('暂时无法打开草稿清单')).toBeVisible()
+  const refreshPage = page.getByRole('button', { name: '刷新页面' })
+  await expect(refreshPage).toBeFocused()
+  await page.unroute(draftChunk)
+  const reloaded = page.waitForEvent('domcontentloaded')
+  await refreshPage.press('Enter')
+  await reloaded
+  await page.getByRole('button', { name: '查看本地草稿' }).press('Enter')
+  await expect(page.getByText('当前账号未找到本地草稿记录')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: '本地草稿' })).toBeHidden()
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
   const drafts = []
   for (const title of ['志愿者排班表', '图书借还记录']) {
@@ -3381,6 +3403,7 @@ test('local draft titles identify two unsynced documents offline', async ({ page
   }
   await page.goto('/home')
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  const storageState = await context.storageState()
   const reminder = page.getByRole('region', { name: '本地草稿提醒' })
   const openDrafts = reminder.getByRole('button', { name: '查看本地草稿' })
   const drawer = page.getByRole('dialog', { name: '本地草稿' })
@@ -3388,28 +3411,40 @@ test('local draft titles identify two unsynced documents offline', async ({ page
     has: page.getByRole('heading', { name: title, exact: true }),
   })
   for (const [index, width] of [1280, 320].entries()) {
-    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
-    await openDrafts.press('Enter')
-    await expect(drawer).toBeVisible()
-    await context.setOffline(true)
+    const cold = await browser.newContext({ baseURL: process.env.COPAGE_E2E_FRONTEND_ORIGIN,
+      viewport: { width, height: width === 320 ? 640 : 850 }, reducedMotion: 'reduce', storageState })
     try {
-      await drawer.getByRole('button', { name: '刷新清单' }).press('Enter')
+      const workbench = await cold.newPage()
+      const warmed = workbench.waitForResponse(response => draftChunk(new URL(response.url())))
+      await workbench.goto('/home')
+      const loadedChunk = await warmed
+      expect(loadedChunk.ok()).toBe(true)
+      await loadedChunk.finished()
+      const localReminder = workbench.getByRole('region', { name: '本地草稿提醒' })
+      await expect(localReminder).toBeVisible()
+      const localDrawer = workbench.getByRole('dialog', { name: '本地草稿' })
+      await expect(localDrawer).toHaveCount(0)
+      await cold.setOffline(true)
+      await localReminder.getByRole('button', { name: '查看本地草稿' }).press('Enter')
+      await expect(localDrawer).toBeVisible()
+      await localDrawer.getByRole('button', { name: '刷新清单' }).press('Enter')
+      const localRow = title => localDrawer.locator('.cp-local-draft-record').filter({
+        has: workbench.getByRole('heading', { name: title, exact: true }),
+      })
       for (const draft of drafts) {
-        await expect(rowFor(draft.title)).toContainText(`文档 #${draft.id}`)
-        await expect(rowFor(draft.title)).not.toContainText(draft.draftText)
+        await expect(localRow(draft.title)).toContainText(`文档 #${draft.id}`)
+        await expect(localRow(draft.title)).not.toContainText(draft.draftText)
       }
-      await page.screenshot({ path: testInfo.outputPath(`draft-titles-${width}.png`) })
+      await workbench.screenshot({ path: testInfo.outputPath(`offline-drawer-after-${width}.png`) })
       const draft = drafts[index]
-      const pendingDownload = page.waitForEvent('download')
-      await rowFor(draft.title).getByRole('button', { name: '下载富文本草稿' }).press('Enter')
+      const pendingDownload = workbench.waitForEvent('download')
+      await localRow(draft.title).getByRole('button', { name: '下载富文本草稿' }).press('Enter')
       const downloaded = JSON.parse(await readFile(await (await pendingDownload).path(), 'utf8'))
       expect(downloaded.title).toBe(draft.title)
       expect(downloaded.content.ops).toEqual([{ insert: draft.draftText + '\n' }])
     } finally {
-      await context.setOffline(false)
+      await cold.close()
     }
-    await page.keyboard.press('Escape')
-    await expect(drawer).toBeHidden()
   }
 
   for (const [index, draft] of drafts.entries()) {

@@ -19,6 +19,8 @@ import useWorkspaceOverview from '../api/useWorkspaceOverview'
 import { requestFailureMessage } from '../api/requestError'
 import '../styles/workbench.css'
 
+const loadDraftsDrawer = () => import('../components/AccountDraftsDrawer')
+
 export default function Home() {
   const session = usePageSession()
   const { request } = session
@@ -55,12 +57,21 @@ export default function Home() {
   const draftsTrigger = useRef(null)
   const draftsRetry = useRef(null)
   const main = useRef(null)
+  useEffect(() => {
+    if (!hasLocalDrafts) return
+    function prepareDraftsDrawer() {
+      if (navigator.onLine) void loadDraftsDrawer().catch(() => {})
+    }
+    prepareDraftsDrawer()
+    window.addEventListener('online', prepareDraftsDrawer)
+    return () => window.removeEventListener('online', prepareDraftsDrawer)
+  }, [hasLocalDrafts])
   async function openDrafts(event) {
     if (draftsStatus === 'loading' || !session.current()) return
     draftsTrigger.current = event.currentTarget
     setDraftsStatus('loading')
     try {
-      const { default: Drawer } = await import('../components/AccountDraftsDrawer')
+      const { default: Drawer } = await loadDraftsDrawer()
       if (session.current()) setDraftsDrawer(() => Drawer)
       setDraftsStatus('idle')
     } catch {
@@ -131,7 +142,7 @@ export default function Home() {
       {draftsStatus === 'loading' ? '正在打开草稿…' : '查看本地草稿'}
     </Button>
     {draftsStatus === 'failed' && <Alert className="cp-workbench-draft-error" type="warning" showIcon
-      message="暂时无法打开草稿清单" description="刷新页面后重试，本地记录会保留。"
+      message="暂时无法打开草稿清单" description="请在网络可用时刷新页面，本地记录会保留。"
       action={<Button ref={draftsRetry} onClick={() => window.location.reload()}>刷新页面</Button>} />}
   </>
   function retryRecentDocuments() {
