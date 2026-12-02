@@ -2135,11 +2135,21 @@ test('saving a link returns the keyboard to the writing position at desktop and 
   const writing = editor(page)
   const paragraph = writing.locator('p').first()
   const tooltip = page.locator('.ql-tooltip')
+  const editLink = tooltip.getByRole('button', { name: '编辑链接' })
   const address = tooltip.getByRole('textbox', { name: '链接地址' })
   const selectedText = () => page.evaluate(() => window.getSelection().toString())
   const caret = () => page.evaluate(() => {
     const selection = window.getSelection()
     return { offset: selection.anchorOffset, text: selection.anchorNode?.textContent }
+  })
+  const moveCaretAndOpenLink = () => editLink.evaluate(button => {
+    // Open the existing preview before Quill handles the native selectionchange.
+    const selection = document.getSelection()
+    selection.modify('move', 'forward', 'character')
+    const position = { offset: selection.anchorOffset, text: selection.anchorNode?.textContent }
+    button.focus()
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    return position
   })
 
   for (const width of [1280, 320]) {
@@ -2161,11 +2171,10 @@ test('saving a link returns the keyboard to the writing position at desktop and 
 
     await page.keyboard.press('Home')
     await page.keyboard.press('ArrowRight')
-    await page.keyboard.press('ArrowRight')
-    const originalCaret = await caret()
-    const editLink = tooltip.getByRole('button', { name: '编辑链接' })
     await expect(editLink).toBeVisible()
-    await editLink.press('Enter')
+    await expect.poll(caret).toEqual({ offset: 1, text: 'Reference title' })
+    const originalCaret = await moveCaretAndOpenLink()
+    expect(originalCaret).toEqual({ offset: 2, text: 'Reference title' })
     await expect(address).toBeFocused()
     await address.fill('无效地址')
     await address.press('Enter')
@@ -2180,9 +2189,10 @@ test('saving a link returns the keyboard to the writing position at desktop and 
     await expect(writing).toBeFocused()
     await expect.poll(caret).toEqual(originalCaret)
     await page.keyboard.press('ArrowRight')
-    const updatedCaret = await caret()
     await expect(editLink).toBeVisible()
-    await editLink.press('Enter')
+    await expect.poll(caret).toEqual({ offset: 3, text: 'Reference title' })
+    const updatedCaret = await moveCaretAndOpenLink()
+    expect(updatedCaret).toEqual({ offset: 4, text: 'Reference title' })
     await expect(address).toBeFocused()
     await address.fill('https://example.com/updated')
     if (width === 1280) await address.press('Enter')
@@ -2191,15 +2201,14 @@ test('saving a link returns the keyboard to the writing position at desktop and 
     await expect(writing).toBeFocused()
     await expect.poll(caret).toEqual(updatedCaret)
     await expect(link).toHaveAttribute('href', 'https://example.com/updated')
-    await page.keyboard.press('End')
-    await page.keyboard.insertText(' · 已续写')
-    await expect(paragraph).toHaveText('Reference title · End · 已续写')
+    await page.keyboard.insertText('✓')
+    await expect(paragraph).toHaveText('Refe✓rence title · End')
     await expect(saved(page)).toHaveText('所有修改已保存')
     await page.screenshot({ path: testInfo.outputPath(`resumed-writing-${width}.png`) })
 
     await page.reload()
-    await expect(paragraph).toHaveText('Reference title · End · 已续写')
-    await expect(link).toHaveAttribute('href', 'https://example.com/updated')
+    await expect(paragraph).toHaveText('Refe✓rence title · End')
+    await expect(paragraph.getByRole('link', { name: 'Refe✓rence title' })).toHaveAttribute('href', 'https://example.com/updated')
   }
 })
 

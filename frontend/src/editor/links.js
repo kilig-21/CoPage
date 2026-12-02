@@ -66,6 +66,7 @@ export function configureLinkEditor(quill) {
   const tooltip = quill.theme.tooltip
   const input = tooltip.textbox
   let editingRange = null
+  let returnRange = null
   input.setAttribute('aria-label', '链接地址')
   input.maxLength = 2048
   input.setAttribute('data-link', 'https://example.com')
@@ -87,11 +88,31 @@ export function configureLinkEditor(quill) {
   const edit = tooltip.edit.bind(tooltip)
   const show = tooltip.show.bind(tooltip)
   const cancel = tooltip.cancel.bind(tooltip)
-  tooltip.show = () => { editingRange = null; clearError(); return show() }
-  tooltip.cancel = () => { editingRange = null; clearError(); return cancel() }
-  tooltip.edit = (mode, preview, targetRange) => {
-    const range = targetRange ?? tooltip.linkRange ?? quill.getSelection() ?? quill.selection.savedRange
+  const finishEditing = () => {
+    const range = returnRange
+    editingRange = null
+    returnRange = null
+    clearError()
+    return range
+  }
+  const resumeWriting = range => {
+    if (range) quill.setSelection(range.index, range.length, 'silent')
+    else tooltip.restoreFocus()
+  }
+  tooltip.show = () => { finishEditing(); return show() }
+  tooltip.cancel = () => {
+    const range = finishEditing()
+    if (!range) return cancel()
+    tooltip.hide()
+    resumeWriting(range)
+  }
+  tooltip.edit = (mode = 'link', preview, targetRange) => {
+    // The native selection can be newer than Quill's deferred selectionchange update.
+    const [nativeRange] = quill.selection.getRange()
+    const writingRange = nativeRange ?? quill.selection.savedRange
+    const range = targetRange ?? tooltip.linkRange ?? writingRange
     editingRange = range ? { index: range.index, length: range.length } : null
+    returnRange = mode === 'link' ? writingRange : null
     clearError()
     return edit(mode, preview)
   }
@@ -112,10 +133,9 @@ export function configureLinkEditor(quill) {
         return
       }
     }
-    clearError()
-    editingRange = null
+    const range = finishEditing()
     save()
-    if (isLink) tooltip.restoreFocus()
+    if (isLink) resumeWriting(range)
   }
   const action = tooltip.root.querySelector('.ql-action')
   const remove = tooltip.root.querySelector('.ql-remove')
@@ -135,6 +155,7 @@ export function configureLinkEditor(quill) {
   return {
     transform(delta) {
       if (editingRange) editingRange = transformLinkSelection(editingRange, delta)
+      if (returnRange) returnRange = transformLinkSelection(returnRange, delta)
       if (tooltip.linkRange) tooltip.linkRange = transformLinkSelection(tooltip.linkRange, delta)
       reposition()
     },
