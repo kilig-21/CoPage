@@ -8,7 +8,7 @@ import createDocument from '../api/createDocument'
 import { useCreationTrackingWarning } from '../components/useCreationTrackingWarning'
 import WorkspaceHeader from '../components/WorkspaceHeader'
 import WorkspacePageHeading from '../components/WorkspacePageHeading'
-import DocumentPreview from '../components/DocumentPreview'
+import LazyTemplatePreview from '../components/LazyTemplatePreview'
 import { focusDialogControl, useDialogEscapeFallback } from '../components/dialogFocus'
 
 import { templateCategories as categories } from '../templates/categories'
@@ -143,7 +143,7 @@ export default function Templates() {
       {createError && selected && <Alert type={uncertain ? 'warning' : 'error'} showIcon message={createError} />}
       <Typography.Paragraph>创建后可自由编辑；模板内容会作为文档的初始版本保留。</Typography.Paragraph>
       <Input ref={titleField} aria-label="新文档标题" maxLength={200} value={title} disabled={creating || uncertain} onChange={e => setTitle(e.target.value)} />
-      {selected && <DocumentPreview content={selected.content} label="模板内容预览" />}
+      {selected && <LazyTemplatePreview content={selected.content} label="模板内容预览" />}
     </Modal>
   </Layout>
 }

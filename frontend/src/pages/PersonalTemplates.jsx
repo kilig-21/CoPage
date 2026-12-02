@@ -8,7 +8,7 @@ import createDocument from '../api/createDocument'
 import { useCreationTrackingWarning } from '../components/useCreationTrackingWarning'
 import WorkspaceHeader from '../components/WorkspaceHeader'
 import WorkspacePageHeading from '../components/WorkspacePageHeading'
-import DocumentPreview from '../components/DocumentPreview'
+import LazyTemplatePreview from '../components/LazyTemplatePreview'
 import { useDialogEscapeFallback } from '../components/dialogFocus'
 import { templateCategories as categories } from '../templates/categories'
 
@@ -263,7 +263,7 @@ export default function PersonalTemplates() {
       {!currentEditing && selected.session.titleInitialized && <>
         <Typography.Paragraph>模板保留保存时的正文，不会随来源文档变化；每次使用都创建独立文档，初始内容作为版本0保留。</Typography.Paragraph>
         <Input aria-label="个人模板新文档标题" maxLength={200} value={title} disabled={busy || Boolean(uncertain)} onChange={e => setTitle(e.target.value)} />
-        {currentDetail && <DocumentPreview content={currentDetail.content} label="个人模板预览" />}
+        {currentDetail && <LazyTemplatePreview content={currentDetail.content} label="个人模板预览" />}
       </>}
       {currentEditing && <>
         <Typography.Paragraph>修改名称、用途和说明；模板正文保持不变。</Typography.Paragraph>

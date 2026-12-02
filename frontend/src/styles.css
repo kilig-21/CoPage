@@ -247,6 +247,10 @@ body { margin: 0; min-width: 0; }
 
 .document-preview.ql-container { height: auto; font-family: inherit; font-size: 14px; line-height: 1.7; }
 .document-preview .ql-editor { min-height: 120px; max-height: 45vh; overflow-y: auto; }
+.template-preview-loading {
+  display: grid; place-content: center; min-height: 120px; margin: 0;
+  padding: var(--cp-space-3); border: 1px solid var(--cp-line); color: var(--cp-muted);
+}
 .history-version-list { max-height: 40vh; overflow-y: auto; margin: 16px 0; }
 .history-preview { margin-top: 20px; scroll-margin-top: 16px; }
 .history-preview:focus-visible { outline: 2px solid #2563eb; outline-offset: 4px; }

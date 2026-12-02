@@ -49,16 +49,27 @@ const candidate = loadBuild(dist)
 const previous = baseline ? loadBuild(baseline) : null
 const guide = candidate.manifest['src/components/UserGuide.jsx']
 assert.ok(guide?.isDynamicEntry, 'UserGuide must emit a dynamic entry')
-const routes = Object.keys(candidate.manifest).filter(id => id.startsWith('src/pages/') && candidate.manifest[id].isDynamicEntry)
-for (const page of ['src/pages/Login.jsx', 'src/pages/Home.jsx', 'src/pages/Editor.jsx']) {
-  assert.ok(routes.includes(page), `Expected a lazy route for ${page}`)
+const templateRoute = 'src/pages/TemplateCenter.jsx'
+const templatePreview = candidate.manifest[templateRoute]?.dynamicImports
+  ?.map(id => candidate.manifest[id])
+  .find(chunk => /^assets\/DocumentPreview-[^/]+\.js$/.test(chunk.file))
+assert.ok(templatePreview?.isDynamicEntry, 'DocumentPreview must emit a dynamic entry')
+assert.ok(!candidate.initialFiles(templateRoute).has(templatePreview.file),
+  'DocumentPreview is in the initial template center dependency graph')
+const entryRoutes = candidate.manifest['index.html'].dynamicImports ?? []
+const routes = Object.keys(candidate.manifest).filter(id => candidate.manifest[id].isDynamicEntry &&
+  (id.startsWith('src/pages/') || entryRoutes.includes(id)))
+for (const page of ['Login', 'Home', 'Editor']) {
+  assert.ok(routes.some(id => candidate.manifest[id].name === page), `Expected a lazy route for ${page}`)
 }
 
 const rows = ['index.html', ...routes.sort()].map(route => {
   const initial = candidate.initialFiles(route)
   assert.ok(!initial.has(guide.file), `UserGuide is in the initial dependency graph of ${route}`)
   const { raw, gzip } = candidate.total(initial)
-  const old = previous?.total(previous.initialFiles(route))
+  const previousEntry = previous?.manifest[route] ? route : Object.keys(previous?.manifest ?? {})
+    .find(id => previous.manifest[id].isDynamicEntry && previous.manifest[id].name === candidate.manifest[route].name)
+  const old = previousEntry ? previous.total(previous.initialFiles(previousEntry)) : null
   return {
     route, 'raw B': raw, 'gzip B': gzip,
     ...(old ? { 'previous gzip B': old.gzip, 'gzip change B': gzip - old.gzip } : {}),

@@ -969,6 +969,80 @@ test('a built-in template can be previewed and dismissed from the first screen',
   }
 })
 
+test('template preview loads on demand and its asset failure stays inside the dialog', async ({ page, request }, testInfo) => {
+  await login(page, await createAccount(request))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const previewAsset = url => /^\/assets\/DocumentPreview-[^/]+\.js$/.test(url.pathname)
+  const preview = page.getByRole('button', { name: '预览并使用会议纪要' })
+  const dialog = page.getByRole('dialog', { name: '使用会议纪要' })
+  const field = dialog.getByRole('textbox', { name: '新文档标题' })
+  const body = dialog.locator('.document-preview .ql-editor')
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/templates')
+    await expect(preview).toBeVisible()
+    const initialPreviewScripts = await page.evaluate(() => performance.getEntriesByType('resource')
+      .filter(entry => /\/assets\/DocumentPreview-[^/]+\.js$/.test(new URL(entry.name).pathname)).length)
+    expect(initialPreviewScripts).toBe(0)
+    const held = Promise.withResolvers()
+    const requested = page.waitForRequest(request => previewAsset(new URL(request.url())))
+    await page.route(previewAsset, async route => {
+      await held.promise
+      await route.continue()
+    }, { times: 1 })
+    try {
+      await preview.press('Enter')
+      await requested
+      const loading = dialog.getByRole('status').filter({ hasText: '正在加载模板预览' })
+      await expect(loading).toBeInViewport({ ratio: 1 })
+      await expect(field).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+      await expect(preview).toBeFocused()
+      await preview.press('Enter')
+      await expect(loading).toBeInViewport({ ratio: 1 })
+      await expect(field).toBeFocused()
+      await field.fill('我的会议纪要')
+      await page.screenshot({ path: testInfo.outputPath(`preview-loading-${width}.png`) })
+    } finally {
+      held.resolve()
+    }
+    await expect(body).toBeAttached()
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue('我的会议纪要')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(preview).toBeFocused()
+
+    await page.reload()
+    const failPreview = route => route.fulfill({ status: 503 })
+    await page.route(previewAsset, failPreview)
+    try {
+      await preview.press('Enter')
+      const failure = dialog.getByRole('alert').filter({ hasText: '模板预览加载失败' })
+      await expect(failure).toBeInViewport({ ratio: 1 })
+      await expect(failure).toContainText('刷新后重试')
+      await expect(field).toBeFocused()
+      await field.fill('阅读失败时仍可编辑标题')
+      await expect(field).toHaveValue('阅读失败时仍可编辑标题')
+      await expect(page.getByRole('heading', { name: '选择模板' })).toBeAttached()
+      await page.screenshot({ path: testInfo.outputPath(`preview-failure-${width}.png`) })
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+      await expect(preview).toBeFocused()
+    } finally {
+      await page.unroute(previewAsset, failPreview)
+    }
+
+    await page.reload()
+    await preview.press('Enter')
+    await expect(body).toBeAttached()
+    await page.keyboard.press('Escape')
+    await expect(preview).toBeFocused()
+  }
+})
+
 test('personal template actions distinguish each row and keep keyboard focus on dismissal', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const docId = await createDocument(page)
