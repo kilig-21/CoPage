@@ -1008,6 +1008,93 @@ test('personal template actions distinguish each row and keep keyboard focus on 
   }
 })
 
+test('personal template rereads keep the current keyboard action and draft title', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const source = await createDocument(page)
+  const content = '采访提纲与约访记录'
+  await append(page, content)
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const name = '校园采访模板'
+  const reply = await request.post(`${backend}/api/personal-templates`, {
+    headers: { Authorization: `Bearer ${token}` }, data: { docId: source, name, description: '', category: 'collaboration' },
+  })
+  expect((await reply.json()).code).toBe(0)
+  const endpoint = url => /^\/api\/personal-templates\/\d+$/.test(url.pathname)
+  const failRead = route => route.fulfill({ status: 503, json: { code: 503, message: '个人模板暂时无法读取' } })
+  let reads = 0
+  page.on('request', request => { if (endpoint(new URL(request.url()))) reads++ })
+  const preview = page.getByRole('button', { name: '预览并使用「' + name + '」' })
+  const dialog = page.getByRole('dialog', { name: '使用模板：' + name })
+  const retry = dialog.getByRole('button', { name: '重新读取模板' })
+  const loading = dialog.getByRole('status')
+  const titleField = dialog.getByRole('textbox', { name: '个人模板新文档标题' })
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/templates?source=personal')
+    await page.route(endpoint, failRead, { times: 1 })
+    await expect(preview).toBeEnabled()
+    await preview.press('Enter')
+    await expect(dialog.getByRole('alert')).toBeVisible()
+
+    for (const failed of [true, false]) {
+      const hold = Promise.withResolvers()
+      const expected = reads + 1
+      await page.route(endpoint, async route => {
+        await hold.promise
+        if (failed) await failRead(route)
+        else await route.continue()
+      }, { times: 1 })
+      try {
+        await retry.press('Enter')
+        await expect(loading).toHaveText('正在读取模板内容…')
+        await expect(loading).toBeInViewport({ ratio: 1 })
+        await expect(retry).toBeFocused()
+        await expect(retry).toHaveAttribute('aria-disabled', 'true')
+        await expect.poll(() => reads).toBe(expected)
+        await page.keyboard.press('Enter')
+      } finally {
+        hold.resolve()
+      }
+      await expect(retry).toBeEnabled()
+      await expect(retry).toBeFocused()
+      await expect(failed ? dialog.getByRole('alert') : dialog.getByText(content)).toBeVisible()
+      expect(reads).toBe(expected)
+    }
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+    await page.keyboard.press('Tab')
+    await expect(titleField).toBeFocused()
+    await expect(titleField).toHaveValue(name)
+    await titleField.fill('约访记录 · 下一期')
+
+    const pending = Promise.withResolvers()
+    await page.route(endpoint, async route => { await pending.promise; await route.continue() }, { times: 1 })
+    try {
+      await page.keyboard.press('Shift+Tab')
+      await expect(retry).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(loading).toBeVisible()
+      await page.keyboard.press('Tab')
+      await expect(titleField).toBeFocused()
+    } finally {
+      pending.resolve()
+    }
+    await expect(titleField).toHaveValue('约访记录 · 下一期')
+    await expect(dialog.getByText(content)).toBeVisible()
+    await expect(titleField).toBeFocused()
+    if (width === 1280) {
+      await page.keyboard.press('Escape')
+      await expect(preview).toBeFocused()
+    } else {
+      await dialog.getByRole('button', { name: '创建文档', exact: true }).press('Enter')
+      await expect(page).toHaveURL(/\/docs\/\d+/)
+      expect(new URL(page.url()).pathname).not.toBe(`/docs/${source}`)
+      await expect(title(page)).toHaveText('约访记录 · 下一期')
+      await expect(editor(page)).toHaveText(content)
+    }
+  }
+})
+
 test('opening group members keeps the list and invitation inbox available', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))

@@ -251,9 +251,9 @@ export default function PersonalTemplates() {
       <div ref={feedbackRef} />
       {error && <Alert type={uncertain ? 'warning' : 'error'} showIcon message={error} />}
       {detailError && <Alert className="template-detail-notice" type="error" showIcon message={detailError} />}
-      <Button disabled={busy || detailLoading} onClick={reread}>重新读取模板</Button>
+      <Button disabled={busy} loading={detailLoading} aria-disabled={detailLoading || undefined} onClick={reread}>重新读取模板</Button>
       {changedVersion && <Alert className="template-detail-notice" type="warning" showIcon message="模板资料已变化，当前修改仍保留。请先复制要保留的输入，再关闭并重新打开模板，按最新资料修改。" />}
-      {detailLoading && <Typography.Paragraph>正在读取模板内容…</Typography.Paragraph>}
+      {detailLoading && <Typography.Paragraph role="status">正在读取模板内容…</Typography.Paragraph>}
       {!currentEditing && selected.session.titleInitialized && <>
         <Typography.Paragraph>模板保留保存时的正文，不会随来源文档变化；每次使用都创建独立文档，初始内容作为版本0保留。</Typography.Paragraph>
         <Input aria-label="个人模板新文档标题" maxLength={200} value={title} disabled={busy || Boolean(uncertain)} onChange={e => setTitle(e.target.value)} />
