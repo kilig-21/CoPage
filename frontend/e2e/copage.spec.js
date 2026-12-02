@@ -1335,6 +1335,95 @@ test('opening group members keeps the list and invitation inbox available', asyn
   }
 })
 
+test('retrying group invitations keeps the keyboard in the inbox and reaches a real invitation', async ({ page, browser, request }, testInfo) => {
+  const invited = await createAccount(request)
+  const owner = await createAccount(request)
+  const ownerPage = await browser.newPage({ baseURL: process.env.COPAGE_E2E_FRONTEND_ORIGIN })
+  let token
+  try {
+    await login(ownerPage, owner)
+    token = await ownerPage.evaluate(() => localStorage.getItem('collab-token'))
+  } finally {
+    await ownerPage.close()
+  }
+  const authorization = { Authorization: `Bearer ${token}` }
+  const path = url => url.pathname === '/api/groups/invitations'
+  const failInbox = route => route.fulfill({ status: 503, json: { code: 503, message: '暂时无法读取邀请' } })
+  const inbox = page.getByRole('region', { name: '收到的邀请' })
+  const refresh = inbox.getByRole('button', { name: '刷新邀请' })
+  const retry = inbox.getByRole('button', { name: '重试邀请' })
+  const error = inbox.getByRole('alert')
+  await login(page, invited)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    const name = '校刊协作预演 ' + width
+    const created = await request.post(`${backend}/api/groups`, {
+      headers: { ...authorization, 'Idempotency-Key': randomUUID() }, data: { name, description: '隔离协作验收' },
+    })
+    const group = await created.json()
+    expect(group.code).toBe(0)
+    const sent = await request.post(`${backend}/api/groups/${group.data.id}/invitations`, {
+      headers: authorization, data: { username: invited.username },
+    })
+    expect((await sent.json()).code).toBe(0)
+
+    await page.goto('/home')
+    await page.route(path, failInbox, { times: 1 })
+    await page.goto('/groups#group-invitations')
+    await expect(retry).toBeEnabled()
+    const held = Promise.withResolvers()
+    let reads = 0
+    await page.route(path, async route => {
+      reads++
+      await held.promise
+      await failInbox(route)
+    })
+    try {
+      await retry.press('Enter')
+      await expect(refresh).toBeFocused()
+      await expect(refresh).toBeInViewport({ ratio: 1 })
+      await expect(refresh).toHaveAttribute('aria-busy', 'true')
+      await expect(inbox.getByText('正在加载…')).toBeVisible()
+      await page.keyboard.press('Enter')
+      await expect.poll(() => reads).toBe(1)
+      await page.screenshot({ path: testInfo.outputPath(`invite-retry-loading-${width}.png`) })
+      held.resolve()
+      await expect(error).toContainText('收到的邀请未能加载')
+      await expect(refresh).toBeFocused()
+      await expect(refresh).toHaveAttribute('aria-busy', 'false')
+      expect(reads).toBe(1)
+      await page.screenshot({ path: testInfo.outputPath(`invite-retry-failure-${width}.png`) })
+    } finally {
+      held.resolve()
+      await page.unroute(path)
+    }
+
+    await page.keyboard.press('Enter')
+    await expect(inbox.getByText(name, { exact: true })).toBeVisible()
+    await expect(refresh).toBeFocused()
+    await page.keyboard.press('Tab')
+    const accept = inbox.getByRole('button', { name: '接受邀请' })
+    await expect(accept).toBeFocused()
+    await expect(accept).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: testInfo.outputPath(`invite-next-action-${width}.png`) })
+    await page.keyboard.press('Enter')
+    const joinedGroup = page.getByRole('region', { name, exact: true })
+    await expect(joinedGroup.getByRole('heading', { name, exact: true, level: 3 })).toBeVisible()
+    await expect(joinedGroup).toContainText('我的角色：成员')
+    await expect(inbox.getByText('暂无待处理邀请')).toBeVisible()
+
+    await page.goto('/home')
+    await page.route(path, failInbox, { times: 1 })
+    await page.goto('/groups#group-invitations')
+    await retry.press('Enter')
+    await expect(inbox.getByText('暂无待处理邀请')).toBeVisible()
+    await expect(refresh).toBeFocused()
+    await expect(refresh).toBeInViewport({ ratio: 1 })
+  }
+})
+
 test('project lists and selected documents load independently at desktop and narrow widths', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const name = '校园写作项目'

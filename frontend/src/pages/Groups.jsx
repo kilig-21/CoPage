@@ -45,6 +45,7 @@ export default function Groups() {
   const location = useLocation()
   const navigate = useNavigate()
   const inboxHeading = useRef(null)
+  const inboxRefreshControl = useRef(null)
   useEffect(() => {
     if (location.hash !== '#group-invitations') return undefined
     const frame = requestAnimationFrame(() => {
@@ -287,6 +288,11 @@ export default function Groups() {
   const manager = detail && detail.id === selected && ['owner', 'admin'].includes(detail.role)
   useEffect(() => { if (fields?.id && !manager) setFields(null) }, [manager, fields?.id])
 
+  function retryInbox() {
+    inboxRefreshControl.current?.focus()
+    setInboxRefresh(value => value + 1)
+  }
+
   async function mutate(action, label, onSuccess, { resource = 'detail', keyword: submittedKeyword, required = resource, target = selected, operation = '修改小组资料' } = {}) {
     if (mutation.current || !(required === 'groups' ? groupsReady : required === 'inbox' ? inboxReady : detailReady)) return
     feedbackAction.current = document.activeElement
@@ -348,11 +354,11 @@ export default function Groups() {
       <Card role="region" aria-label="收到的邀请" className={'group-section group-inbox-card' + (compactInbox ? ' group-inbox-empty' : '')}
         title={<div className="group-inbox-heading"><h2 id="group-invitations" className="workspace-detail-title" ref={inboxHeading} tabIndex={-1}>收到的邀请</h2>
           {compactInbox && <span className="group-inbox-status">暂无待处理邀请</span>}</div>}
-        extra={<Button disabled={busy} loading={inboxReading} aria-disabled={inboxReading || busy}
+        extra={<Button ref={inboxRefreshControl} disabled={busy} loading={inboxReading} aria-busy={inboxReading} aria-disabled={inboxReading || busy}
           onClick={() => { if (!inboxReading && !busy) setInboxRefresh(n => n + 1) }}>刷新邀请</Button>}>
         {!compactInbox && <>
         {currentInboxError && <Alert type="error" showIcon message={currentInboxError}
-          action={<Button disabled={inboxReading || busy} onClick={() => setInboxRefresh(n => n + 1)}>重试邀请</Button>} />}
+          action={<Button disabled={inboxReading || busy} onClick={retryInbox}>重试邀请</Button>} />}
         <List rowKey="groupId" loading={{ spinning: inboxReading, tip: '正在加载…' }} dataSource={currentInbox?.list || []}
           locale={{ emptyText: !currentInbox ? '邀请暂不可用' : <ListEmptyState description="暂无待处理邀请" /> }}
           renderItem={invitation => <List.Item actions={[
