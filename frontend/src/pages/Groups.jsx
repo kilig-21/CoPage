@@ -76,9 +76,10 @@ export default function Groups() {
   const [inboxLoading, setInboxLoading] = useState(true)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailTarget, setDetailTarget] = useState(0)
-  const [decliningInvitation, setDecliningInvitation] = useState(null)
-  const [declineConfirmed, setDeclineConfirmed] = useState(false)
+  const [invitationDecision, setInvitationDecision] = useState(null)
+  const [invitationResult, setInvitationResult] = useState(null)
   const [error, setError] = useState('')
+  const [errorResource, setErrorResource] = useState('')
   const [groupError, setGroupError] = useState('')
   const [inboxError, setInboxError] = useState('')
   const [detailError, setDetailError] = useState('')
@@ -186,7 +187,7 @@ export default function Groups() {
     if (!pending || busy || !waiting.current.requestReview(pending)) return
     setFields(null)
     try {
-      if (pending.resource === 'inbox') setInboxRefresh(n => n + 1)
+      if (pending.resource === 'inbox') retryInbox()
       else if (pending.resource === 'detail') { choose(pending.target, 1, false); setDetailRefresh(n => n + 1) }
       else { choose(0, 1, pending.keyword ? false : archived, pending.keyword || keyword); setGroupRefresh(n => n + 1) }
     } catch {
@@ -278,8 +279,11 @@ export default function Groups() {
   const currentInboxError = inboxFrom === inboxKey ? inboxError : ''
   const inboxReading = !sessionError && (inboxLoading || inboxFrom !== inboxKey)
   const inboxReady = Boolean(currentInbox && !inboxReading && !currentInboxError && !busy && !uncertain && !creationBusy && !sessionError)
-  const compactInbox = Boolean(currentInbox && !inboxReading && !currentInboxError && currentInbox.total === 0 &&
+  const emptyInbox = Boolean(currentInbox && !inboxReading && !currentInboxError && currentInbox.total === 0 &&
     Array.isArray(currentInbox.list) && currentInbox.list.length === 0)
+  const inboxActionError = Boolean(error && errorResource === 'inbox')
+  const joinedGroup = invitationResult?.group
+  const compactInbox = emptyInbox && !inboxActionError && !joinedGroup
   const detailReady = Boolean(detail?.id === selected && !detailLoading && !busy && !uncertain && !creationBusy && !sessionError)
   const manager = detail && detail.id === selected && ['owner', 'admin'].includes(detail.role)
   useEffect(() => { if (fields?.id && !manager) setFields(null) }, [manager, fields?.id])
@@ -289,25 +293,38 @@ export default function Groups() {
     setInboxRefresh(value => value + 1)
   }
 
-  async function declineInvitation(invitation, event) {
+  function openJoinedGroup(id) {
+    inboxHeading.current?.focus({ preventScroll: true })
+    setDetailArrival(n => n + 1)
+    choose(id, 1, false)
+  }
+
+  async function decideInvitation(invitation, event, accept) {
     if (!inboxReady || mutation.current) return
-    const decision = { groupId: invitation.groupId }
     const trigger = event.currentTarget
+    trigger.focus({ preventScroll: true })
+    const decision = { groupId: invitation.groupId, accept }
+    const operation = accept ? '接受邀请' : '拒绝邀请'
     const returnToInbox = () => {
       if (document.activeElement === trigger) focusWorkspaceRegion(inboxHeading.current)
     }
-    setDecliningInvitation(decision)
+    setInvitationDecision(decision)
     try {
       await mutate(config => request.post('/groups/' + invitation.groupId + '/invitation',
-        { accept: false, invitationVersion: invitation.invitationVersion }, config),
+        { accept, invitationVersion: invitation.invitationVersion }, config),
         null, () => {
-          setDeclineConfirmed(true)
-          returnToInbox()
-        }, { resource: 'inbox', target: invitation.groupId, operation: '拒绝邀请' })
+          const shouldOpen = accept && document.activeElement === trigger
+          setInvitationResult({
+            message: accept ? '已加入小组' : '已拒绝邀请',
+            group: accept && !shouldOpen ? { id: invitation.groupId, name: invitation.name } : null,
+          })
+          if (shouldOpen) openJoinedGroup(invitation.groupId)
+          else if (!accept) returnToInbox()
+        }, { resource: 'inbox', target: invitation.groupId, operation })
     } finally {
       const unresolved = unconfirmed.current
       if (unresolved?.resource === 'inbox' && unresolved.target === decision.groupId) returnToInbox()
-      setDecliningInvitation(current => current === decision ? null : current)
+      setInvitationDecision(current => current === decision ? null : current)
     }
   }
 
@@ -319,7 +336,7 @@ export default function Groups() {
     const controller = new AbortController()
     ++mutationEpoch.current
     mutation.current = controller; setBusy(true); setError(''); setNotice(''); setNoticeType('success')
-    setDeclineConfirmed(false)
+    setInvitationResult(null)
     try {
       const result = await runSession(controller.signal, action)
       if (controller.signal.aborted) return
@@ -333,6 +350,7 @@ export default function Groups() {
         unconfirmed.current = rejected ? null : Object.freeze({ resource, epoch: ++mutationEpoch.current, target, keyword: submittedKeyword, operation })
         if (unconfirmed.current) waiting.current.remember(unconfirmed.current, owner)
         setUncertain(!rejected)
+        setErrorResource(resource)
         setError(rejected ? failure.message : '操作结果未确认，请刷新核对当前列表或成员关系，再决定是否重试。')
       }
     } finally {
@@ -340,6 +358,20 @@ export default function Groups() {
       if (!controller.signal.aborted) setBusy(false)
     }
   }
+  const operationError = error && <Alert type={uncertain ? 'warning' : 'error'} showIcon message={error}
+    description={uncertain && unconfirmed.current && ('原小组 #' + unconfirmed.current.target + ' · ' + unconfirmed.current.operation)}
+    action={uncertain && <Space wrap>
+      <Button disabled={busy || creationBusy || waitingState.checking} loading={waitingState.checking} onClick={reviewOperation}>核对操作结果</Button>
+      {waitingState.reviewFailed && <Popconfirm overlayClassName="document-action-confirm group-wait-confirm"
+        title="结束这次操作的等待？"
+        description={'原小组 #' + unconfirmed.current?.target + ' 的“' + unconfirmed.current?.operation + '”结果仍未知。这只解除当前标签的等待，不会重试、撤销或认定成功。'}
+        okText="结束等待" cancelText="继续保留" disabled={busy || creationBusy || waitingState.checking}
+        onOpenChange={open => { if (open) waitingConfirmation.current = unconfirmed.current }}
+        onConfirm={() => { const original = waitingConfirmation.current; waitingConfirmation.current = null; endWaiting(original) }}>
+        <Button disabled={busy || creationBusy || waitingState.checking}>结束本次等待</Button>
+      </Popconfirm>}
+    </Space>} />
+
   return <Layout className="app-shell">
     <WorkspaceHeader title="我的小组" guideSection="groups" />
     <main id="workspace-main" tabIndex={-1} className="content-wrap group-page" onFocusCapture={event => { feedbackAction.current = event.target }}>
@@ -352,19 +384,7 @@ export default function Groups() {
       {sessionError && <div ref={sessionFeedback}><Alert className="group-session-feedback" type="error" showIcon message={sessionError}
         description="已发送的操作可能已完成，请回到原账号重新读取核对；此页不会自动重试。"
         action={<Button onClick={relogin}>重新登录</Button>} /></div>}
-      {error && <Alert type={uncertain ? 'warning' : 'error'} showIcon message={error}
-        description={uncertain && unconfirmed.current && ('原小组 #' + unconfirmed.current.target + ' · ' + unconfirmed.current.operation)}
-        action={uncertain && <Space wrap>
-          <Button disabled={busy || creationBusy || waitingState.checking} loading={waitingState.checking} onClick={reviewOperation}>核对操作结果</Button>
-          {waitingState.reviewFailed && <Popconfirm overlayClassName="document-action-confirm group-wait-confirm"
-            title="结束这次操作的等待？"
-            description={'原小组 #' + unconfirmed.current?.target + ' 的“' + unconfirmed.current?.operation + '”结果仍未知。这只解除当前标签的等待，不会重试、撤销或认定成功。'}
-            okText="结束等待" cancelText="继续保留" disabled={busy || creationBusy || waitingState.checking}
-            onOpenChange={open => { if (open) waitingConfirmation.current = unconfirmed.current }}
-            onConfirm={() => { const original = waitingConfirmation.current; waitingConfirmation.current = null; endWaiting(original) }}>
-            <Button disabled={busy || creationBusy || waitingState.checking}>结束本次等待</Button>
-          </Popconfirm>}
-        </Space>} />}
+      {!inboxActionError && operationError}
       {endedWaiting && <Alert type="warning" showIcon message={'已结束本次等待，原小组 #' + endedWaiting.target + ' 的“' + endedWaiting.operation +
         '”结果仍未知。请自行查看原资料后，再决定是否重新操作；没有自动重试、撤销或认定成功。'} />}
       {notice && <Alert type={noticeType} showIcon message={notice} />}
@@ -373,26 +393,35 @@ export default function Groups() {
         disabled={Boolean(sessionError) || busy || uncertain || creating || Boolean(fields)} />
       <Card role="region" aria-label="收到的邀请" className={'group-section group-inbox-card' + (compactInbox ? ' group-inbox-empty' : '')}
         title={<div className="group-inbox-heading"><h2 id="group-invitations" className="workspace-detail-title" ref={inboxHeading} tabIndex={-1}>收到的邀请</h2>
-          {declineConfirmed && <span className="group-inbox-status" role="status">已拒绝邀请</span>}
-          {compactInbox && <span className="group-inbox-status">暂无待处理邀请</span>}</div>}
+          {invitationResult && !joinedGroup && <span className="group-inbox-status" role="status">{invitationResult.message}</span>}
+          {emptyInbox && <span className="group-inbox-status">暂无待处理邀请</span>}</div>}
         extra={<Button ref={inboxRefreshControl} disabled={busy} loading={inboxReading} aria-busy={inboxReading} aria-disabled={inboxReading || busy}
           onClick={() => { if (!inboxReading && !busy) setInboxRefresh(n => n + 1) }}>刷新邀请</Button>}>
-        {!compactInbox && <>
+        {inboxActionError && operationError}
+        {joinedGroup && <Space wrap className="group-inbox-result">
+          <Typography.Text role="status">已加入「{joinedGroup.name}」</Typography.Text>
+          <Button type="link" onClick={() => {
+            setInvitationResult(current => ({ ...current, group: null }))
+            openJoinedGroup(joinedGroup.id)
+          }}>查看成员</Button>
+        </Space>}
+        {!emptyInbox && <>
         {currentInboxError && <Alert type="error" showIcon message={currentInboxError}
           action={<Button disabled={inboxReading || busy} onClick={retryInbox}>重试邀请</Button>} />}
         <List rowKey="groupId" loading={{ spinning: inboxReading, tip: '正在加载…' }} dataSource={currentInbox?.list || []}
           locale={{ emptyText: !currentInbox ? '邀请暂不可用' : <ListEmptyState description="暂无待处理邀请" /> }}
           renderItem={invitation => {
-            const declining = decliningInvitation?.groupId === invitation.groupId
+            const pending = invitationDecision?.groupId === invitation.groupId
+            const accepting = pending && invitationDecision.accept
+            const declining = pending && !invitationDecision.accept
             return <List.Item actions={[
-              <Button key="accept" type="primary" disabled={!inboxReady} onClick={() => mutate(config =>
-                request.post('/groups/' + invitation.groupId + '/invitation', { accept: true, invitationVersion: invitation.invitationVersion }, config), '已加入小组',
-                () => { setDetailArrival(n => n + 1); choose(invitation.groupId, 1, false) }, { resource: 'inbox', target: invitation.groupId, operation: '接受邀请' })}>接受邀请</Button>,
+              <Button key="accept" type="primary" disabled={!inboxReady && !accepting} aria-disabled={!inboxReady || undefined}
+                aria-busy={accepting || undefined} onClick={event => decideInvitation(invitation, event, true)}>接受邀请</Button>,
               <Button key="decline" disabled={!inboxReady && !declining} aria-disabled={!inboxReady || undefined} aria-busy={declining || undefined}
-                onClick={event => declineInvitation(invitation, event)}>拒绝</Button>,
+                onClick={event => decideInvitation(invitation, event, false)}>拒绝</Button>,
             ]}><List.Item.Meta title={invitation.name} description={<>
               {invitation.inviterNickname}（{invitation.inviterUsername}）邀请你加入 · {invitation.createdAt}
-              {declining && <div role="status">正在拒绝邀请…</div>}
+              {pending && <div role="status">{accepting ? '正在接受邀请…' : '正在拒绝邀请…'}</div>}
             </>} /></List.Item>
           }} />
         {currentInbox?.total > SIZE && <Pagination current={inboxPage} total={currentInbox.total} pageSize={SIZE}

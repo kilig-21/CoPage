@@ -1524,6 +1524,135 @@ test('declining one group invitation reports progress and keeps the next invitat
   }
 })
 
+test('accepting a group invitation shows progress and respects later keyboard navigation', async ({ page, browser, request }, testInfo) => {
+  const invited = await createAccount(request)
+  const owner = await createAccount(request)
+  const ownerPage = await browser.newPage({ baseURL: process.env.COPAGE_E2E_FRONTEND_ORIGIN })
+  let token
+  try {
+    await login(ownerPage, owner)
+    token = await ownerPage.evaluate(() => localStorage.getItem('collab-token'))
+  } finally {
+    await ownerPage.close()
+  }
+  const authorization = { Authorization: `Bearer ${token}` }
+  const sendInvitation = async name => {
+    const response = await request.post(`${backend}/api/groups`, {
+      headers: { ...authorization, 'Idempotency-Key': randomUUID() }, data: { name, description: '整理这期采访和版面' },
+    })
+    const group = await response.json()
+    expect(group.code).toBe(0)
+    const sent = await request.post(`${backend}/api/groups/${group.data.id}/invitations`, {
+      headers: authorization, data: { username: invited.username },
+    })
+    expect((await sent.json()).code).toBe(0)
+    return url => url.pathname === `/api/groups/${group.data.id}/invitation`
+  }
+  const inbox = page.getByRole('region', { name: '收到的邀请' })
+  const heading = inbox.getByRole('heading', { name: '收到的邀请' })
+  const rowFor = name => inbox.getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) })
+  const review = inbox.getByRole('button', { name: '核对操作结果' })
+  const refresh = inbox.getByRole('button', { name: '刷新邀请' })
+  const openGroup = inbox.getByRole('button', { name: '查看成员' })
+  await login(page, invited)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    const immediateName = '校刊编务 ' + width
+    const deferredName = '采访统筹 ' + width
+    const immediateEndpoint = await sendInvitation(immediateName)
+    const deferredEndpoint = await sendInvitation(deferredName)
+    const firstRow = rowFor(immediateName)
+    const secondRow = rowFor(deferredName)
+    const firstAccept = firstRow.getByRole('button', { name: '接受邀请' })
+    const secondAccept = secondRow.getByRole('button', { name: '接受邀请' })
+    await page.goto('/groups#group-invitations')
+    await expect(secondRow).toBeVisible()
+    await expect(firstAccept).toBeEnabled()
+
+    await page.route(immediateEndpoint, route => route.fulfill({ status: 503, json: { code: 503, message: '暂未收到接受结果' } }), { times: 1 })
+    await firstAccept.press('Enter')
+    await expect(heading).toBeFocused()
+    await expect(inbox.getByRole('alert')).toContainText('操作结果未确认')
+    await expect(inbox.getByText('已加入小组', { exact: true })).toHaveCount(0)
+    await page.keyboard.press('Tab')
+    await expect(refresh).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(review).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(firstAccept).toBeEnabled()
+    await expect(secondAccept).toBeEnabled()
+    await expect(refresh).toBeFocused()
+
+    const held = Promise.withResolvers()
+    let acceptances = 0
+    await page.route(immediateEndpoint, async route => {
+      acceptances++
+      expect(route.request().postDataJSON().accept).toBe(true)
+      await held.promise
+      await route.continue()
+    })
+    const immediateDetail = page.getByRole('region', { name: immediateName, exact: true })
+    try {
+      await firstAccept.press('Enter')
+      const pending = firstRow.getByRole('status').filter({ hasText: '正在接受邀请' })
+      await expect(pending).toBeInViewport({ ratio: 1 })
+      await expect(firstAccept).toBeFocused()
+      await expect(firstAccept).toBeInViewport({ ratio: 1 })
+      await expect(firstAccept).toHaveAttribute('aria-busy', 'true')
+      await expect(secondRow.getByRole('status')).toHaveCount(0)
+      await page.keyboard.press('Enter')
+      await expect.poll(() => acceptances).toBe(1)
+      await page.screenshot({ path: testInfo.outputPath(`accept-pending-${width}.png`) })
+      const reply = page.waitForResponse(response => immediateEndpoint(new URL(response.url())) && response.request().method() === 'POST')
+      held.resolve()
+      expect((await (await reply).json()).code).toBe(0)
+      await expect(immediateDetail).toContainText('我的角色：成员')
+      await expect(immediateDetail.getByRole('heading', { name: immediateName })).toBeFocused()
+      await expect(firstRow).toHaveCount(0)
+      await expect(secondAccept).toBeEnabled()
+      expect(acceptances).toBe(1)
+    } finally {
+      held.resolve()
+      await page.unroute(immediateEndpoint)
+    }
+
+    const deferredHeld = Promise.withResolvers()
+    await page.route(deferredEndpoint, async route => {
+      await deferredHeld.promise
+      await route.continue()
+    })
+    const deferredDetail = page.getByRole('region', { name: deferredName, exact: true })
+    try {
+      await inbox.scrollIntoViewIfNeeded()
+      await secondAccept.press('Enter')
+      await expect(secondAccept).toHaveAttribute('aria-busy', 'true')
+      await page.keyboard.press('Shift+Tab')
+      const currentFocus = await page.evaluateHandle(() => document.activeElement)
+      expect(await currentFocus.evaluate(element => element.matches('header a, header button'))).toBe(true)
+      const reply = page.waitForResponse(response => deferredEndpoint(new URL(response.url())) && response.request().method() === 'POST')
+      deferredHeld.resolve()
+      expect((await (await reply).json()).code).toBe(0)
+      await expect(inbox.getByRole('status')).toHaveText('已加入「' + deferredName + '」')
+      await expect(inbox.getByText('暂无待处理邀请')).toBeVisible()
+      await expect(immediateDetail).toBeVisible()
+      await expect(deferredDetail).toHaveCount(0)
+      expect(await currentFocus.evaluate(element => element === document.activeElement)).toBe(true)
+      await currentFocus.dispose()
+    } finally {
+      deferredHeld.resolve()
+      await page.unroute(deferredEndpoint)
+    }
+    await openGroup.scrollIntoViewIfNeeded()
+    await expect(openGroup).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: testInfo.outputPath(`accept-confirmed-${width}.png`) })
+    await openGroup.press('Enter')
+    await expect(deferredDetail).toContainText('我的角色：成员')
+    await expect(deferredDetail.getByRole('heading', { name: deferredName })).toBeFocused()
+  }
+})
+
 test('project lists and selected documents load independently at desktop and narrow widths', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const name = '校园写作项目'
