@@ -1,14 +1,13 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from 'antd'
 import { Link } from 'react-router-dom'
 import { compactSnippetParts, snippetParts } from '../search/snippet'
 
 const COMPACT_EXCERPT_WIDTH = 420
 
-export default function SearchExcerpt({ snippet, title, documentId, descriptionId, passageHref }) {
+export default function SearchExcerpt({ snippet, title, documentId, descriptionId, passageHref, documentState, expanded, onToggle }) {
   const content = useRef(null)
   const contentId = useId()
-  const [expanded, setExpanded] = useState(false)
   const [compact, setCompact] = useState(false)
   const [overflows, setOverflows] = useState(false)
   const parts = useMemo(() => snippetParts(snippet), [snippet])
@@ -18,7 +17,6 @@ export default function SearchExcerpt({ snippet, title, documentId, descriptionI
   const canToggle = expanded || overflows
   const hasPassage = passageHref && parts.some(part => part.highlighted)
 
-  useEffect(() => { setExpanded(false) }, [snippet])
   useLayoutEffect(() => {
     const element = content.current
     if (!element) return undefined
@@ -43,12 +41,12 @@ export default function SearchExcerpt({ snippet, title, documentId, descriptionI
       {visibleParts.map((part, index) => part.highlighted ? <strong key={index}>{part.text}</strong> : part.text)}
     </div>
     {(hasPassage || canToggle) && <div className="search-excerpt-actions">
-      {hasPassage && <Link className="search-passage-link" to={passageHref} data-document-passage-id={documentId}
+      {hasPassage && <Link className="search-passage-link" to={passageHref} state={documentState} data-document-passage-id={documentId}
         aria-label={'在正文中定位：' + title} aria-describedby={descriptionId}>在正文中定位</Link>}
       {canToggle && <Button type="text" size="small" className="search-excerpt-toggle"
         aria-expanded={expanded} aria-controls={contentId} aria-describedby={descriptionId}
         aria-label={`${expanded ? '收起' : '展开'}“${title}”的正文摘要`}
-        onClick={() => setExpanded(value => !value)}>{expanded ? '收起摘要' : '展开摘要'}</Button>}
+        onClick={onToggle}>{expanded ? '收起摘要' : '展开摘要'}</Button>}
     </div>}
   </div>
 }

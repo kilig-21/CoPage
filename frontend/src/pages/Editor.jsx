@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { ArrowLeftOutlined, CloudOutlined, DownOutlined, EditOutlined, ExclamationCircleOutlined, FontSizeOutlined, LockOutlined, MoreOutlined, SearchOutlined, ShareAltOutlined } from '@ant-design/icons'
 import { Alert, App, Button, Dropdown, Layout, Modal, Popover, Space, Tag, Tooltip, Typography } from 'antd'
 import { useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom'
-import { documentHref, documentPassageQuery, documentReturn } from '../navigation/documents'
+import { documentHref, documentPassageQuery, documentReturn, documentReturnState } from '../navigation/documents'
 import useQuillCollab from '../editor/useQuillCollab'
 import useEditorStickyOffsets from '../editor/useEditorStickyOffsets'
 import { EDITOR_FORMAT_TOOLBAR_ID } from '../editor/toolbar'
@@ -259,7 +259,9 @@ export default function Editor() {
     queueMicrotask(() => trigger.current?.focus({ preventScroll: true }))
   }
   function returnToSource() {
-    navigate(returnTarget.path, { state: { returnDocumentId: docId, returnDocumentPassage: Boolean(passageQuery) } })
+    navigate(returnTarget.path, {
+      state: documentReturnState(docId, Boolean(passageQuery), returnTarget.path, location.state),
+    })
   }
   function retryOpeningDocument() {
     documentMain.current?.focus({ preventScroll: true })

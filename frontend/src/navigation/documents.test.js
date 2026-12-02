@@ -55,6 +55,9 @@ test('历史返回只匹配同一来源，正文定位与标题入口保持区�
     const opened = new URL(documentHref(26, source, { locatePassage }), origin)
     assert.deepEqual(documentHistoryReturn(opened, destination),
       { returnDocumentId: 26, returnDocumentPassage: locatePassage })
+    opened.state = { expandedSearchExcerptIds: [26, 31, -1, '35'] }
+    assert.deepEqual(documentHistoryReturn(opened, destination),
+      { returnDocumentId: 26, returnDocumentPassage: locatePassage, expandedSearchExcerptIds: [26, 31] })
     for (const other of ['/search?q=校刊&page=1#results', '/search?q=校刊&page=2', '/docs']) {
       assert.equal(documentHistoryReturn(opened, new URL(other, origin)), null)
     }

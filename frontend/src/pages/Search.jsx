@@ -4,7 +4,7 @@ import { Alert, Button, Input, Layout, List, Skeleton, Tag, Typography } from 'a
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { documentHref } from '../navigation/documents'
 import { focusWorkspaceRegion } from '../navigation/focusWorkspaceRegion'
-import useDocumentReturnFocus from '../navigation/useDocumentReturnFocus'
+import useDocumentReturnFocus, { useDocumentReturnTarget } from '../navigation/useDocumentReturnFocus'
 import { usePageRequest } from '../auth/PageSessionContext'
 import { requestFailureMessage } from '../api/requestError'
 import WorkspaceHeader from '../components/WorkspaceHeader'
@@ -18,12 +18,14 @@ const PAGE_SIZE = 10
 export default function Search() {
   const request = usePageRequest()
   const location = useLocation()
+  const returnTarget = useDocumentReturnTarget(location)
   const sourcePath = location.pathname + location.search + location.hash
   const [params, setParams] = useSearchParams()
   const query = (params.get('q') || '').trim()
   const rawPage = Number(params.get('page') || 1)
   const page = Number.isInteger(rawPage) && rawPage > 0 && rawPage <= 1000 ? rawPage : 1
   const [input, setInput] = useState(query)
+  const [excerptExpansion, setExcerptExpansion] = useState(null)
   const searchInput = useRef(null)
   const resultRegion = useRef(null)
   const [read, setRead] = useState(null)
@@ -40,6 +42,17 @@ export default function Search() {
   const error = validationError || (currentRead?.status === 'error' ? currentRead.error : '')
   const results = ready ? currentRead.list : []
   const total = ready ? currentRead.total : 0
+  const expandedIds = excerptExpansion?.locationKey === location.key ? excerptExpansion.ids
+    : Array.isArray(returnTarget?.expandedSearchExcerptIds) ? returnTarget.expandedSearchExcerptIds : []
+  const visibleExpandedIds = results.filter(item => expandedIds.includes(item.id)).map(item => item.id)
+  const documentState = visibleExpandedIds.length ? { expandedSearchExcerptIds: visibleExpandedIds } : undefined
+
+  function toggleExcerpt(id) {
+    setExcerptExpansion({
+      locationKey: location.key,
+      ids: expandedIds.includes(id) ? expandedIds.filter(value => value !== id) : [...expandedIds, id],
+    })
+  }
 
   const discardRead = useCallback(() => {
     const old = activeRequest.current
@@ -136,7 +149,7 @@ export default function Search() {
               ? item.ownerName.trim()
               : Number.isSafeInteger(item.ownerId) && item.ownerId > 0 ? `用户 #${item.ownerId}` : '暂不可用'
             return <List.Item className="search-result-item">
-              <h2 className="search-result-title"><Link to={documentHref(item.id, sourcePath)} data-document-id={item.id}
+              <h2 className="search-result-title"><Link to={documentHref(item.id, sourcePath)} state={documentState} data-document-id={item.id}
                 aria-label={item.title} aria-describedby={descriptionId}>
                 <span className="search-result-title-text">{searchTitleParts(item.title, query).map((part, index) =>
                   part.highlighted ? <mark key={index}>{part.text}</mark> : part.text)}</span>
@@ -149,6 +162,7 @@ export default function Search() {
                 <DocumentUpdatedAt value={item.updateTime} />
               </div>
               <SearchExcerpt snippet={item.snippet} title={item.title} documentId={item.id} descriptionId={descriptionId}
+                expanded={expandedIds.includes(item.id)} onToggle={() => toggleExcerpt(item.id)} documentState={documentState}
                 passageHref={documentHref(item.id, sourcePath, { locatePassage: true })} />
             </List.Item>
           }} />}

@@ -3835,6 +3835,106 @@ test('search locates a deep body passage and returns to the invoking result', as
   await expect(locate).toHaveCount(0)
 })
 
+test('expanded search excerpts survive both document return paths', async ({ page, request }, testInfo) => {
+  await login(page, await createAccount(request))
+  const marker = 'Salon' + fresh()
+  const alternate = 'Schedule' + fresh()
+  const docTitles = ['排班纪要', '场地交接']
+  const context = '整理下周活动场地，核对报名人数，确认志愿者轮班。'
+  const contextFor = keyword => context.repeat(3) + keyword + context.repeat(3)
+  for (const docTitle of docTitles) {
+    await page.goto('/home')
+    await createDocument(page)
+    await rename(page, docTitle)
+    await editor(page).click()
+    await page.keyboard.insertText([contextFor(marker), contextFor(alternate)].join('\n'))
+    await expect(editor(page)).toContainText(marker)
+    await expect(editor(page)).toContainText(alternate)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const input = page.getByRole('textbox', { name: '搜索标题和正文' })
+  const mainTitle = page.getByRole('link', { name: docTitles[0], exact: true })
+  const locate = page.getByRole('link', { name: '在正文中定位：' + docTitles[0], exact: true })
+  const rows = docTitles.map(docTitle => page.locator('.search-result-item').filter({
+    has: page.getByRole('link', { name: docTitle, exact: true }),
+  }))
+  const snippets = rows.map(row => row.locator('.search-result-snippet'))
+  const toggles = rows.map(row => row.getByRole('button', { name: /的正文摘要$/ }))
+  const query = '/search?' + new URLSearchParams({ q: marker })
+  await page.goto('/search')
+  await input.fill(marker)
+  await expect(async () => {
+    await input.press('Enter')
+    for (const snippet of snippets) await expect(snippet.locator('strong')).toHaveText(marker, { timeout: 1500 })
+  }).toPass({ timeout: 30_000, intervals: [500, 1000, 2000] })
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto(query)
+    for (const snippet of snippets) await expect(snippet.locator('strong')).toHaveText(marker)
+    if (width === 320) {
+      for (const toggle of toggles) {
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+        await toggle.press('Enter')
+        await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      }
+    }
+    const shownExcerpts = await Promise.all(snippets.map(snippet => snippet.textContent()))
+    const expectExcerpts = async () => {
+      for (const [index, snippet] of snippets.entries()) {
+        await expect(snippet).toHaveText(shownExcerpts[index])
+        if (width === 320) await expect(toggles[index]).toHaveAttribute('aria-expanded', 'true')
+      }
+    }
+    await locate.press('Enter')
+    await expect(page.getByRole('textbox', { name: '查找本文文字' })).toHaveValue(marker)
+    await page.getByRole('button', { name: '返回搜索结果' }).press('Enter')
+    await expect(locate).toBeFocused()
+    await expect(locate).toBeInViewport({ ratio: 1 })
+    await expectExcerpts()
+    await page.screenshot({ path: testInfo.outputPath(`excerpt-return-button-${width}.png`) })
+
+    await mainTitle.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await page.goBack()
+    await expect(mainTitle).toBeFocused()
+    await expect(mainTitle).toBeInViewport({ ratio: 1 })
+    await expectExcerpts()
+    await page.screenshot({ path: testInfo.outputPath(`excerpt-return-history-${width}.png`) })
+
+    await locate.press('Enter')
+    await expect(page.getByRole('textbox', { name: '查找本文文字' })).toHaveValue(marker)
+    const heldSearch = Promise.withResolvers()
+    const results = page.getByRole('region', { name: '搜索结果' })
+    await page.route(url => url.pathname === '/api/search' && url.searchParams.get('q') === marker, async route => {
+      await heldSearch.promise
+      await route.fulfill({ status: 503, json: { code: 503, message: '搜索暂时无法加载，请重试。' } })
+    }, { times: 1 })
+    try {
+      await page.getByRole('button', { name: '返回搜索结果' }).press('Enter')
+      await expect(results).toHaveAttribute('aria-busy', 'true')
+      await expect(rows[0]).toHaveCount(0)
+    } finally {
+      heldSearch.resolve()
+    }
+    const retry = results.getByRole('button', { name: '重试搜索' })
+    await expect(retry).toBeVisible()
+    await retry.press('Enter')
+    await expect(results).toBeFocused()
+    await expectExcerpts()
+
+    if (width === 320) {
+      await input.fill(alternate)
+      await input.press('Enter')
+      for (const [index, snippet] of snippets.entries()) {
+        await expect(snippet.locator('strong')).toHaveText(alternate)
+        await expect(toggles[index]).toHaveAttribute('aria-expanded', 'false')
+      }
+    }
+  }
+})
+
 test('keyboard pagination and retry resume at the search results', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))

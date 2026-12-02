@@ -43,12 +43,22 @@ export function documentReturn(search) {
   return requestedDocumentSource(search) || { path: '/docs', label: sources['/docs'] }
 }
 
+export function documentReturnState(documentId, passage, returnPath, openedState) {
+  const state = { returnDocumentId: documentId, returnDocumentPassage: passage }
+  const expanded = openedState?.expandedSearchExcerptIds
+  if (returnPath.split(/[?#]/, 1)[0] === '/search' && Array.isArray(expanded)) {
+    const ids = expanded.slice(0, 10).filter(id => Number.isSafeInteger(id) && id > 0)
+    if (ids.length) state.expandedSearchExcerptIds = ids
+  }
+  return state
+}
+
 export function documentHistoryReturn(previous, current) {
   const id = Number(/^\/docs\/([1-9]\d*)$/.exec(previous?.pathname)?.[1])
   if (!Number.isSafeInteger(id)) return null
   const source = requestedDocumentSource(previous.search)
   if (!source || source.path !== current.pathname + current.search + current.hash) return null
-  return { returnDocumentId: id, returnDocumentPassage: Boolean(documentPassageQuery(previous.search)) }
+  return documentReturnState(id, Boolean(documentPassageQuery(previous.search)), source.path, previous.state)
 }
 
 export function documentPassageQuery(search) {
