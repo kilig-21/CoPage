@@ -11,6 +11,7 @@ import PendingGroupCreations from '../components/PendingGroupCreations'
 import WorkspaceDetailCard from '../components/WorkspaceDetailCard'
 import { createGroupWaiting } from '../api/groupWaiting'
 import { createGroupSession, isGroupSessionFailure } from '../api/groupSession'
+import { focusWorkspaceRegion } from '../navigation/focusWorkspaceRegion'
 
 const roles = { owner: '创建者', admin: '管理员', member: '成员' }
 const options = [{ value: 'member', label: '成员' }, { value: 'admin', label: '管理员' }]
@@ -48,14 +49,7 @@ export default function Groups() {
   const inboxRefreshControl = useRef(null)
   useEffect(() => {
     if (location.hash !== '#group-invitations') return undefined
-    const frame = requestAnimationFrame(() => {
-      const target = inboxHeading.current
-      if (!target) return
-      const headerHeight = document.querySelector('.workspace-header')?.getBoundingClientRect().height || 0
-      const top = Math.max(0, window.scrollY + target.getBoundingClientRect().top - headerHeight - 16)
-      target.focus({ preventScroll: true })
-      window.scrollTo({ top, behavior: 'instant' })
-    })
+    const frame = requestAnimationFrame(() => focusWorkspaceRegion(inboxHeading.current))
     return () => cancelAnimationFrame(frame)
   }, [location.hash])
   const [session] = useState(() => {
@@ -82,6 +76,8 @@ export default function Groups() {
   const [inboxLoading, setInboxLoading] = useState(true)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailTarget, setDetailTarget] = useState(0)
+  const [decliningInvitation, setDecliningInvitation] = useState(null)
+  const [declineConfirmed, setDeclineConfirmed] = useState(false)
   const [error, setError] = useState('')
   const [groupError, setGroupError] = useState('')
   const [inboxError, setInboxError] = useState('')
@@ -293,6 +289,28 @@ export default function Groups() {
     setInboxRefresh(value => value + 1)
   }
 
+  async function declineInvitation(invitation, event) {
+    if (!inboxReady || mutation.current) return
+    const decision = { groupId: invitation.groupId }
+    const trigger = event.currentTarget
+    const returnToInbox = () => {
+      if (document.activeElement === trigger) focusWorkspaceRegion(inboxHeading.current)
+    }
+    setDecliningInvitation(decision)
+    try {
+      await mutate(config => request.post('/groups/' + invitation.groupId + '/invitation',
+        { accept: false, invitationVersion: invitation.invitationVersion }, config),
+        null, () => {
+          setDeclineConfirmed(true)
+          returnToInbox()
+        }, { resource: 'inbox', target: invitation.groupId, operation: '拒绝邀请' })
+    } finally {
+      const unresolved = unconfirmed.current
+      if (unresolved?.resource === 'inbox' && unresolved.target === decision.groupId) returnToInbox()
+      setDecliningInvitation(current => current === decision ? null : current)
+    }
+  }
+
   async function mutate(action, label, onSuccess, { resource = 'detail', keyword: submittedKeyword, required = resource, target = selected, operation = '修改小组资料' } = {}) {
     if (mutation.current || !(required === 'groups' ? groupsReady : required === 'inbox' ? inboxReady : detailReady)) return
     feedbackAction.current = document.activeElement
@@ -301,11 +319,13 @@ export default function Groups() {
     const controller = new AbortController()
     ++mutationEpoch.current
     mutation.current = controller; setBusy(true); setError(''); setNotice(''); setNoticeType('success')
+    setDeclineConfirmed(false)
     try {
       const result = await runSession(controller.signal, action)
       if (controller.signal.aborted) return
       assertSession(controller.signal)
-      setNotice(label); onSuccess?.(result.data); setRefresh(n => n + 1)
+      if (label) setNotice(label)
+      onSuccess?.(result.data); setRefresh(n => n + 1)
     } catch (failure) {
       if (!controller.signal.aborted && !isGroupSessionFailure(failure)) {
         const rejected = [400, 401, 403, 404].includes(failure?.code)
@@ -353,6 +373,7 @@ export default function Groups() {
         disabled={Boolean(sessionError) || busy || uncertain || creating || Boolean(fields)} />
       <Card role="region" aria-label="收到的邀请" className={'group-section group-inbox-card' + (compactInbox ? ' group-inbox-empty' : '')}
         title={<div className="group-inbox-heading"><h2 id="group-invitations" className="workspace-detail-title" ref={inboxHeading} tabIndex={-1}>收到的邀请</h2>
+          {declineConfirmed && <span className="group-inbox-status" role="status">已拒绝邀请</span>}
           {compactInbox && <span className="group-inbox-status">暂无待处理邀请</span>}</div>}
         extra={<Button ref={inboxRefreshControl} disabled={busy} loading={inboxReading} aria-busy={inboxReading} aria-disabled={inboxReading || busy}
           onClick={() => { if (!inboxReading && !busy) setInboxRefresh(n => n + 1) }}>刷新邀请</Button>}>
@@ -361,13 +382,19 @@ export default function Groups() {
           action={<Button disabled={inboxReading || busy} onClick={retryInbox}>重试邀请</Button>} />}
         <List rowKey="groupId" loading={{ spinning: inboxReading, tip: '正在加载…' }} dataSource={currentInbox?.list || []}
           locale={{ emptyText: !currentInbox ? '邀请暂不可用' : <ListEmptyState description="暂无待处理邀请" /> }}
-          renderItem={invitation => <List.Item actions={[
-            <Button key="accept" type="primary" disabled={!inboxReady} onClick={() => mutate(config =>
-              request.post('/groups/' + invitation.groupId + '/invitation', { accept: true, invitationVersion: invitation.invitationVersion }, config), '已加入小组',
-              () => { setDetailArrival(n => n + 1); choose(invitation.groupId, 1, false) }, { resource: 'inbox', target: invitation.groupId, operation: '接受邀请' })}>接受邀请</Button>,
-            <Button key="decline" disabled={!inboxReady} onClick={() => mutate(config =>
-              request.post('/groups/' + invitation.groupId + '/invitation', { accept: false, invitationVersion: invitation.invitationVersion }, config), '已拒绝邀请', undefined, { resource: 'inbox', target: invitation.groupId, operation: '拒绝邀请' })}>拒绝</Button>,
-          ]}><List.Item.Meta title={invitation.name} description={invitation.inviterNickname + '（' + invitation.inviterUsername + '）邀请你加入 · ' + invitation.createdAt} /></List.Item>} />
+          renderItem={invitation => {
+            const declining = decliningInvitation?.groupId === invitation.groupId
+            return <List.Item actions={[
+              <Button key="accept" type="primary" disabled={!inboxReady} onClick={() => mutate(config =>
+                request.post('/groups/' + invitation.groupId + '/invitation', { accept: true, invitationVersion: invitation.invitationVersion }, config), '已加入小组',
+                () => { setDetailArrival(n => n + 1); choose(invitation.groupId, 1, false) }, { resource: 'inbox', target: invitation.groupId, operation: '接受邀请' })}>接受邀请</Button>,
+              <Button key="decline" disabled={!inboxReady && !declining} aria-disabled={!inboxReady || undefined} aria-busy={declining || undefined}
+                onClick={event => declineInvitation(invitation, event)}>拒绝</Button>,
+            ]}><List.Item.Meta title={invitation.name} description={<>
+              {invitation.inviterNickname}（{invitation.inviterUsername}）邀请你加入 · {invitation.createdAt}
+              {declining && <div role="status">正在拒绝邀请…</div>}
+            </>} /></List.Item>
+          }} />
         {currentInbox?.total > SIZE && <Pagination current={inboxPage} total={currentInbox.total} pageSize={SIZE}
           showSizeChanger={false} disabled={inboxReading || busy} onChange={setInboxPage} />}
         </>}
