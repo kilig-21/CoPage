@@ -12,6 +12,49 @@ test('协同状态在已知和扩展值下都显示中文标签', () => {
   }
 })
 
+test('首次同步仅在版本吻合时保留已读取的快照，旧协议和后续同步可使用完整正文', () => {
+  const sent = []
+  const snapshots = []
+  const client = new CollabClient({ docId: 1, clientId: 'loaded', Delta,
+    onSync: content => { snapshots.push(content) } })
+  client.attachSocket({ send: message => { sent.push(message); return true } })
+  client.noteLoadedSnapshot(4)
+  client.join()
+  assert.equal(sent.at(-1).lastRevision, 4)
+  assert.equal(sent.at(-1).reuseSnapshot, true)
+  client.receive({ type: 'sync', docId: 1, syncId: client.syncId, fromRevision: 4, revision: 4, snapshotUnchanged: true })
+  assert.equal(client.state, 'ready')
+  assert.deepEqual(snapshots, [null])
+  client.disconnect()
+  client.join()
+  assert.equal(sent.at(-1).reuseSnapshot, undefined)
+  client.receive({ type: 'sync', docId: 1, syncId: client.syncId, fromRevision: 4, revision: 5,
+    content: { ops: [{ insert: '另一位编辑者\n' }] } })
+  assert.equal(client.state, 'ready')
+  assert.equal(client.revision, 5)
+  assert.deepEqual(snapshots.at(-1).ops, [{ insert: '另一位编辑者\n' }])
+  client.close()
+})
+
+test('旧服务端可在首次加入时发送快照，未经确认的简化同步保留当前正文', () => {
+  const snapshots = []
+  const client = new CollabClient({ docId: 1, clientId: 'old-server', Delta,
+    onSync: content => { snapshots.push(content) } })
+  client.attachSocket({ send: () => true })
+  client.noteLoadedSnapshot(4)
+  client.join()
+  client.receive({ type: 'sync', docId: 1, syncId: client.syncId, fromRevision: 4, revision: 4,
+    content: { ops: [{ insert: '当前正文\n' }] } })
+  assert.equal(client.state, 'ready')
+  assert.deepEqual(snapshots[0].ops, [{ insert: '当前正文\n' }])
+  client.disconnect()
+  client.join()
+  client.receive({ type: 'sync', docId: 1, syncId: client.syncId, fromRevision: 4, revision: 4, snapshotUnchanged: true })
+  assert.equal(client.state, 'blocked')
+  assert.equal(snapshots.length, 1)
+  client.close()
+})
+
 test('超过2000条的分批历史保留pending和buffer，直到完整验证才更新编辑器', () => {
   const editor = harness('long-offline')
   editor.local(new Delta().insert('A'))

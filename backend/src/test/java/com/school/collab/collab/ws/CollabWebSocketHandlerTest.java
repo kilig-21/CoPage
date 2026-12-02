@@ -165,6 +165,45 @@ class CollabWebSocketHandlerTest {
     }
 
     @Test
+    void joinOmitsContentOnlyForAnOptedInMatchingSnapshot() throws Exception {
+        for (long lastRevision : List.of(0L, 4L)) {
+            for (boolean reuseSnapshot : List.of(false, true)) {
+                reset(registry, sender);
+                var session = session();
+                var info = new WsSessionRegistry.SessionInfo("snapshot-session", session, 5L, "test-client", 2L, "testB");
+                when(session.isOpen()).thenReturn(true);
+                when(registry.current(session)).thenReturn(null, info, info);
+                when(documents.permissionFor(5L, 2L)).thenReturn(2);
+                when(revisions.joinState(eq(5L), eq(lastRevision), eq(2L), eq("test-client"), isNull(), any()))
+                        .thenAnswer(invocation -> {
+                            var state = new DocRevService.JoinState(4, new Delta().insert("已保存正文\n"),
+                                    true, List.of(), null);
+                            Consumer<DocRevService.JoinState> register = invocation.getArgument(5);
+                            register.accept(state);
+                            return state;
+                        });
+                var join = objectMapper.createObjectNode().put("type", "join").put("docId", 5L)
+                        .put("clientId", "test-client").put("lastRevision", lastRevision).put("syncId", "snapshot-sync");
+                if (reuseSnapshot) join.put("reuseSnapshot", true);
+
+                handler.handleTextMessage(session, new TextMessage(objectMapper.writeValueAsString(join)));
+
+                var response = ArgumentCaptor.forClass(JsonNode.class);
+                verify(sender).send(eq(session), response.capture());
+                JsonNode sync = response.getValue();
+                boolean expectedReuse = reuseSnapshot && lastRevision == 4;
+                assertEquals("sync", sync.path("type").asText());
+                assertEquals("snapshot-sync", sync.path("syncId").asText());
+                assertEquals(2, sync.path("permission").asInt());
+                assertEquals(lastRevision, sync.path("fromRevision").asLong());
+                assertEquals(4, sync.path("revision").asLong());
+                assertEquals(expectedReuse, sync.path("snapshotUnchanged").asBoolean());
+                assertEquals(!expectedReuse, sync.has("content"));
+            }
+        }
+    }
+
+    @Test
     void failedHistoryPageIsCorrelatedAndPendingReceiptUsesAuthenticatedIdentity() throws Exception {
         var session = session();
         when(registry.require(session)).thenReturn(new WsSessionRegistry.SessionInfo(

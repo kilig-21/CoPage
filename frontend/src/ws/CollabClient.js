@@ -23,6 +23,7 @@ export default class CollabClient {
     this.onError = onError
     this.onState = onState
     this.revision = 0
+    this.loadedSnapshotRevision = null
     this.pending = null
     this.buffer = null
     this.socket = null
@@ -41,6 +42,12 @@ export default class CollabClient {
     this.socket = socket
   }
 
+  noteLoadedSnapshot(revision) {
+    if (!Number.isSafeInteger(revision) || revision < 0) return
+    this.revision = revision
+    this.loadedSnapshotRevision = revision
+  }
+
   join() {
     if (this.state === 'blocked') return
     this.clearBusyRetry()
@@ -52,6 +59,7 @@ export default class CollabClient {
       type: 'join', docId: this.docId, clientId: this.clientId,
       lastRevision: this.revision, syncId: this.syncId,
     }
+    if (this.loadedSnapshotRevision === this.revision && !this.hasUnconfirmedChanges()) message.reuseSnapshot = true
     if (this.pending) {
       message.pendingOpId = this.pending.opId
       message.pendingBaseRevision = this.pending.baseRevision
@@ -146,6 +154,12 @@ export default class CollabClient {
       return
     }
     const hasLocalChanges = this.hasUnconfirmedChanges()
+    const snapshotUnchanged = message.snapshotUnchanged === true
+    if (snapshotUnchanged && (hasLocalChanges || this.loadedSnapshotRevision !== this.revision ||
+        message.fromRevision !== this.revision || message.revision !== this.revision)) {
+      this.block('无法确认已读取的正文版本，当前内容已保留，请重新打开文档')
+      return
+    }
     if (hasLocalChanges && message.historyPaged === true && message.historyComplete !== true) {
       if (message.fromRevision !== this.revision || message.revision <= this.revision) {
         this.block('分批恢复的版本边界无效，已保留本地内容'); return
@@ -195,8 +209,9 @@ export default class CollabClient {
       this.onSync?.(null, message)
     } else {
       this.revision = message.revision
-      this.onSync?.(new this.Delta(message.content), message)
+      this.onSync?.(snapshotUnchanged ? null : new this.Delta(message.content), message)
     }
+    this.loadedSnapshotRevision = null
     this.onUsers?.(message.users ?? [])
     this.finishSync()
   }

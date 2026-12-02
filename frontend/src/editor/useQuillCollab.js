@@ -771,6 +771,7 @@ export default function useQuillCollab(docId) {
             },
           }
         } else {
+          client.noteLoadedSnapshot(doc.revision)
           draftReady = true
           startSocket()
         }

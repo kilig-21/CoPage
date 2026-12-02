@@ -3214,17 +3214,57 @@ test('two accounts converge and recover a draft after losing the connection', as
   })
   await login(page, owner)
   const docId = await createDocument(page)
+  await append(page, 'Owner draft ')
   await grantEditor(page, request, docId, member.username)
   const peerContext = await browser.newContext({ baseURL: new URL(page.url()).origin })
+  const heldJoin = Promise.withResolvers()
+  const firstJoin = Promise.withResolvers()
+  const firstSync = Promise.withResolvers()
+  const unchangedSync = Promise.withResolvers()
   try {
     const peer = await peerContext.newPage()
     await login(peer, member)
+    await peer.routeWebSocket('**/ws/collab', downstream => {
+      const upstream = downstream.connectToServer()
+      downstream.onMessage(async frame => {
+        const message = JSON.parse(frame)
+        if (message.type === 'join') {
+          firstJoin.resolve(message)
+          await heldJoin.promise
+        }
+        upstream.send(frame)
+      })
+      upstream.onMessage(frame => {
+        const message = JSON.parse(frame)
+        if (message.type === 'sync') {
+          firstSync.resolve(message)
+          if (message.snapshotUnchanged === true) unchangedSync.resolve(message)
+        }
+        downstream.send(frame)
+      })
+    })
     await peer.goto(`/docs/${docId}`)
+    await expect(editor(peer)).toHaveText('Owner draft')
+    await expect(editor(peer)).toHaveAttribute('contenteditable', 'false')
+    const join = await firstJoin.promise
+    expect(join.reuseSnapshot).toBe(true)
+    expect(join.lastRevision).toBeGreaterThan(0)
+    await append(page, 'Join edit ')
+    heldJoin.resolve()
+    const sync = await firstSync.promise
+    expect(sync.revision).toBeGreaterThan(join.lastRevision)
+    expect(sync.content.ops).toEqual([{ insert: 'Owner draft Join edit \n' }])
+    await expect(editor(peer)).toHaveText('Owner draft Join edit')
     await expect(saved(peer)).toHaveText('所有修改已保存')
     await append(page, 'Owner edit ')
-    await expect(editor(peer)).toHaveText('Owner edit')
+    await expect(editor(peer)).toHaveText('Owner draft Join edit Owner edit')
     await append(peer, 'Member edit ')
-    await expect(editor(page)).toHaveText('Owner edit Member edit')
+    await expect(editor(page)).toHaveText('Owner draft Join edit Owner edit Member edit')
+    await peer.reload()
+    await expect(editor(peer)).toHaveAttribute('contenteditable', 'true')
+    await expect(editor(peer)).toHaveText('Owner draft Join edit Owner edit Member edit')
+    const unchanged = await unchangedSync.promise
+    expect(unchanged.content).toBeUndefined()
 
     holdOperation = true
     await append(page, 'Recovered edit', { acknowledge: false })
@@ -3260,13 +3300,14 @@ test('two accounts converge and recover a draft after losing the connection', as
     await expect(discard).toBeFocused()
     await choice.getByRole('button', { name: '恢复草稿并同步' }).click()
     await expect(saved(recovered)).toHaveText('所有修改已保存')
-    const expected = 'Owner edit Member edit Recovered edit'
+    const expected = 'Owner draft Join edit Owner edit Member edit Recovered edit'
     await expect(editor(recovered)).toHaveText(expected)
     await expect(editor(peer)).toHaveText(expected)
     await recovered.goto('/home')
     await expect(recovered.locator('.cp-workbench-tools').getByRole('button', { name: '查看本地草稿' })).toBeVisible()
     await expect(draftReminder).toBeHidden()
   } finally {
+    heldJoin.resolve()
     await peerContext.close()
   }
 })

@@ -153,7 +153,11 @@ public class CollabWebSocketHandler extends TextWebSocketHandler {
                 .put("fromRevision", lastRevision).put("revision", state.revision())
                 .put("historyComplete", state.historyComplete()).put("historyPaged", state.historyPaged());
         if (syncId != null) sync.put("syncId", syncId);
-        sync.set("content", objectMapper.valueToTree(state.content()));
+        if (pending == null && lastRevision == state.revision() && payload.path("reuseSnapshot").booleanValue()) {
+            sync.put("snapshotUnchanged", true);
+        } else {
+            sync.set("content", objectMapper.valueToTree(state.content()));
+        }
         sync.set("pendingCommittedRevision", objectMapper.valueToTree(state.pendingCommittedRevision()));
         CollabMessages.appendHistory(objectMapper, sync, state.history());
         sync.set("users", objectMapper.valueToTree(presence.users(docId)));
