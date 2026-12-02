@@ -4,9 +4,26 @@ import { focusDialogControl, useDialogEscapeFallback } from './dialogFocus'
 import { readDocumentHeadings } from '../editor/documentHeadings'
 
 function readHeadings(editor, identity) {
-  return readDocumentHeadings(editor).map(({ element, label, level }) => {
+  const headings = readDocumentHeadings(editor).map(heading => {
+    const displayLabel = heading.label || '未命名章节'
+    return { ...heading, displayLabel, matchKey: displayLabel.normalize('NFC') }
+  })
+  const totals = new Map()
+  for (const { matchKey } of headings) totals.set(matchKey, (totals.get(matchKey) ?? 0) + 1)
+  const seen = new Map()
+  const ancestors = []
+  return headings.map(({ element, label, displayLabel, matchKey, level }) => {
+    while (ancestors.at(-1)?.level >= level) ancestors.pop()
+    let context = ''
+    if (totals.get(matchKey) > 1) {
+      const ordinal = (seen.get(matchKey) ?? 0) + 1
+      seen.set(matchKey, ordinal)
+      const parent = ancestors.at(-1)?.label
+      context = parent ? `${parent} · 第 ${ordinal} 处` : `第 ${ordinal} 处`
+    }
+    if (label) ancestors.push({ label, level })
     if (!identity.nodes.has(element)) identity.nodes.set(element, ++identity.nextId)
-    return { element, label: label || '未命名章节', level, id: identity.nodes.get(element) }
+    return { element, label: displayLabel, level, context, id: identity.nodes.get(element) }
   })
 }
 
@@ -30,8 +47,10 @@ export default function DocumentOutline({ editorHostRef, editable, triggerRef, o
       if (listRef.current?.contains(active) && !next.some(entry => entry.id === Number(active.dataset.outlineId))) {
         restoreIndex.current = Array.from(listRef.current.querySelectorAll('button')).indexOf(active)
       }
-      setEntries(previous => previous.length === next.length &&
-        previous.every((entry, index) => entry.id === next[index].id && entry.label === next[index].label) ? previous : next)
+      setEntries(previous => previous.length === next.length && previous.every((entry, index) => {
+        const updated = next[index]
+        return entry.id === updated.id && entry.label === updated.label && entry.level === updated.level && entry.context === updated.context
+      }) ? previous : next)
     }
     refresh()
     const observer = new MutationObserver(() => {
@@ -61,11 +80,12 @@ export default function DocumentOutline({ editorHostRef, editable, triggerRef, o
     footer={<Button ref={closeButton} onClick={onClose}>关闭目录</Button>}>
     {entries.length ? <nav aria-label="正文章节">
       <ol className="document-outline-list" ref={listRef}>
-        {entries.map(({ element, id, label, level }, index) => <li key={id}>
+        {entries.map(({ element, id, label, level, context }, index) => <li key={id}>
           <button ref={index === 0 ? firstButton : undefined} type="button" className="document-outline-entry"
             style={{ '--outline-depth': Math.min(level - shallowest, 3) }}
             data-outline-id={id} aria-description={`${level} 级标题`}
-            onClick={() => onSelect(element)}>{label}</button>
+            onClick={() => onSelect(element)}><span>{label}</span>
+            {context && <span className="document-outline-context">{context}</span>}</button>
         </li>)}
       </ol>
     </nav> : <p className="document-outline-empty">{editable

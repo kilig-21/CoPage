@@ -2706,7 +2706,7 @@ test('Tab reaches the visible link preview actions without changing the document
   }
 })
 
-test('the document outline navigates by headings without editing the document', async ({ page, request }) => {
+test('the document outline distinguishes repeated headings and navigates without editing', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
   const headers = { Authorization: `Bearer ${token}` }
@@ -2715,14 +2715,21 @@ test('the document outline navigates by headings without editing the document', 
     { insert: name }, { insert: '\n', attributes: { header: index === 0 || index === 3 ? 1 : index + 1 } },
     { insert: '请确认签到、场地安排及资料交接。\n'.repeat(12) },
   ])
-  const response = await request.post(`${backend}/api/doc/import`, {
-    headers: { ...headers, 'Idempotency-Key': randomUUID() },
-    multipart: { file: { name: '目录.copage.json', mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify({ format: 'copage', version: 1, title: '活动手册', content: { ops } })) } },
-  })
-  const imported = await response.json()
-  expect(imported.code).toBe(0)
-  const documentPath = `/docs/${imported.data.id}`
+  async function importOutline(title, ops) {
+    const response = await request.post(`${backend}/api/doc/import`, {
+      headers: { ...headers, 'Idempotency-Key': randomUUID() },
+      multipart: { file: { name: '目录.copage.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({ format: 'copage', version: 1, title, content: { ops } })) } },
+    })
+    const imported = await response.json()
+    expect(imported.code).toBe(0)
+    return imported.data.id
+  }
+  const documentId = await importOutline('活动手册', ops)
+  const repeated = [['校刊采访', 1], ['审阅清单', 2], ['资料归档', 1], ['审阅清单', 2], ['审阅清单', 2]]
+  const repeatedOps = repeated.flatMap(([label, header]) => [{ insert: label }, { insert: '\n', attributes: { header } },
+    { insert: '请对照校刊要求，核对引文和记录。\n'.repeat(8) }])
+  const repeatedDocumentId = await importOutline('校刊手册', repeatedOps)
   const dialog = page.getByRole('dialog', { name: '文档目录' })
   const more = page.getByRole('button', { name: '更多文档操作' })
   async function openOutline() {
@@ -2731,9 +2738,10 @@ test('the document outline navigates by headings without editing the document', 
     await expect(dialog).toBeVisible()
   }
 
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: width === 320 ? 480 : 850 })
-    await page.goto(documentPath)
+    await page.goto(`/docs/${documentId}`)
     await expect(saved(page)).toHaveText('所有修改已保存')
     await openOutline()
     const first = dialog.getByRole('button', { name: headings[0], exact: true })
@@ -2756,8 +2764,31 @@ test('the document outline navigates by headings without editing the document', 
     expect(await target.evaluate(element => element.getBoundingClientRect().top)).toBeGreaterThan(
       await page.locator('.editor-status-row').evaluate(element => element.getBoundingClientRect().bottom),
     )
-    const stored = await request.get(`${backend}/api/doc/${imported.data.id}`, { headers })
+    const stored = await request.get(`${backend}/api/doc/${documentId}`, { headers })
     expect((await stored.json()).data.revision).toBe(0)
+
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    await page.goto(`/docs/${repeatedDocumentId}`)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    const expectedEntries = ['审阅清单 校刊采访 · 第 1 处', '审阅清单 资料归档 · 第 2 处', '审阅清单 资料归档 · 第 3 处']
+    for (const [index, tabCount] of [1, 3, 4].entries()) {
+      await openOutline()
+      await expect(dialog.getByRole('button', { name: '校刊采访', exact: true })).toBeFocused()
+      await expect(dialog.getByRole('button', { name: '资料归档', exact: true })).toBeVisible()
+      for (let tab = 0; tab < tabCount; tab++) await page.keyboard.press('Tab')
+      const entry = dialog.getByRole('button', { name: expectedEntries[index], exact: true })
+      await expect(entry).toBeFocused()
+      await expect(entry).toHaveAccessibleDescription('2 级标题')
+      if (index === 0) await page.screenshot({ path: testInfo.outputPath(`duplicate-outline-after-${width}.png`) })
+      await page.keyboard.press('Enter')
+      await expect(dialog).toHaveCount(0)
+      await expect(editor(page)).toBeFocused()
+      const destination = editor(page).getByRole('heading', { name: '审阅清单', exact: true }).nth(index)
+      await expect.poll(() => destination.evaluate(element => element.contains(document.getSelection()?.anchorNode))).toBe(true)
+      await expect(destination).toBeInViewport({ ratio: 1 })
+    }
+    const repeatedDocument = await request.get(`${backend}/api/doc/${repeatedDocumentId}`, { headers })
+    expect((await repeatedDocument.json()).data.revision).toBe(0)
   }
 
   await page.goto('/home')
