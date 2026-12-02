@@ -10,7 +10,7 @@ import { IMAGE_ACCEPT, createImageInsertion, finishImageInsertion, imageValidati
 import RemoteCursorLayer from './RemoteCursorLayer'
 import { DOCUMENT_FORMATS } from './formats'
 import { configureEditorToolbar } from './toolbar'
-import { configureLinkEditor, normalizePastedLinks } from './links'
+import { configureLinkEditor, editDocumentLinkShortcut, normalizePastedLinks } from './links'
 import { clipboardPasteError, configureClipboardImages } from './clipboardImages'
 import { createCompositionInbox } from './compositionInbox'
 import { createEditCapacityGuard } from './editCapacityGuard'
@@ -115,6 +115,7 @@ export default function useQuillCollab(docId) {
       placeholder: '正在加载文档…',
       modules: {
         history: { userOnly: true },
+        keyboard: { bindings: { editDocumentLink: editDocumentLinkShortcut } },
         uploader: {
           mimetypes: IMAGE_ACCEPT.split(','),
           handler: (range, files) => { void uploadImageFiles(range, files) },

@@ -42,6 +42,26 @@ export function transformLinkSelection(range, delta) {
   return { index, length: Math.max(0, end - index) }
 }
 
+export const editDocumentLinkShortcut = {
+  key: 'k',
+  shortKey: true,
+  handler(range, { format }) {
+    const { quill } = this
+    if (!quill.isEnabled()) return false
+    const Link = quill.constructor.import('formats/link')
+    const [link, offset] = quill.scroll.descendant(Link, range.index)
+    const tooltip = quill.theme.tooltip
+    if (link && offset + range.length <= link.length()) {
+      const linkRange = { index: range.index - offset, length: link.length() }
+      tooltip.edit('link', Link.formats(link.domNode), linkRange)
+      return false
+    }
+    if (range.length && typeof format.link === 'string') tooltip.edit('link', format.link, range)
+    // Snow's later binding removes link formatting when the selection has a link format.
+    return !format.link
+  },
+}
+
 export function configureLinkEditor(quill) {
   const tooltip = quill.theme.tooltip
   const input = tooltip.textbox
@@ -69,11 +89,11 @@ export function configureLinkEditor(quill) {
   const cancel = tooltip.cancel.bind(tooltip)
   tooltip.show = () => { editingRange = null; clearError(); return show() }
   tooltip.cancel = () => { editingRange = null; clearError(); return cancel() }
-  tooltip.edit = (...args) => {
-    const range = tooltip.linkRange ?? quill.getSelection() ?? quill.selection.savedRange
+  tooltip.edit = (mode, preview, targetRange) => {
+    const range = targetRange ?? tooltip.linkRange ?? quill.getSelection() ?? quill.selection.savedRange
     editingRange = range ? { index: range.index, length: range.length } : null
     clearError()
-    return edit(...args)
+    return edit(mode, preview)
   }
   tooltip.save = () => {
     const isLink = tooltip.root.getAttribute('data-mode') === 'link'
