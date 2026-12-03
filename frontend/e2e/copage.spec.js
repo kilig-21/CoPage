@@ -3979,7 +3979,7 @@ test('revision gaps and a missed final broadcast catch up on the same socket', a
   }
 })
 
-test('a slow history preview lets the reader keep navigating the drawer', async ({ page, request }) => {
+test('history list and preview reads keep the reader navigating the drawer', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
   const firstLine = '下周值班安排已确认。'
@@ -3997,6 +3997,7 @@ test('a slow history preview lets the reader keep navigating the drawer', async 
   const version = drawer.getByRole('button', { name: '查看版本 0', exact: true })
   const refresh = drawer.getByRole('button', { name: '刷新列表' })
   const preview = drawer.getByRole('region', { name: '版本 0 预览' })
+  const historyPath = url => url.pathname === `/api/doc/${id}/history`
   const previewPath = url => url.pathname === `/api/doc/${id}/history/0`
 
   for (const [width, height, reducedMotion] of [[1280, 850, 'no-preference'], [320, 640, 'reduce']]) {
@@ -4004,7 +4005,67 @@ test('a slow history preview lets the reader keep navigating the drawer', async 
     await page.emulateMedia({ reducedMotion })
     await page.goto('/docs/' + id)
     await expect(saved(page)).toHaveText('所有修改已保存')
-    await tool(page, '历史版本')
+    const failList = Promise.withResolvers()
+    const recoverList = Promise.withResolvers()
+    const listStatus = drawer.getByRole('status').filter({ hasText: '正在读取历史版本…' })
+    const firstError = drawer.getByRole('alert').filter({ hasText: '历史版本未能读取' })
+    let listReads = 0
+    await page.route(historyPath, async route => {
+      listReads += 1
+      if (listReads === 1) {
+        await failList.promise
+        await route.fulfill({ status: 503, json: { code: 503, message: '服务暂不可用，请稍后重试。' } })
+      } else {
+        await recoverList.promise
+        await route.continue()
+      }
+    })
+    try {
+      await page.getByRole('button', { name: '更多文档操作' }).press('Enter')
+      await page.getByRole('menuitem', { name: '历史版本' }).press('Enter')
+      await expect(listStatus).toBeVisible()
+      await expect.poll(async () => Math.round((await drawer.boundingBox())?.x ?? -1)).toBe(Math.max(0, width - 720))
+      await expect(drawer.getByText('暂无数据')).toHaveCount(0)
+      failList.resolve()
+      await expect(firstError).toContainText('服务暂不可用')
+      await expect(drawer.getByText('暂无数据')).toHaveCount(0)
+      await expect(refresh).toBeInViewport({ ratio: 1 })
+      await refresh.focus()
+      await page.screenshot({ path: testInfo.outputPath(`history-read-error-after-${width}.png`) })
+      await page.keyboard.press('Enter')
+      await expect(listStatus).toBeVisible()
+      await expect(refresh).toBeDisabled()
+      await expect(refresh).toBeFocused()
+      await page.screenshot({ path: testInfo.outputPath(`history-read-wait-after-${width}.png`) })
+      recoverList.resolve()
+      await expect(refresh).toBeEnabled()
+      await expect(refresh).toBeFocused()
+      await expect(version).toBeEnabled()
+      await page.keyboard.press('Shift+Tab')
+      await expect(version).toBeFocused()
+      expect(listReads).toBe(2)
+    } finally {
+      failList.resolve()
+      recoverList.resolve()
+      await page.unroute(historyPath)
+    }
+
+    const deferredList = Promise.withResolvers()
+    await page.route(historyPath, async route => {
+      await deferredList.promise
+      await route.continue()
+    }, { times: 1 })
+    try {
+      await refresh.press('Enter')
+      await expect(listStatus).toBeVisible()
+      const close = drawer.getByRole('button', { name: 'Close' })
+      await close.focus()
+      deferredList.resolve()
+      await expect(version).toBeEnabled()
+      await expect(close).toBeFocused()
+    } finally {
+      deferredList.resolve()
+    }
     await expect(version).toBeEnabled()
     for (const failed of [false, true]) {
       const held = Promise.withResolvers()

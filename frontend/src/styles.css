@@ -257,6 +257,9 @@ body { margin: 0; min-width: 0; }
   padding: var(--cp-space-3); border: 1px solid var(--cp-line); color: var(--cp-muted);
 }
 .history-version-list { max-height: 40vh; overflow-y: auto; margin: 16px 0; }
+.history-list-read-error { margin-block-end: var(--cp-space-3); }
+.history-list-status:not(:empty) { display: flex; align-items: center; gap: var(--cp-space-2); margin-block-end: var(--cp-space-3); color: var(--cp-muted); }
+.history-list-refresh.ant-btn[aria-disabled="true"] { color: var(--cp-muted); cursor: not-allowed; }
 .history-preview { margin-top: 20px; scroll-margin-top: 16px; }
 .history-preview:focus-visible { outline: 2px solid #2563eb; outline-offset: 4px; }
 .history-drawer .ant-drawer-content-wrapper { max-width: 100vw; }

@@ -26,6 +26,7 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
   const restoreFeedbackRegion = useRef(null)
   const [name, setName] = useState('')
   const [loading, setLoading] = useState(false)
+  const [listError, setListError] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -101,7 +102,7 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
     const controller = beginRequest()
     if (!controller) return
     listRequest.current = controller
-    setLoading(true)
+    setLoading(true); setListError('')
     try {
       const response = await request.get(base, { params: before == null ? {} : { beforeRevision: before }, ...restoreConfig(controller.context, controller.signal) })
       if (!isLive(controller)) return
@@ -113,14 +114,14 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
         if (isLive(controller)) setRetention(policy.data)
       }
       if (isLive(controller)) setError('')
-    } catch (ex) { if (isLive(controller)) setError(ex.message || '历史加载失败') }
+    } catch (ex) { if (isLive(controller)) setListError(ex.message || '请刷新列表重试。') }
     finally {
       requests.current.delete(controller)
       if (listRequest.current === controller) {
         listRequest.current = null
         if (alive.current) {
           setLoading(false)
-          if (!isLive(controller)) setError('当前账号暂时无法核对，请恢复账号读取后刷新历史列表。')
+          if (!isLive(controller)) setListError('当前账号暂时无法核对，请恢复账号读取后刷新历史列表。')
         }
       }
     }
@@ -131,7 +132,7 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
     alive.current = true
     historyContext.current = null; previewContext.current = null
     setHistory(null); setVersions([]); setPreviewSelection(null); setPreview(null); setPreviewLoading(false)
-    setPreviewError(''); setRetention(null); setBusy(false); setLoading(false); setError(''); setNotice(''); setName('')
+    setPreviewError(''); setRetention(null); setBusy(false); setLoading(false); setListError(''); setError(''); setNotice(''); setName('')
     load()
     return () => {
       alive.current = false
@@ -219,6 +220,11 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
     <Typography.Paragraph>查看已保存的版本。恢复会生成新版本，旧记录仍保留；重要版本会在普通历史清理后继续保留。</Typography.Paragraph>
     {error && <Alert type="warning" showIcon message={error} />}
     {notice && <Alert type="success" showIcon message={notice} />}
+    {listError && <Alert className="history-list-read-error" type="warning" showIcon
+      message={history ? '历史资料未能完整读取' : '历史版本未能读取'} description={listError} />}
+    <div className="history-list-status" role="status">
+      {loading && <><Spin size="small" /> 正在读取历史版本…</>}
+    </div>
     {!(history && selected != null) && restoreFeedback}
     {history && <Typography.Paragraph type="secondary">当前版本：{history.currentRevision}；连续历史从版本 {history.minimumRevision} 开始。</Typography.Paragraph>}
     {retention && <Alert type="info" showIcon message={retention.protectedDocument ? '该文档受保护，不清理历史' :
@@ -231,7 +237,7 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
       title:'清理超过保留范围的普通历史？',content:`版本 ${retention.proposedMinimumRevision} 之前的普通历史将不可恢复；重要版本和当前正文保留。`,
       okText:'确认清理',cancelText:'取消',onOk:() => compact(context),
     })}}>清理过期历史</Button>}
-    <div className="history-version-list"><Spin spinning={loading}>
+    {history && <div className="history-version-list" aria-busy={loading}>
       <List rowKey="revision" dataSource={rows} renderItem={v => <List.Item actions={[
         <Button key="view" disabled={writing || loading} onClick={() => choose(v.revision)}>查看版本 {v.revision}</Button>,
       ]}>
@@ -240,9 +246,10 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
           {named.some(n => n.revision === v.revision) && <Tag color="blue">重要版本</Tag>}
         </Space>
       </List.Item>} />
-    </Spin></div>
+    </div>}
     <Space wrap>
-      <Button disabled={loading || writing} onClick={() => load()}>刷新列表</Button>
+      <Button className="history-list-refresh" aria-disabled={loading || writing}
+        onClick={() => { if (!loading && !writing) load() }}>刷新列表</Button>
       {history?.nextBeforeRevision != null && <Button disabled={loading || writing} onClick={() => load(history.nextBeforeRevision)}>加载更早版本</Button>}
     </Space>
     {history && selected != null && <section ref={previewRegion} className="history-preview" tabIndex={-1} aria-label={`版本 ${selected} 预览`}>
