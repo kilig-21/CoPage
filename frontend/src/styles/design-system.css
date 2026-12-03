@@ -156,6 +156,7 @@ body .ant-list .ant-list-empty-text { color: var(--cp-muted); }
 .auth-card .ant-form-item-label > label { font-weight: 500; }
 .auth-card .ant-input, .auth-card .ant-input-affix-wrapper { min-height: 44px; }
 .auth-card .ant-input-affix-wrapper .ant-input { min-height: 0; }
+.auth-card .ant-input-affix-wrapper:has(input:focus-visible) { outline: 2px solid var(--cp-accent); outline-offset: 2px; }
 .auth-card .ant-btn-primary { min-height: 44px; }
 .auth-card .ant-alert { margin: 16px 0; }
 .auth-card .ant-btn-link { margin-top: 10px; padding-inline: 4px; }

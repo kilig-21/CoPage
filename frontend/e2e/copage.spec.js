@@ -79,10 +79,54 @@ async function grantEditor(page, request, documentId, username) {
   expect((await reply.json()).code).toBe(0)
 }
 
-test('login, logout, and protected route redirect', async ({ page, request }) => {
-  await login(page, await createAccount(request))
-  await page.getByRole('button', { name: '退出账号' }).click()
-  await expect(page).toHaveURL(/\/login(?:\?|$)/)
+test('registration leads to the login password and protected routes still require an account', async ({ page }, testInfo) => {
+  const register = url => url.pathname === '/api/auth/register'
+  const usernameField = page.getByLabel('用户名')
+  const passwordField = page.getByLabel('密码', { exact: true })
+  const confirmation = page.getByLabel('确认密码', { exact: true })
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto(`/login?registration-check=${width}`)
+    const username = 'e2e' + fresh()
+    const password = `CopageFixture-${randomBytes(20).toString('hex')}-Aa9!`
+    await page.getByRole('button', { name: '没有账号？注册' }).press('Enter')
+    await usernameField.fill(username)
+    await passwordField.fill(password)
+    await confirmation.fill(password)
+
+    const rejected = Promise.withResolvers()
+    await page.route(register, async route => {
+      await rejected.promise
+      await route.fulfill({ status: 400, json: { code: 400, message: '用户名已被使用' } })
+    }, { times: 1 })
+    try {
+      await confirmation.press('Enter')
+      await expect(usernameField).toBeDisabled()
+      await expect(page.getByRole('button', { name: '注册账号' })).toBeVisible()
+    } finally {
+      rejected.resolve()
+    }
+    await expect(page.getByRole('alert').filter({ hasText: '用户名已被使用' })).toBeVisible()
+    await expect(confirmation).toBeEnabled()
+    await expect(usernameField).toHaveValue(username)
+    await expect(page.getByText('注册成功，请用新账号登录')).toHaveCount(0)
+
+    const reply = page.waitForResponse(response => register(new URL(response.url())))
+    await confirmation.press('Enter')
+    expect((await reply).ok()).toBe(true)
+    await expect(page.getByText('注册成功，请用新账号登录')).toBeVisible()
+    await expect(usernameField).toHaveValue(username)
+    await expect(passwordField).toBeEmpty()
+    await expect(passwordField).toBeFocused()
+    await expect(passwordField).toBeInViewport({ ratio: 1 })
+    await expect(passwordField.locator('..')).toHaveCSS('outline-style', 'solid')
+    await page.screenshot({ path: testInfo.outputPath(`register-after-${width}.png`) })
+    await page.keyboard.insertText(password)
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/home$/)
+    await page.getByRole('button', { name: '退出账号' }).click()
+    await expect(page).toHaveURL(/\/login(?:\?|$)/)
+  }
   await page.goto('/docs')
   await expect(page).toHaveURL(/\/login(?:\?|$)/)
   await expect(page.getByLabel('用户名')).toBeVisible()

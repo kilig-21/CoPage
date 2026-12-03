@@ -18,6 +18,8 @@ export default function Login() {
   const [showGuide, setShowGuide] = useState(false)
   const guideTrigger = useRef(null)
   const submitButton = useRef(null)
+  const passwordInput = useRef(null)
+  const focusPasswordAfterRegistration = useRef(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -25,6 +27,11 @@ export default function Login() {
   const [registrationUncertain, setRegistrationUncertain] = useState(false)
   const requestControllerRef = useRef(null)
   useEffect(() => () => requestControllerRef.current?.abort(), [])
+  useEffect(() => {
+    if (registering || submitting || !focusPasswordAfterRegistration.current) return
+    focusPasswordAfterRegistration.current = false
+    passwordInput.current?.focus()
+  }, [registering, submitting])
 
   async function onFinish(values) {
     if (requestControllerRef.current) return
@@ -44,6 +51,7 @@ export default function Login() {
         const response = await request.post('/auth/register', payload, { signal: controller.signal })
         if (controller.signal.aborted) return
         confirmRegistrationReply(response)
+        focusPasswordAfterRegistration.current = true
         setNotice('注册成功，请用新账号登录')
         setRegistering(false)
         form.setFieldsValue({ password: '', confirmPassword: '' })
@@ -120,7 +128,7 @@ export default function Login() {
           <Form.Item label="密码" name="password" rules={[{ required: true, message: '请输入密码' },
             ...(registering ? [{ min: 6, max: 64, message: '密码需要 6～64 个字符' }, { validator: (_, value) =>
               !value || new TextEncoder().encode(value).length <= 72 ? Promise.resolve() : Promise.reject(new Error('密码的 UTF-8 长度不能超过 72 字节')) }] : [])]}>
-            <PasswordInput autoComplete={registering ? 'new-password' : 'current-password'} />
+            <PasswordInput ref={passwordInput} autoComplete={registering ? 'new-password' : 'current-password'} />
           </Form.Item>
           {registering && <Form.Item label="确认密码" name="confirmPassword" dependencies={['password']} rules={[
             { required: true, message: '请再次输入密码' }, ({ getFieldValue }) => ({ validator: (_, value) =>
