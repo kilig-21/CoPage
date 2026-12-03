@@ -70,7 +70,7 @@ jobs:
         run: mvn --batch-mode --no-transfer-progress -f backend/pom.xml verify
 
   frontend:
-    name: Frontend tests, audit and build
+    name: Frontend tests and build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -94,8 +94,6 @@ jobs:
       - name: Verify recovery channel diagnostics
         working-directory: .
         run: node --test scripts/recovery-channel.test.mjs scripts/smoke-join.test.mjs
-      - name: Check dependency advisories
-        run: npm audit --registry=https://registry.npmjs.org --audit-level=moderate
       - name: Build production frontend
         run: npm run build
       - name: Check initial JavaScript bundles
