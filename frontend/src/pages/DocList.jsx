@@ -55,6 +55,7 @@ export default function DocList() {
   const [editing, setEditing] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [importing, setImporting] = useState(false)
+  const [activeImportKey, setActiveImportKey] = useState(null)
   const [savingTemplate, setSavingTemplate] = useState(null)
   const [templatePendingName, setTemplatePendingName] = useState(null)
   const [loadedFrom, setLoadedFrom] = useState(null)
@@ -138,7 +139,8 @@ export default function DocList() {
           <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} loading={creating} aria-busy={creating} onClick={createBlankDocument}>新建文档</Button>
         </WorkspacePageHeading>
         <PendingCopies onCreated={data => navigate(documentHref(data.id, sourcePath))} />
-        <PendingDocumentCreations expectedIdentity={creationIdentity} disabled={creating} activeCreationKey={activeCreationKey} onCreated={openCreatedDocument} />
+        <PendingDocumentCreations expectedIdentity={creationIdentity} disabled={creating}
+          activeCreationKeys={[activeCreationKey, activeImportKey]} onCreated={openCreatedDocument} />
         <div className="document-library-toolbar">
           <Radio.Group aria-label="文档分类" value={scope} disabled={deletion.busy} onChange={event => applyScope(event.target.value)}
             options={[{ label: '全部', value: 'all' }, { label: '我创建', value: 'owned' }, { label: '与我协作', value: 'shared' }]} />
@@ -218,7 +220,8 @@ export default function DocList() {
       {copying && <CopyModal doc={copying} onClose={() => setCopying(null)}
         onCreated={data => { message.success('已创建服务端版本 ' + data.sourceRevision + ' 的副本'); navigate(documentHref(data.id, sourcePath)) }} />}
       {managing && <CollaboratorModal doc={managing} onClose={() => setManaging(null)} />}
-      {importing && <ImportModal scopeKey={location.key} expectedIdentity={creationIdentity} onClose={() => setImporting(false)} onCreated={id => navigate(documentHref(id, sourcePath))}
+      {importing && <ImportModal scopeKey={location.key} expectedIdentity={creationIdentity} onActiveCreationChange={setActiveImportKey}
+        onClose={() => setImporting(false)} onCreated={id => navigate(documentHref(id, sourcePath))}
         onReview={title => { setImporting(false); setSearchParams({ scope: 'owned', ...(title ? { keyword: title } : {}) }); setRefresh(value => value + 1) }} />}
       {editing && <RenameModal doc={editing} onClose={() => setEditing(null)}
         onSaved={() => setRefresh(value => value + 1)} />}

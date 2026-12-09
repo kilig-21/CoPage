@@ -172,7 +172,7 @@ export default function Home() {
         </p>
         <Link to="/groups#group-invitations" className="cp-workbench-action">查看并处理邀请<ArrowRightOutlined aria-hidden="true" /></Link>
       </section>}
-      <PendingDocumentCreations expectedIdentity={creationIdentity} disabled={creating} activeCreationKey={activeCreationKey} onCreated={openCreatedDocument} />
+      <PendingDocumentCreations expectedIdentity={creationIdentity} disabled={creating} activeCreationKeys={[activeCreationKey]} onCreated={openCreatedDocument} />
       <DocumentLifecycleFeedback lifecycle={lifecycle} returnTo={sourcePath} />
       <section ref={recentSection} className="workbench-documents" aria-labelledby="workbench-recent-title">
         <div className="cp-workbench-section-title">

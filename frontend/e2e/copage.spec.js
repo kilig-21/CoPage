@@ -5319,6 +5319,7 @@ test('print preview, real export download, and import into a separate document',
   const importedText = '采访前核对场地和借用设备。'
   const titleInput = importDialog.getByRole('textbox', { name: '导入文档标题' })
   const submit = importDialog.getByRole('button', { name: '导入文档' })
+  const review = page.locator('.document-creation-review')
   for (const [width, height] of [[1280, 850], [320, 640]]) {
     await page.setViewportSize({ width, height })
     await page.goto('/docs')
@@ -5332,6 +5333,7 @@ test('print preview, real export download, and import into a separate document',
     }
     page.on('request', onRequest)
     const rejectImport = Promise.withResolvers()
+    const retryImport = Promise.withResolvers()
     try {
       await titleInput.press('Enter')
       await expect(submit).toBeDisabled()
@@ -5348,9 +5350,17 @@ test('print preview, real export download, and import into a separate document',
       await expect(progress).toBeInViewport({ ratio: 1 })
       await expect(titleInput).toBeFocused()
       await expect.poll(() => requests.length).toBe(1)
+      const otherTab = await page.context().newPage()
+      try {
+        await otherTab.goto('/docs')
+        await expect(otherTab.getByRole('region', { name: '待确认的创建' })).toContainText(expectedTitle)
+        await expect(review).toHaveCount(0)
+      } finally {
+        await otherTab.close()
+      }
       await page.keyboard.press('Enter')
       expect(requests).toHaveLength(1)
-      await page.screenshot({ path: testInfo.outputPath(`import-enter-after-${width}.png`), animations: 'disabled' })
+      await page.screenshot({ path: testInfo.outputPath(`import-pending-after-${width}.png`), animations: 'disabled' })
       rejectImport.resolve()
       await expect(importDialog.getByRole('alert')).toContainText('导入文件校验未通过')
       await expect(titleInput).toHaveValue(expectedTitle)
@@ -5367,7 +5377,15 @@ test('print preview, real export download, and import into a separate document',
       await page.keyboard.press('Enter')
       await expect(importDialog.getByText('原导入待确认')).toBeVisible()
       await expect(titleInput).toBeDisabled()
+      await expect(review).toContainText(expectedTitle)
+      await page.route(endpoint, async route => {
+        await retryImport.promise
+        await route.continue()
+      }, { times: 1 })
       await importDialog.getByRole('button', { name: '重试原导入' }).press('Enter')
+      await expect.poll(() => requests.length).toBe(3)
+      await expect(review).toHaveCount(0)
+      retryImport.resolve()
       await expect(page).toHaveURL(new RegExp(`/docs/${createdId}(?:\\?|$)`))
       await expect(title(page)).toHaveText(expectedTitle)
       await expect(editor(page)).toHaveText(importedText)
@@ -5376,6 +5394,7 @@ test('print preview, real export download, and import into a separate document',
       expect(requests[2]).toBe(requests[1])
     } finally {
       rejectImport.resolve()
+      retryImport.resolve()
       page.off('request', onRequest)
       await page.unroute(endpoint)
     }

@@ -6,9 +6,9 @@ import usePendingDocumentCreations from '../api/usePendingDocumentCreations'
 import '../styles/document-creations.css'
 
 const label = record => record.kind === 'import' ? '导入文档' : record.kind.startsWith('personal-template:') ? '私人模板创建' : record.templateId ? '内置模板创建' : '新建文档'
-export default function PendingDocumentCreations({ expectedIdentity, onCreated, disabled, activeCreationKey }) {
+export default function PendingDocumentCreations({ expectedIdentity, onCreated, disabled, activeCreationKeys = [] }) {
   const pending = usePendingDocumentCreations(expectedIdentity)
-  const records = activeCreationKey ? pending.records.filter(record => record.key !== activeCreationKey) : pending.records
+  const records = pending.records.filter(record => !activeCreationKeys.includes(record.key))
   const [busy, setBusy] = useState(''), [errors, setErrors] = useState({}), [notice, setNotice] = useState(null)
   const alive = useRef(false), attempt = useRef(null), ending = useRef(null)
   useEffect(() => {

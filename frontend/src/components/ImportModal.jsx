@@ -5,7 +5,7 @@ import { usePageSession } from '../auth/PageSessionContext'
 import { createDocumentImporter } from '../api/documentImport'
 import { useCreationTrackingWarning } from './useCreationTrackingWarning'
 
-export default function ImportModal({ onClose, onCreated, onReview, scopeKey, expectedIdentity }) {
+export default function ImportModal({ onClose, onCreated, onReview, onActiveCreationChange, scopeKey, expectedIdentity }) {
   const warnTracking = useCreationTrackingWarning()
   const pageSession = usePageSession()
   const request = pageSession.request
@@ -24,14 +24,20 @@ export default function ImportModal({ onClose, onCreated, onReview, scopeKey, ex
   const noticeRef = useRef(null)
   const formId = useId()
   if (!importer.current) {
-    importer.current = createDocumentImporter({ create: (path, body, config) => createDocument(path, body, { ...config, expectedIdentity: identity.current }),
+    importer.current = createDocumentImporter({ create: (path, body, config) => createDocument(path, body, {
+      ...config,
+      expectedIdentity: identity.current,
+      onPrepared: record => {
+        if (alive.current && !config.signal.aborted && scope.current === originalScope.current) onActiveCreationChange(record.key)
+      },
+    }),
       readIdentity: () => ({ account: localStorage.getItem('collab-user'), token: localStorage.getItem('collab-token'), service: request.defaults.baseURL }),
       isCurrent: () => alive.current && scope.current === originalScope.current && sameDocumentCreationIdentity(identity.current) })
   }
   useEffect(() => {
     alive.current = true
-    return () => { alive.current = false; importController.current?.abort() }
-  }, [])
+    return () => { alive.current = false; importController.current?.abort(); onActiveCreationChange(null) }
+  }, [onActiveCreationChange])
   const uncertain = attempt.status === 'uncertain'
   const confirmed = attempt.status === 'confirmed'
   const frozen = busy || uncertain || confirmed
@@ -69,11 +75,18 @@ export default function ImportModal({ onClose, onCreated, onReview, scopeKey, ex
         : ex.message || '导入未成功，请核对文件后重试。')
     } finally {
       if (importController.current === controller) importController.current = null
-      if (alive.current && !controller.signal.aborted && scope.current === originalScope.current) { setBusy(false); setAttempt(importer.current.getSnapshot()) }
+      if (alive.current && !controller.signal.aborted && scope.current === originalScope.current) {
+        if (!created) onActiveCreationChange(null)
+        setBusy(false)
+        setAttempt(importer.current.getSnapshot())
+      }
     }
     if (created && alive.current && !controller.signal.aborted && scope.current === originalScope.current) {
       try { onCreated(created) }
-      catch { setError('文档已导入，暂时无法打开。请从我的文档查看，勿重复创建。') }
+      catch {
+        onActiveCreationChange(null)
+        setError('文档已导入，暂时无法打开。请从我的文档查看，勿重复创建。')
+      }
     }
   }
   function review() {
