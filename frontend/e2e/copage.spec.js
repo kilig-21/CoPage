@@ -5313,4 +5313,71 @@ test('print preview, real export download, and import into a separate document',
   await expect(title(page)).toHaveText(importedTitle)
   expect(new URL(page.url()).pathname).not.toBe(`/docs/${original}`)
   await expect(editor(page)).toHaveText(marker)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const endpoint = url => url.pathname === '/api/doc/import'
+  const importedText = '采访前核对场地和借用设备。'
+  const titleInput = importDialog.getByRole('textbox', { name: '导入文档标题' })
+  const submit = importDialog.getByRole('button', { name: '导入文档' })
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/docs')
+    await page.getByRole('button', { name: '导入文档', exact: true }).press('Enter')
+    await expect(importDialog).toBeVisible()
+    const expectedTitle = `校刊采访整理 ${width}`
+    await titleInput.fill(expectedTitle)
+    const requests = []
+    const onRequest = req => {
+      if (endpoint(new URL(req.url()))) requests.push(req.headers()['idempotency-key'])
+    }
+    page.on('request', onRequest)
+    const rejectImport = Promise.withResolvers()
+    try {
+      await titleInput.press('Enter')
+      await expect(submit).toBeDisabled()
+      expect(requests).toHaveLength(0)
+      const chooser = importDialog.getByLabel('选择文件')
+      await chooser.setInputFiles({ name: '校刊采访.txt', mimeType: 'text/plain', buffer: Buffer.from(importedText) })
+      await titleInput.fill(expectedTitle)
+      await page.route(endpoint, async route => {
+        await rejectImport.promise
+        await route.fulfill({ status: 400, json: { code: 400, message: '导入文件校验未通过' } })
+      }, { times: 1 })
+      await titleInput.press('Enter')
+      const progress = importDialog.getByRole('status').filter({ hasText: '正在导入文档…' })
+      await expect(progress).toBeInViewport({ ratio: 1 })
+      await expect(titleInput).toBeFocused()
+      await expect.poll(() => requests.length).toBe(1)
+      await page.keyboard.press('Enter')
+      expect(requests).toHaveLength(1)
+      await page.screenshot({ path: testInfo.outputPath(`import-enter-after-${width}.png`), animations: 'disabled' })
+      rejectImport.resolve()
+      await expect(importDialog.getByRole('alert')).toContainText('导入文件校验未通过')
+      await expect(titleInput).toHaveValue(expectedTitle)
+      await expect(titleInput).toBeFocused()
+      await expect.poll(() => chooser.evaluate(input => input.files?.[0]?.name)).toBe('校刊采访.txt')
+
+      let createdId
+      await page.route(endpoint, async route => {
+        const accepted = await route.fetch()
+        expect(accepted.ok()).toBe(true)
+        createdId = (await accepted.json()).data.id
+        await route.fulfill({ status: 503, json: { code: 503, message: '导入回复暂未收到' } })
+      }, { times: 1 })
+      await page.keyboard.press('Enter')
+      await expect(importDialog.getByText('原导入待确认')).toBeVisible()
+      await expect(titleInput).toBeDisabled()
+      await importDialog.getByRole('button', { name: '重试原导入' }).press('Enter')
+      await expect(page).toHaveURL(new RegExp(`/docs/${createdId}(?:\\?|$)`))
+      await expect(title(page)).toHaveText(expectedTitle)
+      await expect(editor(page)).toHaveText(importedText)
+      expect(requests).toHaveLength(3)
+      expect(requests[1]).toBeTruthy()
+      expect(requests[2]).toBe(requests[1])
+    } finally {
+      rejectImport.resolve()
+      page.off('request', onRequest)
+      await page.unroute(endpoint)
+    }
+  }
 })

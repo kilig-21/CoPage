@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, Input, Modal, Typography } from 'antd'
 import createDocument, { sameDocumentCreationIdentity } from '../api/createDocument'
 import { usePageSession } from '../auth/PageSessionContext'
@@ -22,6 +22,7 @@ export default function ImportModal({ onClose, onCreated, onReview, scopeKey, ex
   const importer = useRef(null)
   const identity = useRef(expectedIdentity === undefined ? pageSession.identity : expectedIdentity)
   const noticeRef = useRef(null)
+  const formId = useId()
   if (!importer.current) {
     importer.current = createDocumentImporter({ create: (path, body, config) => createDocument(path, body, { ...config, expectedIdentity: identity.current }),
       readIdentity: () => ({ account: localStorage.getItem('collab-user'), token: localStorage.getItem('collab-token'), service: request.defaults.baseURL }),
@@ -80,11 +81,12 @@ export default function ImportModal({ onClose, onCreated, onReview, scopeKey, ex
     try { onReview(attempt.title || '') }
     catch { setError(confirmed ? '文档已导入，暂时无法打开列表。请关闭后从我的文档查看。' : '暂时无法打开列表，原导入结果仍未确认。') }
   }
-  return <Modal className="document-transfer-modal document-import-modal" title="导入为新文档" open onCancel={busy ? undefined : onClose} onOk={importFile}
+  return <Modal className="document-transfer-modal document-import-modal" title="导入为新文档" open onCancel={busy ? undefined : onClose}
     footer={[
       <Button key="close" disabled={busy} onClick={onClose}>{uncertain ? '稍后核对' : '关闭'}</Button>,
       (uncertain || confirmed) && <Button key="review" disabled={busy} onClick={review}>{confirmed ? '查看我的文档' : '核对我的文档'}</Button>,
-      !confirmed && <Button key="import" type="primary" loading={busy} disabled={!file && !uncertain} onClick={importFile}>{uncertain ? '重试原导入' : '导入文档'}</Button>,
+      !confirmed && <Button key="import" type="primary" htmlType="submit" form={formId} loading={busy}
+        disabled={!file && !uncertain}>{uncertain ? '重试原导入' : '导入文档'}</Button>,
     ]}
     cancelButtonProps={{ disabled: busy }} closable={!busy} maskClosable={!busy} keyboard={!busy}>
     {(uncertain || confirmed) && <div ref={noticeRef} style={{ marginBottom: 16 }}><Alert type={confirmed ? 'success' : 'warning'} showIcon
@@ -94,9 +96,14 @@ export default function ImportModal({ onClose, onCreated, onReview, scopeKey, ex
         {uncertain && <p>本窗口重试仍上传原文件和原标题。关闭或刷新后，可在“我的文档”的“待确认的创建”只读核对原请求，无需重新上传。另开标签再次导入是另一项请求，可能生成重复文档。</p>}</>} /></div>}
     <Typography.Paragraph>支持 UTF-8 文本（.txt）和 CoPage 导出的富文本副本（.json）。文件最多 3 MiB，正文最多 2 MiB；格式和换行也占正文容量。导入创建独立文档，不覆盖已有内容或复制协作者权限。</Typography.Paragraph>
     <Typography.Paragraph type="secondary">图片保留原地址，地址可访问时才会显示；副本不包含图片文件、历史版本或本地草稿。</Typography.Paragraph>
-    <label>选择文件<input type="file" accept=".txt,.json" disabled={frozen} onChange={choose} /></label>
-    <Typography.Paragraph style={{ marginTop: 16 }}>文档标题</Typography.Paragraph>
-    <Input aria-label="导入文档标题" maxLength={200} value={title} disabled={frozen} onChange={event => setTitle(event.target.value)} />
+    <form id={formId} onSubmit={event => { event.preventDefault(); void importFile() }}>
+      <label>选择文件<input type="file" accept=".txt,.json" disabled={frozen} onChange={choose} /></label>
+      <Typography.Paragraph style={{ marginTop: 16 }}>文档标题</Typography.Paragraph>
+      <Input aria-label="导入文档标题" maxLength={200} value={title} readOnly={busy} disabled={uncertain || confirmed}
+        onKeyDown={event => { if (event.key === 'Enter' && event.nativeEvent.isComposing) event.preventDefault() }}
+        onChange={event => setTitle(event.target.value)} />
+    </form>
+    <div role="status">{busy && <Typography.Text type="secondary" className="document-import-status">正在导入文档…</Typography.Text>}</div>
     {error && !uncertain && <Alert style={{ marginTop: 12 }} type="error" showIcon message={error} />}
   </Modal>
 }

@@ -211,6 +211,7 @@ body .ant-list .ant-list-empty-text { color: var(--cp-muted); }
 .document-import-modal .ant-modal-content { display: flex; flex-direction: column; max-height: calc(100dvh - 132px); }
 .document-import-modal .ant-modal-header, .document-import-modal .ant-modal-footer { flex-shrink: 0; }
 .document-import-modal .ant-modal-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.document-import-status { display: block; margin-block-start: var(--cp-space-2); }
 
 @media (max-width: 640px) {
   :root { --cp-page-gutter: var(--cp-space-4); --cp-page-top: var(--cp-space-5); --cp-card-inset: var(--cp-space-4); }
