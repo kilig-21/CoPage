@@ -2496,7 +2496,7 @@ test('find opens on the selected occurrence and replace current saves only that 
   }
 })
 
-test('formatting a selection deep in a document keeps it in view at desktop and narrow widths', async ({ page, request }) => {
+test('opening and using format controls keeps the selected writing in view', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   await createDocument(page)
   const body = Array.from({ length: 48 }, (_, index) =>
@@ -2505,8 +2505,8 @@ test('formatting a selection deep in a document keeps it in view at desktop and 
   await editor(page).evaluate((element, text) => document.execCommand('insertText', false, text), body)
 
   for (const width of [1280, 320]) {
-    await page.setViewportSize({ width, height: 850 })
-    const paragraph = editor(page).locator('p').filter({ hasText: width === 1280 ? /^47 / : /^48 / })
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    const paragraph = editor(page).locator('p').filter({ hasText: width === 1280 ? /^47 / : /^35 / })
     await expect(paragraph).toBeVisible()
     await expect(saved(page)).toHaveText('所有修改已保存')
     await paragraph.click()
@@ -2514,7 +2514,7 @@ test('formatting a selection deep in a document keeps it in view at desktop and 
     await page.keyboard.press('Shift+Home')
     const selection = await page.evaluate(() => window.getSelection().toString())
     expect(selection).toContain('验收')
-    const position = await page.evaluate(() => window.scrollY)
+    let position = await page.evaluate(() => window.scrollY)
     expect(position).toBeGreaterThan(300)
     const controls = page.locator('.editor-format-controls')
     await expect(controls).toBeInViewport()
@@ -2523,10 +2523,21 @@ test('formatting a selection deep in a document keeps it in view at desktop and 
     if (width === 320) {
       const toggle = page.getByRole('button', { name: '格式工具' })
       await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      await controls.evaluate(element => {
+        const top = window.getSelection().getRangeAt(0).getBoundingClientRect().top
+        window.scrollBy({ top: top - element.getBoundingClientRect().bottom - 36, behavior: 'instant' })
+      })
       await page.keyboard.press('Shift+Tab')
       await expect(toggle).toBeFocused()
       await page.keyboard.press('Enter')
       await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      await expect(toggle).toBeFocused()
+      expect(await page.evaluate(() => String(window.getSelection()))).toBe(selection)
+      await expect.poll(() => controls.evaluate(element => {
+        const bounds = window.getSelection().getRangeAt(0).getBoundingClientRect()
+        return bounds.top >= element.getBoundingClientRect().bottom && bounds.bottom <= window.innerHeight
+      })).toBe(true)
+      position = await page.evaluate(() => window.scrollY)
       for (let step = 0; step < 8 && !await bold.evaluate(button => button === document.activeElement); step += 1) {
         await page.keyboard.press('Tab')
       }
@@ -2544,6 +2555,45 @@ test('formatting a selection deep in a document keeps it in view at desktop and 
     expect(textBounds.y).toBeGreaterThan(controlsBounds.y + controlsBounds.height)
     expect(await page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(position - 120)
     await expect(saved(page)).toHaveText('所有修改已保存')
+    if (width === 1280) {
+      await page.screenshot({ path: testInfo.outputPath('format-after-1280.png') })
+    } else {
+      const toggle = page.getByRole('button', { name: '格式工具' })
+      await page.keyboard.press('Escape')
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      await formatted.evaluate(element => {
+        window.scrollBy({ top: element.getBoundingClientRect().top - 510, behavior: 'instant' })
+      })
+      await expect(formatted).toBeInViewport({ ratio: 1 })
+      await toggle.click()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      await expect(formatted).toBeInViewport({ ratio: 1 })
+
+      await page.keyboard.press('Escape')
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+      await toggle.click()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      expect(await page.evaluate(() => window.scrollY)).toBe(0)
+
+      await toggle.click()
+      await formatted.click()
+      await page.keyboard.press('End')
+      await controls.evaluate(element => {
+        const top = window.getSelection().getRangeAt(0).getBoundingClientRect().top
+        window.scrollBy({ top: top - element.getBoundingClientRect().bottom - 36, behavior: 'instant' })
+      })
+      await page.keyboard.press('Shift+Tab')
+      await expect(toggle).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      await expect.poll(() => controls.evaluate(element => {
+        const selection = window.getSelection()
+        const caret = selection.getRangeAt(0).getBoundingClientRect()
+        return selection.isCollapsed && caret.height > 0
+          && caret.top >= element.getBoundingClientRect().bottom && caret.bottom <= window.innerHeight
+      })).toBe(true)
+    }
     await page.reload()
     await expect(formatted).toHaveText(selection)
   }

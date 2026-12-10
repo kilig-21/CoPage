@@ -6,6 +6,7 @@ import { documentHref, documentPassageQuery, documentReturn, documentReturnState
 import useQuillCollab from '../editor/useQuillCollab'
 import useEditorStickyOffsets from '../editor/useEditorStickyOffsets'
 import { EDITOR_FORMAT_TOOLBAR_ID } from '../editor/toolbar'
+import { captureVisibleWritingRange, revealWritingRangeAfterExpansion } from '../editor/formatViewport'
 import CollaboratorModal from '../components/CollaboratorModal'
 import HistoryDrawer from '../components/HistoryDrawer'
 import ExportModal from '../components/ExportModal'
@@ -53,6 +54,8 @@ export default function Editor() {
   const titleButtonRef = useRef(null)
   const permissionDraftButtonRef = useRef(null)
   const formatToggleRef = useRef(null)
+  const formatControlsRef = useRef(null)
+  const formatWritingRange = useRef(null)
   const handledWritingFocus = useRef(null)
   const handledPassage = useRef(null)
   const handledSection = useRef(null)
@@ -148,6 +151,11 @@ export default function Editor() {
   const deniedAccount = accessDenied && pageSession.current() ? pageSession.identity.account : null
   const loadFailureTitle = accessDenied ? '当前账号没有访问权限' : loadErrorCode === 404 ? '找不到这篇文档' : '文档加载失败'
   const formatExpanded = expandedFormatDoc === docId
+  useLayoutEffect(() => {
+    const target = formatWritingRange.current
+    formatWritingRange.current = null
+    if (formatExpanded) revealWritingRangeAfterExpansion(target, formatControlsRef.current)
+  }, [formatExpanded])
   const renaming = renameEntry?.docId === docId ? renameEntry.source : null
   const canNameDocument = permission === 2 && title === UNTITLED_DOCUMENT_TITLE
   const currentPermissionDraft = permissionDraft?.docId === docId && pageSession.current() ? permissionDraft : null
@@ -299,6 +307,13 @@ export default function Editor() {
     event.stopPropagation()
     if (toolbarHostRef.current?.contains(event.target)) toggle.focus({ preventScroll: true })
     setExpandedFormatDoc(null)
+  }
+  function toggleFormatTools() {
+    if (!formatExpanded) {
+      const editor = editorHostRef.current?.querySelector('.ql-editor')
+      formatWritingRange.current = captureVisibleWritingRange(editor, formatControlsRef.current)
+    }
+    setExpandedFormatDoc(formatExpanded ? null : docId)
   }
   useEffect(() => { setToolsOpen(false); setTitleOpen(false) }, [docId, permission])
   useEffect(() => { changeManagement(null); setSharing(false); setShareError(''); setShowImages(false) }, [docId])
@@ -482,12 +497,12 @@ export default function Editor() {
           </div>}
           <div className="editor-writing-column" hidden={awaitingDocument} data-format-available={permission === 2}
             data-format-expanded={formatExpanded} data-find-open={showFind} onKeyDownCapture={closeFormatOnEscape}>
-            <div className="editor-format-controls">
+            <div ref={formatControlsRef} className="editor-format-controls">
               {permission === 2 && <Button ref={formatToggleRef} type="text" className="editor-format-toggle" icon={<FontSizeOutlined aria-hidden="true" />}
                 disabled={!isConnected && !formatExpanded}
                 aria-expanded={formatExpanded} aria-controls={EDITOR_FORMAT_TOOLBAR_ID}
                 onMouseDown={event => event.preventDefault()}
-                onClick={() => setExpandedFormatDoc(formatExpanded ? null : docId)}>
+                onClick={toggleFormatTools}>
                 {formatExpanded ? '收起格式工具' : '格式工具'} <DownOutlined className="editor-format-chevron" aria-hidden="true" />
               </Button>}
               <div ref={toolbarHostRef} />
