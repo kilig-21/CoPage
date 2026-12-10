@@ -1070,7 +1070,7 @@ test('name a new document from the editor title on desktop and narrow screens', 
   }
 })
 
-test('a stale rename keeps the draft, even if the live title notification is missed', async ({ page, browser, request }, testInfo) => {
+test('a stale rename preserves the draft and keeps title review keyboard accessible', async ({ page, browser, request }, testInfo) => {
   const owner = await createAccount(request)
   const editorAccount = await createAccount(request)
   await login(page, owner)
@@ -1137,12 +1137,65 @@ test('a stale rename keeps the draft, even if the live title notification is mis
         route.fulfill({ status: 503, json: { code: 503, message: '暂时无法读取标题' } }), { times: 1 })
       await check.press('Enter')
       await expect(dialog.getByText(/当前标题未能核对/)).toBeVisible()
+      await expect(check).toBeFocused()
       await expect(field).toHaveValue(peerDraft)
       await expect(confirm).toBeDisabled()
-      await check.press('Enter')
+      const heldTitle = Promise.withResolvers()
+      await peer.route(url => url.pathname === `/api/doc/${id}/metadata`, async route => {
+        await heldTitle.promise
+        await route.continue()
+      }, { times: 1 })
+      try {
+        await peer.keyboard.press('Enter')
+        await expect(check).toBeFocused()
+        await expect(check).toHaveAttribute('aria-busy', 'true')
+        await expect(check).toHaveText('正在核对…')
+        await expect(dialog.getByText('核对期间可继续编辑草稿。')).toBeVisible()
+        await expect(confirm).toBeDisabled()
+        await expect(confirm).not.toHaveClass(/ant-btn-loading/)
+        await expect(field).toBeEnabled()
+        await peer.screenshot({ path: testInfo.outputPath(`rename-review-loading-${width}.png`), animations: 'disabled' })
+      } finally {
+        heldTitle.resolve()
+      }
       await expect(dialog.getByText(/服务器当前标题/)).toContainText(savedByOwner)
+      await expect(field).toBeFocused()
+      await expect(field).toBeInViewport({ ratio: 1 })
+      await peer.screenshot({ path: testInfo.outputPath(`rename-review-result-${width}.png`), animations: 'disabled' })
       await expect(field).toHaveValue(peerDraft)
-      await confirm.press('Enter')
+      if (width === 320) {
+        const latestTitle = '校园阅读节｜场地确认'
+        const newerRename = await request.put(`${backend}/api/doc/${id}`, { headers,
+          data: { title: latestTitle, expectedTitle: savedByOwner } })
+        expect((await newerRename.json()).code).toBe(0)
+        await expect(check).toBeVisible()
+        const nextReview = Promise.withResolvers()
+        await peer.route(url => url.pathname === `/api/doc/${id}/metadata`, async route => {
+          await nextReview.promise
+          await route.continue()
+        }, { times: 1 })
+        const cancel = dialog.getByRole('button', { name: /^取\s*消$/ })
+        try {
+          await check.press('Enter')
+          await expect(check).toHaveAttribute('aria-busy', 'true')
+          await peer.keyboard.press('Tab')
+          await expect(field).toBeFocused()
+          await peer.keyboard.press('End')
+          await peer.keyboard.insertText('待核对')
+          await expect(field).toHaveValue(peerDraft + '待核对')
+          for (const _ of '待核对') await peer.keyboard.press('Backspace')
+          await peer.keyboard.press('Tab')
+          await expect(cancel).toBeFocused()
+        } finally {
+          nextReview.resolve()
+        }
+        await expect(dialog.getByText(/服务器当前标题/)).toContainText(latestTitle)
+        await expect(cancel).toBeFocused()
+        await expect(field).toHaveValue(peerDraft)
+        await peer.keyboard.press('Tab')
+        await expect(confirm).toBeFocused()
+      }
+      await peer.keyboard.press('Enter')
       await expect(dialog).toBeHidden()
       await expect(title(page)).toHaveText(peerDraft)
       const renamed = await request.get(`${backend}/api/doc/${id}`, { headers })
@@ -1150,6 +1203,33 @@ test('a stale rename keeps the draft, even if the live title notification is mis
       expect(state.title).toBe(peerDraft)
       expect(state.revision).toBe(0)
       expect(state.content.ops).toEqual([{ insert: '\n' }])
+
+      if (width === 320) {
+        await expect(title(peer)).toHaveText(peerDraft)
+        await tool(peer, '重命名')
+        const remainingTitle = '校园阅读节｜定稿'
+        const changedAgain = await request.put(`${backend}/api/doc/${id}`, { headers,
+          data: { title: remainingTitle, expectedTitle: peerDraft } })
+        expect((await changedAgain.json()).code).toBe(0)
+        await expect(check).toBeVisible()
+        const cancelledReview = Promise.withResolvers()
+        const checkPath = url => url.pathname === `/api/doc/${id}/metadata`
+        await peer.route(checkPath, async route => {
+          await cancelledReview.promise
+          await route.continue()
+        }, { times: 1 })
+        try {
+          await check.press('Enter')
+          await expect(check).toHaveAttribute('aria-busy', 'true')
+          await peer.keyboard.press('Escape')
+          await expect(dialog).toBeHidden()
+          await expect(peer.getByRole('button', { name: '更多文档操作' })).toBeFocused()
+        } finally {
+          cancelledReview.resolve()
+        }
+        const unchanged = await request.get(`${backend}/api/doc/${id}/metadata`, { headers })
+        expect((await unchanged.json()).data.title).toBe(remainingTitle)
+      }
     }
   } finally {
     await peerContext.close()
