@@ -1,0 +1,458 @@
+[
+  {
+    "width": 1280,
+    "height": 850,
+    "initial": [
+      {
+        "path": "/assets/index-DM0lJyUS.js",
+        "decoded": 353514,
+        "transfer": 121296
+      },
+      {
+        "path": "/assets/index-Cdp3NatF.css",
+        "decoded": 64036,
+        "transfer": 11108
+      },
+      {
+        "path": "/assets/react-vendor-CGrbwry7.js",
+        "decoded": 181926,
+        "transfer": 60325
+      },
+      {
+        "path": "/assets/Editor-B4HtpmAL.js",
+        "decoded": 102109,
+        "transfer": 37101
+      },
+      {
+        "path": "/assets/privateImages-C52M4OVD.js",
+        "decoded": 167605,
+        "transfer": 49529
+      },
+      {
+        "path": "/assets/Delta-BVhryo_u.js",
+        "decoded": 36834,
+        "transfer": 12383
+      },
+      {
+        "path": "/assets/privateImages-Bf4bJ6eu.css",
+        "decoded": 24226,
+        "transfer": 3913
+      },
+      {
+        "path": "/assets/draftRecords-CbCvUDcL.js",
+        "decoded": 15137,
+        "transfer": 5085
+      },
+      {
+        "path": "/assets/RenameModal-BBcNURdN.js",
+        "decoded": 47120,
+        "transfer": 14754
+      },
+      {
+        "path": "/assets/RightOutlined-NF4W7acK.js",
+        "decoded": 519,
+        "transfer": 819
+      },
+      {
+        "path": "/assets/EllipsisOutlined-BiDd4fNH.js",
+        "decoded": 26703,
+        "transfer": 10248
+      },
+      {
+        "path": "/assets/LazyUserGuide-DL9v910H.js",
+        "decoded": 127739,
+        "transfer": 43362
+      },
+      {
+        "path": "/assets/DownOutlined-Dq-9HaX7.js",
+        "decoded": 23234,
+        "transfer": 8510
+      },
+      {
+        "path": "/assets/collapse-BbEVqHco.js",
+        "decoded": 446,
+        "transfer": 746
+      },
+      {
+        "path": "/assets/index-BdmoyD0k.js",
+        "decoded": 116029,
+        "transfer": 37091
+      },
+      {
+        "path": "/assets/ListEmptyState-Bh-EAUIi.js",
+        "decoded": 328,
+        "transfer": 628
+      },
+      {
+        "path": "/assets/dialogFocus-CtPlxzLk.js",
+        "decoded": 770,
+        "transfer": 1070
+      },
+      {
+        "path": "/assets/FileTextOutlined-BOTsJ4I6.js",
+        "decoded": 5808,
+        "transfer": 2852
+      },
+      {
+        "path": "/assets/index-BqMOHFmF.js",
+        "decoded": 28899,
+        "transfer": 10419
+      },
+      {
+        "path": "/assets/index-CRRHj9y5.js",
+        "decoded": 16575,
+        "transfer": 6564
+      },
+      {
+        "path": "/assets/copyDocuments-DEiI3ZCl.js",
+        "decoded": 10040,
+        "transfer": 4272
+      },
+      {
+        "path": "/assets/Editor-BOoDEySL.css",
+        "decoded": 16834,
+        "transfer": 3768
+      },
+      {
+        "path": "/assets/documentRename-DEte4G9O.js",
+        "decoded": 417,
+        "transfer": 717
+      },
+      {
+        "path": "/assets/ArrowLeftOutlined-Vq07vWRn.js",
+        "decoded": 594,
+        "transfer": 894
+      },
+      {
+        "path": "/assets/index-CHMYw7lV.js",
+        "decoded": 5513,
+        "transfer": 2511
+      }
+    ],
+    "phases": [
+      {
+        "label": "历史版本",
+        "added": [
+          {
+            "path": "/assets/HistoryDrawer-B-GgMcz1.js",
+            "decoded": 21553,
+            "transfer": 8546
+          },
+          {
+            "path": "/assets/DocumentPreview-2Io-OFNM.js",
+            "decoded": 604,
+            "transfer": 904
+          },
+          {
+            "path": "/assets/ArrowRightOutlined-t4NuiNjb.js",
+            "decoded": 602,
+            "transfer": 902
+          },
+          {
+            "path": "/assets/index-DNzjfqZA.js",
+            "decoded": 13066,
+            "transfer": 5258
+          }
+        ]
+      },
+      {
+        "label": "导出文档",
+        "added": [
+          {
+            "path": "/assets/ExportModal-Bj6qtCEg.js",
+            "decoded": 4317,
+            "transfer": 2529
+          },
+          {
+            "path": "/assets/documentSnapshotContent-CSCW89Nd.js",
+            "decoded": 720,
+            "transfer": 1020
+          },
+          {
+            "path": "/assets/index-DTti52Wc.js",
+            "decoded": 1371,
+            "transfer": 1003
+          },
+          {
+            "path": "/assets/index-D-5SJBmB.js",
+            "decoded": 10699,
+            "transfer": 3919
+          }
+        ]
+      },
+      {
+        "label": "打印 / PDF",
+        "added": [
+          {
+            "path": "/assets/PrintModal-DSbCbrIZ.js",
+            "decoded": 13495,
+            "transfer": 5818
+          }
+        ]
+      },
+      {
+        "label": "创建副本",
+        "added": [
+          {
+            "path": "/assets/CopyModal-CS1wcJPw.js",
+            "decoded": 4590,
+            "transfer": 2830
+          },
+          {
+            "path": "/assets/useCreationTrackingWarning-DCKvIqhI.js",
+            "decoded": 190,
+            "transfer": 490
+          },
+          {
+            "path": "/assets/createDocument-p5PGJH7F.js",
+            "decoded": 11133,
+            "transfer": 4749
+          }
+        ]
+      },
+      {
+        "label": "保存为个人模板",
+        "added": [
+          {
+            "path": "/assets/SavePersonalTemplateModal-4g5p_Zio.js",
+            "decoded": 6697,
+            "transfer": 3443
+          },
+          {
+            "path": "/assets/categories-DR8sU7Fq.js",
+            "decoded": 109,
+            "transfer": 409
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "width": 320,
+    "height": 640,
+    "initial": [
+      {
+        "path": "/assets/index-DM0lJyUS.js",
+        "decoded": 353514,
+        "transfer": 121296
+      },
+      {
+        "path": "/assets/react-vendor-CGrbwry7.js",
+        "decoded": 181926,
+        "transfer": 60325
+      },
+      {
+        "path": "/assets/index-Cdp3NatF.css",
+        "decoded": 64036,
+        "transfer": 11108
+      },
+      {
+        "path": "/assets/Editor-B4HtpmAL.js",
+        "decoded": 102109,
+        "transfer": 37101
+      },
+      {
+        "path": "/assets/Delta-BVhryo_u.js",
+        "decoded": 36834,
+        "transfer": 12383
+      },
+      {
+        "path": "/assets/privateImages-C52M4OVD.js",
+        "decoded": 167605,
+        "transfer": 49529
+      },
+      {
+        "path": "/assets/privateImages-Bf4bJ6eu.css",
+        "decoded": 24226,
+        "transfer": 3913
+      },
+      {
+        "path": "/assets/draftRecords-CbCvUDcL.js",
+        "decoded": 15137,
+        "transfer": 5085
+      },
+      {
+        "path": "/assets/RenameModal-BBcNURdN.js",
+        "decoded": 47120,
+        "transfer": 14754
+      },
+      {
+        "path": "/assets/RightOutlined-NF4W7acK.js",
+        "decoded": 519,
+        "transfer": 819
+      },
+      {
+        "path": "/assets/EllipsisOutlined-BiDd4fNH.js",
+        "decoded": 26703,
+        "transfer": 10248
+      },
+      {
+        "path": "/assets/DownOutlined-Dq-9HaX7.js",
+        "decoded": 23234,
+        "transfer": 8510
+      },
+      {
+        "path": "/assets/LazyUserGuide-DL9v910H.js",
+        "decoded": 127739,
+        "transfer": 43362
+      },
+      {
+        "path": "/assets/collapse-BbEVqHco.js",
+        "decoded": 446,
+        "transfer": 746
+      },
+      {
+        "path": "/assets/index-BdmoyD0k.js",
+        "decoded": 116029,
+        "transfer": 37091
+      },
+      {
+        "path": "/assets/ListEmptyState-Bh-EAUIi.js",
+        "decoded": 328,
+        "transfer": 628
+      },
+      {
+        "path": "/assets/FileTextOutlined-BOTsJ4I6.js",
+        "decoded": 5808,
+        "transfer": 2852
+      },
+      {
+        "path": "/assets/dialogFocus-CtPlxzLk.js",
+        "decoded": 770,
+        "transfer": 1070
+      },
+      {
+        "path": "/assets/index-BqMOHFmF.js",
+        "decoded": 28899,
+        "transfer": 10419
+      },
+      {
+        "path": "/assets/copyDocuments-DEiI3ZCl.js",
+        "decoded": 10040,
+        "transfer": 4272
+      },
+      {
+        "path": "/assets/index-CRRHj9y5.js",
+        "decoded": 16575,
+        "transfer": 6564
+      },
+      {
+        "path": "/assets/documentRename-DEte4G9O.js",
+        "decoded": 417,
+        "transfer": 717
+      },
+      {
+        "path": "/assets/ArrowLeftOutlined-Vq07vWRn.js",
+        "decoded": 594,
+        "transfer": 894
+      },
+      {
+        "path": "/assets/index-CHMYw7lV.js",
+        "decoded": 5513,
+        "transfer": 2511
+      },
+      {
+        "path": "/assets/Editor-BOoDEySL.css",
+        "decoded": 16834,
+        "transfer": 3768
+      }
+    ],
+    "phases": [
+      {
+        "label": "历史版本",
+        "added": [
+          {
+            "path": "/assets/HistoryDrawer-B-GgMcz1.js",
+            "decoded": 21553,
+            "transfer": 8546
+          },
+          {
+            "path": "/assets/DocumentPreview-2Io-OFNM.js",
+            "decoded": 604,
+            "transfer": 904
+          },
+          {
+            "path": "/assets/ArrowRightOutlined-t4NuiNjb.js",
+            "decoded": 602,
+            "transfer": 902
+          },
+          {
+            "path": "/assets/index-DNzjfqZA.js",
+            "decoded": 13066,
+            "transfer": 5258
+          }
+        ]
+      },
+      {
+        "label": "导出文档",
+        "added": [
+          {
+            "path": "/assets/ExportModal-Bj6qtCEg.js",
+            "decoded": 4317,
+            "transfer": 2529
+          },
+          {
+            "path": "/assets/documentSnapshotContent-CSCW89Nd.js",
+            "decoded": 720,
+            "transfer": 1020
+          },
+          {
+            "path": "/assets/index-DTti52Wc.js",
+            "decoded": 1371,
+            "transfer": 1003
+          },
+          {
+            "path": "/assets/index-D-5SJBmB.js",
+            "decoded": 10699,
+            "transfer": 3919
+          }
+        ]
+      },
+      {
+        "label": "打印 / PDF",
+        "added": [
+          {
+            "path": "/assets/PrintModal-DSbCbrIZ.js",
+            "decoded": 13495,
+            "transfer": 5818
+          }
+        ]
+      },
+      {
+        "label": "创建副本",
+        "added": [
+          {
+            "path": "/assets/CopyModal-CS1wcJPw.js",
+            "decoded": 4590,
+            "transfer": 2830
+          },
+          {
+            "path": "/assets/createDocument-p5PGJH7F.js",
+            "decoded": 11133,
+            "transfer": 4749
+          },
+          {
+            "path": "/assets/useCreationTrackingWarning-DCKvIqhI.js",
+            "decoded": 190,
+            "transfer": 490
+          }
+        ]
+      },
+      {
+        "label": "保存为个人模板",
+        "added": [
+          {
+            "path": "/assets/SavePersonalTemplateModal-4g5p_Zio.js",
+            "decoded": 6697,
+            "transfer": 3443
+          },
+          {
+            "path": "/assets/categories-DR8sU7Fq.js",
+            "decoded": 109,
+            "transfer": 409
+          }
+        ]
+      }
+    ]
+  }
+]

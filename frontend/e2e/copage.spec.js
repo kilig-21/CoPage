@@ -5272,8 +5272,104 @@ test('restoring a document respects later focus and still allows confirmation af
   }
 })
 
-test('editor output dialogs close to their menu trigger without changing print shortcut focus', async ({ page, request }) => {
+async function verifyDeferredEditorTools(page, id, info) {
+  let text = '工作坊提纲'
+  await append(page, text)
+  const body = editor(page)
+  const tools = page.getByRole('button', { name: '更多文档操作' })
+  const historyAsset = /\/assets\/HistoryDrawer-[^/]+\.js$/
+  const printAsset = /\/assets\/PrintModal-[^/]+\.js$/
+  const historyReads = []
+  page.on('request', req => {
+    if (new URL(req.url()).pathname === `/api/doc/${id}/history`) historyReads.push(req)
+  })
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    await page.reload()
+    await expect(body).toContainText(text)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    let releaseHistory
+    const pending = new Promise(resolve => { releaseHistory = resolve })
+    await page.route(historyAsset, async route => {
+      await pending
+      await route.continue()
+    })
+    const waiting = page.getByRole('dialog', { name: '正在打开历史版本' })
+    const history = page.getByRole('dialog', { name: '历史版本', exact: true })
+    const before = historyReads.length
+    try {
+      await tools.press('Enter')
+      await page.getByRole('menuitem', { name: '历史版本', exact: true }).press('Enter')
+      const cancel = waiting.getByRole('button', { name: '取消打开' })
+      await expect(waiting.getByRole('status')).toHaveText('正在加载工具，请稍候。')
+      await expect(cancel).toBeInViewport({ ratio: 1 })
+      await expect(cancel).toBeFocused()
+      expect(historyReads.length).toBe(before)
+      await page.screenshot({ path: info.outputPath(`tool-loading-${width}.png`), animations: 'disabled' })
+      await page.keyboard.press('Escape')
+      await expect(waiting).toBeHidden()
+      await expect(tools).toBeFocused()
+      await expect(history).toBeHidden()
+      await tool(page, '历史版本')
+      await expect(waiting).toBeVisible()
+      expect(historyReads.length).toBe(before)
+    } finally {
+      releaseHistory()
+      await page.unrouteAll({ behavior: 'wait' })
+    }
+    await expect(history.getByRole('button', { name: /查看版本/ }).first()).toBeVisible()
+    await expect(waiting).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(history).toBeHidden()
+    await expect(tools).toBeFocused()
+    expect(historyReads.length).toBeGreaterThan(before)
+
+    const rejectPrintAsset = route => route.fulfill({ status: 503, body: 'Unavailable' })
+    await page.route(printAsset, rejectPrintAsset)
+    try {
+      await body.click()
+      await page.keyboard.press('Home')
+      await page.keyboard.press('Shift+ArrowRight')
+      await page.keyboard.press('Control+p')
+      const failure = page.getByRole('dialog', { name: '无法打开打印预览' })
+      const close = failure.getByRole('button', { name: '关闭提示' })
+      await expect(failure.getByRole('alert')).toContainText('可以继续编辑')
+      await expect(close).toBeInViewport({ ratio: 1 })
+      await expect(close).toBeFocused()
+      await page.screenshot({ path: info.outputPath(`tool-failure-${width}.png`), animations: 'disabled' })
+      await close.press('Enter')
+      await expect(failure).toBeHidden()
+      await expect(body).toBeFocused()
+      await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toBe(text[0])
+      await page.keyboard.press('End')
+      const addition = width === 1280 ? '。' : ' 完成'
+      await page.keyboard.insertText(addition)
+      text += addition
+      await expect(body).toContainText(text)
+      await expect(saved(page)).toHaveText('所有修改已保存')
+    } finally {
+      await page.unroute(printAsset, rejectPrintAsset)
+    }
+
+    await page.reload()
+    await expect(body).toContainText(text)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await tool(page, '打印 / PDF')
+    const print = page.getByRole('dialog', { name: '打印 / 另存为 PDF' })
+    await expect(print.getByRole('article', { name: '打印文档预览' })).toContainText(text)
+    await print.getByRole('button', { name: /^关\s*闭$/ }).press('Enter')
+    await expect(print).toBeHidden()
+  }
+}
+
+test('editor tools load on demand and preserve focus for menu and print shortcuts', async ({ page, request }, info) => {
   await login(page, await createAccount(request))
+  await test.step('wait, cancel and recover within the current document', async () => {
+    await verifyDeferredEditorTools(page, await createDocument(page), info)
+  })
+  await page.goto('/home')
   const id = await createDocument(page)
   await append(page, '核对工作坊清单')
   const tools = page.getByRole('button', { name: '更多文档操作' })

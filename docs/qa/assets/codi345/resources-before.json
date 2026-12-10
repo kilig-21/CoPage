@@ -1,0 +1,358 @@
+[
+  {
+    "width": 1280,
+    "height": 850,
+    "initial": [
+      {
+        "path": "/assets/index-5zQ6pF4j.js",
+        "decoded": 353390,
+        "transfer": 121234
+      },
+      {
+        "path": "/assets/react-vendor-CGrbwry7.js",
+        "decoded": 181926,
+        "transfer": 60325
+      },
+      {
+        "path": "/assets/index-Cdp3NatF.css",
+        "decoded": 64036,
+        "transfer": 11108
+      },
+      {
+        "path": "/assets/Editor-CHUIR7Bt.js",
+        "decoded": 137720,
+        "transfer": 48163
+      },
+      {
+        "path": "/assets/DocumentPreview-DlvTvMek.js",
+        "decoded": 168188,
+        "transfer": 49808
+      },
+      {
+        "path": "/assets/Delta-BVhryo_u.js",
+        "decoded": 36834,
+        "transfer": 12383
+      },
+      {
+        "path": "/assets/DocumentPreview-Bf4bJ6eu.css",
+        "decoded": 24226,
+        "transfer": 3913
+      },
+      {
+        "path": "/assets/draftRecords-CbCvUDcL.js",
+        "decoded": 15137,
+        "transfer": 5085
+      },
+      {
+        "path": "/assets/RightOutlined-CRJPeMhR.js",
+        "decoded": 519,
+        "transfer": 819
+      },
+      {
+        "path": "/assets/RenameModal-BTeRoqw8.js",
+        "decoded": 57390,
+        "transfer": 18446
+      },
+      {
+        "path": "/assets/EllipsisOutlined-DQ-xJlI-.js",
+        "decoded": 26702,
+        "transfer": 10245
+      },
+      {
+        "path": "/assets/LazyUserGuide-CzcjE0Ha.js",
+        "decoded": 127738,
+        "transfer": 43360
+      },
+      {
+        "path": "/assets/collapse-BbEVqHco.js",
+        "decoded": 446,
+        "transfer": 746
+      },
+      {
+        "path": "/assets/DownOutlined-gp36Gfng.js",
+        "decoded": 23233,
+        "transfer": 8512
+      },
+      {
+        "path": "/assets/categories-DR8sU7Fq.js",
+        "decoded": 109,
+        "transfer": 409
+      },
+      {
+        "path": "/assets/dialogFocus-CtPlxzLk.js",
+        "decoded": 770,
+        "transfer": 1070
+      },
+      {
+        "path": "/assets/index-Dz1iiodN.js",
+        "decoded": 116029,
+        "transfer": 37092
+      },
+      {
+        "path": "/assets/ListEmptyState-KmSWqX03.js",
+        "decoded": 328,
+        "transfer": 628
+      },
+      {
+        "path": "/assets/index-Cvou1Vxr.js",
+        "decoded": 11901,
+        "transfer": 4375
+      },
+      {
+        "path": "/assets/index-B09DaFOp.js",
+        "decoded": 16573,
+        "transfer": 6562
+      },
+      {
+        "path": "/assets/FileTextOutlined-CVcQBBm5.js",
+        "decoded": 5808,
+        "transfer": 2852
+      },
+      {
+        "path": "/assets/useCreationTrackingWarning-CS76DacV.js",
+        "decoded": 190,
+        "transfer": 490
+      },
+      {
+        "path": "/assets/createDocument-D1UbaG9i.js",
+        "decoded": 21107,
+        "transfer": 7438
+      },
+      {
+        "path": "/assets/index-CCvHJrmY.js",
+        "decoded": 28897,
+        "transfer": 10413
+      },
+      {
+        "path": "/assets/documentRename-DEte4G9O.js",
+        "decoded": 417,
+        "transfer": 717
+      },
+      {
+        "path": "/assets/index-Cqj0yCGD.js",
+        "decoded": 5512,
+        "transfer": 2510
+      },
+      {
+        "path": "/assets/index-BSp3FT-i.js",
+        "decoded": 13067,
+        "transfer": 5261
+      },
+      {
+        "path": "/assets/ArrowRightOutlined-SA_zJN5u.js",
+        "decoded": 602,
+        "transfer": 902
+      },
+      {
+        "path": "/assets/Editor-BOoDEySL.css",
+        "decoded": 16834,
+        "transfer": 3768
+      },
+      {
+        "path": "/assets/ArrowLeftOutlined-Di1bXYuZ.js",
+        "decoded": 594,
+        "transfer": 894
+      }
+    ],
+    "phases": [
+      {
+        "label": "历史版本",
+        "added": []
+      },
+      {
+        "label": "导出文档",
+        "added": []
+      },
+      {
+        "label": "打印 / PDF",
+        "added": []
+      },
+      {
+        "label": "创建副本",
+        "added": []
+      },
+      {
+        "label": "保存为个人模板",
+        "added": []
+      }
+    ]
+  },
+  {
+    "width": 320,
+    "height": 640,
+    "initial": [
+      {
+        "path": "/assets/index-5zQ6pF4j.js",
+        "decoded": 353390,
+        "transfer": 121234
+      },
+      {
+        "path": "/assets/react-vendor-CGrbwry7.js",
+        "decoded": 181926,
+        "transfer": 60325
+      },
+      {
+        "path": "/assets/index-Cdp3NatF.css",
+        "decoded": 64036,
+        "transfer": 11108
+      },
+      {
+        "path": "/assets/Editor-CHUIR7Bt.js",
+        "decoded": 137720,
+        "transfer": 48163
+      },
+      {
+        "path": "/assets/Delta-BVhryo_u.js",
+        "decoded": 36834,
+        "transfer": 12383
+      },
+      {
+        "path": "/assets/DocumentPreview-DlvTvMek.js",
+        "decoded": 168188,
+        "transfer": 49808
+      },
+      {
+        "path": "/assets/DocumentPreview-Bf4bJ6eu.css",
+        "decoded": 24226,
+        "transfer": 3913
+      },
+      {
+        "path": "/assets/draftRecords-CbCvUDcL.js",
+        "decoded": 15137,
+        "transfer": 5085
+      },
+      {
+        "path": "/assets/RightOutlined-CRJPeMhR.js",
+        "decoded": 519,
+        "transfer": 819
+      },
+      {
+        "path": "/assets/RenameModal-BTeRoqw8.js",
+        "decoded": 57390,
+        "transfer": 18446
+      },
+      {
+        "path": "/assets/collapse-BbEVqHco.js",
+        "decoded": 446,
+        "transfer": 746
+      },
+      {
+        "path": "/assets/EllipsisOutlined-DQ-xJlI-.js",
+        "decoded": 26702,
+        "transfer": 10245
+      },
+      {
+        "path": "/assets/DownOutlined-gp36Gfng.js",
+        "decoded": 23233,
+        "transfer": 8512
+      },
+      {
+        "path": "/assets/LazyUserGuide-CzcjE0Ha.js",
+        "decoded": 127738,
+        "transfer": 43360
+      },
+      {
+        "path": "/assets/categories-DR8sU7Fq.js",
+        "decoded": 109,
+        "transfer": 409
+      },
+      {
+        "path": "/assets/index-Dz1iiodN.js",
+        "decoded": 116029,
+        "transfer": 37092
+      },
+      {
+        "path": "/assets/dialogFocus-CtPlxzLk.js",
+        "decoded": 770,
+        "transfer": 1070
+      },
+      {
+        "path": "/assets/index-Cvou1Vxr.js",
+        "decoded": 11901,
+        "transfer": 4375
+      },
+      {
+        "path": "/assets/index-B09DaFOp.js",
+        "decoded": 16573,
+        "transfer": 6562
+      },
+      {
+        "path": "/assets/ListEmptyState-KmSWqX03.js",
+        "decoded": 328,
+        "transfer": 628
+      },
+      {
+        "path": "/assets/FileTextOutlined-CVcQBBm5.js",
+        "decoded": 5808,
+        "transfer": 2852
+      },
+      {
+        "path": "/assets/index-CCvHJrmY.js",
+        "decoded": 28897,
+        "transfer": 10413
+      },
+      {
+        "path": "/assets/useCreationTrackingWarning-CS76DacV.js",
+        "decoded": 190,
+        "transfer": 490
+      },
+      {
+        "path": "/assets/createDocument-D1UbaG9i.js",
+        "decoded": 21107,
+        "transfer": 7438
+      },
+      {
+        "path": "/assets/documentRename-DEte4G9O.js",
+        "decoded": 417,
+        "transfer": 717
+      },
+      {
+        "path": "/assets/index-BSp3FT-i.js",
+        "decoded": 13067,
+        "transfer": 5261
+      },
+      {
+        "path": "/assets/ArrowRightOutlined-SA_zJN5u.js",
+        "decoded": 602,
+        "transfer": 902
+      },
+      {
+        "path": "/assets/ArrowLeftOutlined-Di1bXYuZ.js",
+        "decoded": 594,
+        "transfer": 894
+      },
+      {
+        "path": "/assets/index-Cqj0yCGD.js",
+        "decoded": 5512,
+        "transfer": 2510
+      },
+      {
+        "path": "/assets/Editor-BOoDEySL.css",
+        "decoded": 16834,
+        "transfer": 3768
+      }
+    ],
+    "phases": [
+      {
+        "label": "历史版本",
+        "added": []
+      },
+      {
+        "label": "导出文档",
+        "added": []
+      },
+      {
+        "label": "打印 / PDF",
+        "added": []
+      },
+      {
+        "label": "创建副本",
+        "added": []
+      },
+      {
+        "label": "保存为个人模板",
+        "added": []
+      }
+    ]
+  }
+]

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeftOutlined, CloudOutlined, DownOutlined, EditOutlined, ExclamationCircleOutlined, FontSizeOutlined, LockOutlined, MoreOutlined, SearchOutlined, ShareAltOutlined } from '@ant-design/icons'
 import { Alert, App, Button, Dropdown, Layout, Modal, Popover, Space, Tag, Tooltip, Typography } from 'antd'
 import { useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom'
@@ -8,11 +8,7 @@ import useEditorStickyOffsets from '../editor/useEditorStickyOffsets'
 import { EDITOR_FORMAT_TOOLBAR_ID } from '../editor/toolbar'
 import { captureVisibleWritingRange, revealWritingRangeAfterExpansion } from '../editor/formatViewport'
 import CollaboratorModal from '../components/CollaboratorModal'
-import HistoryDrawer from '../components/HistoryDrawer'
-import ExportModal from '../components/ExportModal'
-import PrintModal from '../components/PrintModal'
-import CopyModal from '../components/CopyModal'
-import SavePersonalTemplateModal from '../components/SavePersonalTemplateModal'
+import LazyEditorTool from '../components/LazyEditorTool'
 import RenameModal from '../components/RenameModal'
 import ShareModal from '../components/ShareModal'
 import { draftRecordsJson } from '../editor/draftRecords'
@@ -31,6 +27,12 @@ import PendingCopyHint from '../components/PendingCopyHint'
 import { usePageSession } from '../auth/PageSessionContext'
 import { UNTITLED_DOCUMENT_TITLE } from '../api/documentRename'
 import '../styles/editor-workspace.css'
+
+const HistoryDrawer = lazy(() => import('../components/HistoryDrawer'))
+const ExportModal = lazy(() => import('../components/ExportModal'))
+const PrintModal = lazy(() => import('../components/PrintModal'))
+const CopyModal = lazy(() => import('../components/CopyModal'))
+const SavePersonalTemplateModal = lazy(() => import('../components/SavePersonalTemplateModal'))
 
 const CHAPTER_SCROLL_GAP = 10
 
@@ -263,6 +265,11 @@ export default function Editor() {
     close()
     queueMicrotask(() => toolsButtonRef.current?.focus({ preventScroll: true }))
   }
+  const closeHistory = () => closeToolDialog(() => setShowHistory(false))
+  const closeExport = () => closeToolDialog(() => setShowExport(false))
+  const closeCopy = () => closeToolDialog(() => setShowCopy(false))
+  const closeTemplate = () => closeToolDialog(() => setSavingTemplate(null))
+  const printTrigger = printSource === 'menu' ? toolsButtonRef : printShortcutTrigger
   function closePrint() {
     if (printSource === 'menu') {
       closeToolDialog(() => setPrintSource(null))
@@ -541,35 +548,38 @@ export default function Editor() {
         editorHostRef={editorHostRef} managementError={shareError} onClose={closeShare}
         onManage={() => openManagement(true)} />}
       {managing && currentManagement(managing) && <CollaboratorModal doc={{ id: docId, title }} returnToShare={managing.fromShare} onClose={() => closeManagement(managing)} />}
-      {showHistory && permission > 0 && <HistoryDrawer docId={docId} isOwner={isOwner && permission === 2}
-        canRestore={canRestoreHistory} onClose={() => {
-          setShowHistory(false)
-          queueMicrotask(() => toolsButtonRef.current?.focus({ preventScroll: true }))
-        }} />}
-      {showExport && <ExportModal docId={docId} triggerRef={toolsButtonRef}
-        canExport={() => permission > 0 && !recoveryDraft && canExportDocument()}
-        onClose={() => closeToolDialog(() => setShowExport(false))} />}
-      {showCopy && permission > 0 && <CopyModal doc={{ id: docId, title }}
-        triggerRef={toolsButtonRef} canCopy={() => permission > 0 && !recoveryDraft && canExportDocument()}
-        onClose={() => closeToolDialog(() => setShowCopy(false))}
-        onCreated={data => { setShowCopy(false); navigate(documentHref(data.id, returnTarget.path)) }} />}
-      {savingTemplate && currentTemplateContext(savingTemplate) && <SavePersonalTemplateModal key={savingTemplate.id + ':' + savingTemplate.routeKey}
-        doc={savingTemplate} triggerRef={toolsButtonRef}
-        canSave={() => currentTemplateContext(savingTemplate) && !recoveryDraft && canExportDocument()}
-        onClose={() => closeToolDialog(() => setSavingTemplate(null))}
-        onReview={name => { if (currentTemplateContext(savingTemplate)) viewPersonalTemplates(name) }}
-        onUncertain={name => { if (currentTemplateContext(savingTemplate)) setTemplateNotice({ context: savingTemplate, name, type: 'warning',
-          message: '模板保存结果未确认。请先核对我的模板，再决定是否重新保存；原文档与本地草稿保留。' }) }}
-        onSaved={data => {
-          if (!currentTemplateContext(savingTemplate)) return
-          setTemplateNotice({ context: savingTemplate, name: data.name, type: 'success',
-            message: '已将服务端版本 ' + data.sourceRevision + ' 保存为个人模板，可以继续编辑。' })
-          closeToolDialog(() => setSavingTemplate(null))
-        }} />}
-      {printSource && permission > 0 && <PrintModal docId={docId}
-        triggerRef={printSource === 'menu' ? toolsButtonRef : printShortcutTrigger}
-        canPrint={() => permission > 0 && !recoveryDraft && canExportDocument()}
-        onClose={closePrint} />}
+      {showHistory && permission > 0 && <LazyEditorTool label="历史版本" triggerRef={toolsButtonRef} onClose={closeHistory}>
+        <HistoryDrawer docId={docId} isOwner={isOwner && permission === 2}
+          canRestore={canRestoreHistory} onClose={closeHistory} />
+      </LazyEditorTool>}
+      {showExport && <LazyEditorTool label="导出文档" triggerRef={toolsButtonRef} onClose={closeExport}>
+        <ExportModal docId={docId} triggerRef={toolsButtonRef}
+          canExport={() => permission > 0 && !recoveryDraft && canExportDocument()} onClose={closeExport} />
+      </LazyEditorTool>}
+      {showCopy && permission > 0 && <LazyEditorTool label="创建副本" triggerRef={toolsButtonRef} onClose={closeCopy}>
+        <CopyModal doc={{ id: docId, title }}
+          triggerRef={toolsButtonRef} canCopy={() => permission > 0 && !recoveryDraft && canExportDocument()}
+          onClose={closeCopy} onCreated={data => { setShowCopy(false); navigate(documentHref(data.id, returnTarget.path)) }} />
+      </LazyEditorTool>}
+      {savingTemplate && currentTemplateContext(savingTemplate) && <LazyEditorTool key={savingTemplate.id + ':' + savingTemplate.routeKey}
+        label="保存为个人模板" triggerRef={toolsButtonRef} onClose={closeTemplate}>
+        <SavePersonalTemplateModal doc={savingTemplate} triggerRef={toolsButtonRef}
+          canSave={() => currentTemplateContext(savingTemplate) && !recoveryDraft && canExportDocument()}
+          onClose={closeTemplate}
+          onReview={name => { if (currentTemplateContext(savingTemplate)) viewPersonalTemplates(name) }}
+          onUncertain={name => { if (currentTemplateContext(savingTemplate)) setTemplateNotice({ context: savingTemplate, name, type: 'warning',
+            message: '模板保存结果未确认。请先核对我的模板，再决定是否重新保存；原文档与本地草稿保留。' }) }}
+          onSaved={data => {
+            if (!currentTemplateContext(savingTemplate)) return
+            setTemplateNotice({ context: savingTemplate, name: data.name, type: 'success',
+              message: '已将服务端版本 ' + data.sourceRevision + ' 保存为个人模板，可以继续编辑。' })
+            closeTemplate()
+          }} />
+      </LazyEditorTool>}
+      {printSource && permission > 0 && <LazyEditorTool label="打印预览" triggerRef={printTrigger} onClose={closePrint}>
+        <PrintModal docId={docId} triggerRef={printTrigger}
+          canPrint={() => permission > 0 && !recoveryDraft && canExportDocument()} onClose={closePrint} />
+      </LazyEditorTool>}
       {recoveryDraft && <DraftRecoveryModal key={`${docId}:${recoveryDraft.savedAt}`} draft={recoveryDraft} editable={permission === 2}
         onDiscard={discardDraft} onLater={returnToSource} onRecover={recoverDraft} />}
       {showingPermissionDraft && <Modal className="document-transfer-modal editor-permission-draft-modal" open title="备份未同步的编辑"

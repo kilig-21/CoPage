@@ -60,6 +60,15 @@ for (const route of ['src/pages/TemplateCenter.jsx', 'src/pages/Projects.jsx']) 
   assert.ok(!initial.some(chunk => chunk.file === templatePreview.file),
     `DocumentPreview is in the initial dependency graph of ${route}`)
 }
+const editor = 'src/pages/Editor.jsx'
+const editorInitial = candidate.initialFiles(editor)
+for (const tool of ['HistoryDrawer', 'ExportModal', 'PrintModal', 'CopyModal', 'SavePersonalTemplateModal']) {
+  const id = `src/components/${tool}.jsx`
+  const chunk = candidate.manifest[id]
+  assert.ok(chunk?.isDynamicEntry && candidate.manifest[editor]?.dynamicImports?.includes(id),
+    `${tool} must be loaded on demand from the editor`)
+  assert.ok(!editorInitial.has(chunk.file), `${tool} is in the initial dependency graph of the editor`)
+}
 const entryRoutes = candidate.manifest['index.html'].dynamicImports ?? []
 const routes = Object.keys(candidate.manifest).filter(id => candidate.manifest[id].isDynamicEntry &&
   (id.startsWith('src/pages/') || entryRoutes.includes(id)))
