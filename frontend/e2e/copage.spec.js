@@ -80,6 +80,87 @@ async function grantEditor(page, request, documentId, username) {
   expect((await reply.json()).code).toBe(0)
 }
 
+async function verifyAccountFeedback(page, { width, username, password }, testInfo) {
+  await page.goto('/account')
+  const nickname = page.getByRole('textbox', { name: /昵称/ })
+  const saveNickname = page.getByRole('button', { name: /保存昵称/ })
+  const updatePassword = page.getByRole('button', { name: /更新密码/ })
+  const newNickname = '校刊校对 ' + width
+  await nickname.fill(newNickname)
+  const activeNicknameControl = width === 320 ? nickname : saveNickname
+  const nicknameReply = Promise.withResolvers()
+  let nicknameRequests = 0
+  await page.route(url => url.pathname === '/api/account/me', async route => {
+    if (route.request().method() !== 'PUT') return route.continue()
+    nicknameRequests += 1
+    await nicknameReply.promise
+    await route.fulfill({ status: 503, json: { code: 503 } })
+  })
+  try {
+    await activeNicknameControl.press('Enter')
+    await expect(saveNickname).toHaveText('正在保存昵称…')
+    await expect(saveNickname).toHaveAttribute('aria-busy', 'true')
+    await expect(saveNickname).toHaveClass(/ant-btn-loading/)
+    await expect(saveNickname).toBeInViewport({ ratio: 1 })
+    await expect(updatePassword).toBeDisabled()
+    await expect(updatePassword).not.toHaveClass(/ant-btn-loading/)
+    await expect(activeNicknameControl).toBeFocused()
+    await expect(nickname).toHaveAttribute('readonly', '')
+    await page.keyboard.press('Enter')
+  } finally {
+    nicknameReply.resolve()
+    await page.unrouteAll({ behavior: 'wait' })
+  }
+  await expect(page.getByRole('alert')).toContainText('昵称保存结果未确认')
+  expect(nicknameRequests).toBe(1)
+  await expect(nickname).toHaveValue(newNickname)
+  await expect(activeNicknameControl).toBeFocused()
+  await page.screenshot({ path: testInfo.outputPath(`account-save-error-${width}.png`), animations: 'disabled' })
+  await page.keyboard.press('Enter')
+  await expect(page.getByText(/昵称已保存/)).toBeVisible()
+  await expect(activeNicknameControl).toBeFocused()
+  await page.reload()
+  await expect(nickname).toHaveValue(newNickname)
+
+  const newPassword = `CopageReset-${randomBytes(18).toString('hex')}-Aa9!`
+  const confirmPassword = page.getByLabel(/^\*?\s*确认新密码$/)
+  await page.getByLabel(/^\*?\s*原密码$/).fill(password)
+  await page.getByLabel(/^\*?\s*新密码$/).fill(newPassword)
+  await confirmPassword.fill(newPassword)
+  const activePasswordControl = width === 320 ? confirmPassword : updatePassword
+  const passwordReply = Promise.withResolvers()
+  let passwordRequests = 0
+  await page.route(url => url.pathname === '/api/account/password', async route => {
+    passwordRequests += 1
+    await passwordReply.promise
+    await route.continue()
+  })
+  try {
+    await activePasswordControl.press('Enter')
+    await expect(updatePassword).toHaveText('正在更新密码…')
+    await expect(updatePassword).toHaveAttribute('aria-busy', 'true')
+    await expect(updatePassword).toHaveClass(/ant-btn-loading/)
+    await expect(updatePassword).toBeInViewport({ ratio: 1 })
+    await expect(saveNickname).toBeDisabled()
+    await expect(saveNickname).not.toHaveClass(/ant-btn-loading/)
+    await expect(activePasswordControl).toBeFocused()
+    await expect(activePasswordControl).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: testInfo.outputPath(`account-password-pending-${width}.png`), animations: 'disabled' })
+    await page.keyboard.press('Enter')
+  } finally {
+    passwordReply.resolve()
+    await page.unrouteAll({ behavior: 'wait' })
+  }
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByText(/密码已更新，请用新密码重新登录/)).toBeVisible()
+  expect(passwordRequests).toBe(1)
+  await page.getByLabel('用户名').fill(username)
+  await page.getByLabel('密码', { exact: true }).fill(newPassword)
+  await page.getByRole('button', { name: /^登\s*录$/ }).click()
+  await expect(page).toHaveURL(/\/account$/)
+  await expect(nickname).toHaveValue(newNickname)
+}
+
 test('registration leads to the login password and protected routes still require an account', async ({ page }, testInfo) => {
   const register = url => url.pathname === '/api/auth/register'
   const usernameField = page.getByLabel('用户名')
@@ -125,6 +206,9 @@ test('registration leads to the login password and protected routes still requir
     await page.keyboard.insertText(password)
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/\/home$/)
+    await test.step('account forms show only their own progress and keep focus', async () => {
+      await verifyAccountFeedback(page, { width, username, password }, testInfo)
+    })
     await page.getByRole('button', { name: '退出账号' }).click()
     await expect(page).toHaveURL(/\/login(?:\?|$)/)
   }

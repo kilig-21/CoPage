@@ -1,5 +1,7 @@
 .account-settings.ant-space { width: min(100%, 720px); }
 .account-settings .ant-typography { overflow-wrap: anywhere; }
+.account-settings :is(.ant-input[readonly], .ant-input-affix-wrapper:has(.ant-input[readonly])) { background-color: var(--cp-paper); }
+.account-submit { scroll-margin-block-end: var(--cp-space-2); }
 .account-feedback { margin-top: 16px; scroll-margin-bottom: 16px; }
 .account-feedback .ant-alert-content { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) {

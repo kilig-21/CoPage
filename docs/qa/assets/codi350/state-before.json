@@ -1,0 +1,42 @@
+[
+  {
+    "width": 1280,
+    "height": 850,
+    "state": {
+      "activeTag": "BODY",
+      "activeText": "",
+      "buttons": [
+        {
+          "title": "保存昵称",
+          "loading": true,
+          "disabled": true
+        },
+        {
+          "title": "更新密码并重新登录",
+          "loading": true,
+          "disabled": true
+        }
+      ]
+    }
+  },
+  {
+    "width": 320,
+    "height": 640,
+    "state": {
+      "activeTag": "BODY",
+      "activeText": "",
+      "buttons": [
+        {
+          "title": "保存昵称",
+          "loading": true,
+          "disabled": true
+        },
+        {
+          "title": "更新密码并重新登录",
+          "loading": true,
+          "disabled": true
+        }
+      ]
+    }
+  }
+]
