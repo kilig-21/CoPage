@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRightOutlined } from '@ant-design/icons'
+import { ArrowLeftOutlined, ArrowRightOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Input, Layout, List, Modal, Pagination, Popconfirm, Radio, Space, Tag, Typography } from 'antd'
 import ListEmptyState from '../components/ListEmptyState'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -83,6 +83,7 @@ export default function Projects() {
   const [docInput, setDocInput] = useState(docKeyword)
   const docFilter = useRef(null)
   const detailHeading = useRef(null)
+  const projectListHeading = useRef(null)
   const [loading, setLoading] = useState(true)
   const [detailLoading, setDetailLoading] = useState(false)
   const [error, setError] = useState('')
@@ -261,14 +262,18 @@ export default function Projects() {
       }
     })
   }
+  const returnToProjectList = <Button className="project-back-to-list" type="text" icon={<ArrowLeftOutlined aria-hidden="true" />}
+    onClick={() => focusWorkspaceRegion(projectListHeading.current)}>返回项目列表</Button>
+
   return <Layout className="app-shell">
     <WorkspaceHeader title="我的项目" guideSection="projects" />
     <main id="workspace-main" tabIndex={-1} className="content-wrap project-page">
-      <WorkspacePageHeading title={context ? context.name + '的项目' : '把资料整理成项目'} description="整理个人或小组工作，关联保留同一份原文档。项目内只显示你有权限访问的资料。">
+      <WorkspacePageHeading title={context ? context.name + '的项目' : '我的项目'} description="整理个人或小组工作，关联保留同一份原文档。项目内只显示你有权限访问的资料。">
         <Space wrap>
           <Button disabled={loading || busy} onClick={() => { setRefresh(n => n + 1); setContextRefresh(n => n + 1) }}>刷新</Button>
           {chooseGroup ? <Button type="primary" onClick={() => goTo('/groups')}>选择小组创建项目</Button>
-            : <Button type="primary" disabled={!createReady} onClick={event => { fieldsTrigger.current = event.currentTarget; setFields({ groupId: canCreateGroup ? context.id : 0 }) }}>
+            : <Button type={selected && !archived ? 'default' : 'primary'} disabled={!createReady}
+              onClick={event => { fieldsTrigger.current = event.currentTarget; setFields({ groupId: canCreateGroup ? context.id : 0 }) }}>
               {groupId && !hasGroupContext ? '创建项目' : canCreateGroup ? '创建小组项目' : '创建个人项目'}</Button>}
         </Space>
       </WorkspacePageHeading>
@@ -279,8 +284,6 @@ export default function Projects() {
       {contextLoading && <Typography.Paragraph role="status">正在读取小组资料；项目列表和已打开资料可分别查看。</Typography.Paragraph>}
       {contextError && <Alert className="project-read-alert" type="warning" showIcon message={contextError}
         action={<Button disabled={contextLoading || busy} onClick={() => setContextRefresh(n => n + 1)}>重试小组资料</Button>} />}
-      {error && <Alert className="project-read-alert" type="error" showIcon message={error}
-        action={<Button disabled={loading || busy} onClick={() => setListRefresh(n => n + 1)}>重试项目列表</Button>} />}
       {(operationError || uncertain) && <Alert className="project-read-alert" type="error" showIcon
         message={operationError || '原操作仍待核对，请读取原目标的当前状态。'}
         description={uncertain && (operation.uncertain.kind === 'create'
@@ -319,96 +322,120 @@ export default function Projects() {
               <span>{new Date(record.createdAt).toLocaleString()}</span></Space>} />
           </List.Item>} />
       </Card>}
-      <Space wrap className="project-section">
-        <WorkspaceSegments label="项目分类" value={scope} disabled={busy} options={[
-          { label: '全部', value: 'all' }, { label: '个人', value: 'personal' }, { label: '小组', value: 'group' },
-        ]} onChange={value => navigate({ scope: value === 'all' ? null : value, groupId: null, project: null, page: '1' })} />
-        <WorkspaceSegments label="项目状态" value={archived} disabled={busy} options={[
-          { label: '进行中', value: false }, { label: '已归档', value: true },
-        ]} onChange={value => navigate({ archived: value ? 'true' : null, project: null, page: '1' })} />
-      </Space>
-      <Input.Search className="cp-secondary-search" aria-label="筛选项目名称" maxLength={200} value={input} disabled={busy} placeholder="按项目名称筛选"
-        onChange={e => setInput(e.target.value)} onSearch={value => navigate({ keyword: value.trim() || null, project: null, page: '1' })} enterButton="筛选" />
-      <Card title="项目列表" className="project-section">
-        <List rowKey="id" loading={{ spinning: loading, tip: '正在加载…' }} dataSource={listed?.list || []}
-          locale={{ emptyText: !listed ? '列表暂不可用' : <ListEmptyState description={emptyDescription} /> }}
-          renderItem={project => <List.Item actions={archived ? project.canManage ? [
-            <Popconfirm key="restore" overlayClassName="document-action-confirm" title={'恢复“' + project.name + '”？'}
-              description="恢复项目与原关联，文档继续按当前权限访问。" disabled={!ready} onConfirm={() => mutate({ kind: 'restore', projectId: project.id, name: project.name }, config =>
-                request.post('/projects/' + project.id + '/restore', {}, config), undefined, ready)}>
-              <Button disabled={!ready}>恢复项目</Button></Popconfirm>,
-          ] : [] : [<Button key="open" disabled={!ready} aria-expanded={selected === project.id}
-            aria-controls={selected === project.id ? 'project-detail' : undefined}
-            onClick={() => { setDetailArrival({ target: 'heading' }); navigate({ project: String(project.id) }) }}>查看项目</Button>]}>
-            <List.Item.Meta title={project.name} description={<Space wrap className="organization-list-summary"><Tag>{project.groupId ? '小组：' + project.groupName : '个人项目'}</Tag>
-              <span>{project.visibleDocumentCount} 篇可访问文档</span><span>{project.description || '尚未填写简介'}</span></Space>} />
-          </List.Item>} />
-        {listed?.total > SIZE && <Pagination current={page} total={listed.total} pageSize={SIZE} showSizeChanger={false}
-          disabled={!ready} onChange={next => navigate({ page: String(next) })} />}
-      </Card>
-      {selected > 0 && !archived && <WorkspaceDetailCard key={selected} id="project-detail" arrival={detailArrival} headingRef={detailHeading}
-        arrivalTarget={arrivingAtAddition ? addResult : returnedDocumentId ? returnedDocumentLink : undefined}
-        waiting={arrivingAtAddition ? loading || (!listed && !error) : detailPending}
-        title={summary?.name || (additionNotice && latestAddition.projectName) || '项目资料'}
-        loading={detailPending && !summary && !additionNotice} className="project-section"
-        extra={summary ? <Button disabled={detailPending || busy} onClick={() => setDetailRefresh(n => n + 1)}>刷新项目资料</Button>
-          : <Typography.Text type="secondary" role="status">{detailPending && '正在读取项目资料…'}</Typography.Text>}>
-        {additionNotice && <div ref={addResult} className="project-add-feedback" tabIndex={-1} role="region" aria-label="加入文档结果">
-          <Alert className="project-read-alert" type={additionNotice.type} showIcon message={additionNotice.message}
-            description={<>{latestAddition.title} · 文档 #{latestAddition.docId}</>}
-            action={<Link className="document-open-link" to={documentHref(latestAddition.docId, sourcePath)}
-              aria-label={`打开文档「${latestAddition.title}」（文档 #${latestAddition.docId}）`}>打开文档</Link>} />
-        </div>}
-        {additionNotice && detailPending && !summary && <Typography.Paragraph role="status">正在刷新项目资料…</Typography.Paragraph>}
-        {summary && <>
-          <Typography.Paragraph>{summary.description || '尚未填写简介'}</Typography.Paragraph>
-          <Typography.Paragraph>{current && `${current.total} 篇你可访问的文档 · `}{summary.groupId ? '小组：' + summary.groupName : '个人项目'}</Typography.Paragraph>
-          <Space wrap className="project-section">
-            <Button type="primary" disabled={!detailReady} onClick={() => setNewDocument({ id: summary.id, name: summary.name, groupId: summary.groupId })}>新建文档</Button>
-            <Button disabled={!detailReady} onClick={event => { addDocumentTrigger.current = event.currentTarget; setAdding(true) }}>加入已有文档</Button>
-            {summary.canManage && <Button disabled={!detailReady} onClick={event => { fieldsTrigger.current = event.currentTarget; setFields(summary) }}>修改项目资料</Button>}
-            {summary.canManage && <Popconfirm overlayClassName="document-action-confirm" title={'归档“' + summary.name + '”？'}
-              description="保留原文档、单独权限及项目关联，可在已归档列表恢复。" disabled={!detailReady}
-              onConfirm={() => mutate({ kind: 'archive', projectId: summary.id, name: summary.name }, config => request.post('/projects/' + summary.id + '/archive', {}, config), () => navigate({ project: null }))}>
-              <Button disabled={!detailReady} danger>归档项目</Button></Popconfirm>}
-          </Space>
-          <Input.Search ref={docFilter} aria-label="筛选项目内文档" value={docInput} maxLength={200} disabled={busy} placeholder="按文档标题筛选"
-            onChange={e => setDocInput(e.target.value)} onSearch={value => navigate({ docKeyword: value.trim() || null, docPage: null })} enterButton="筛选" />
-        </>}
-        {(summary || visibleDetailError) && <section aria-label="项目文档" className={summary ? 'project-document-results' : undefined}>
-          {visibleDetailError && <Alert className="project-read-alert" type="error" showIcon message={visibleDetailError}
-            action={<Button disabled={detailPending || busy} onClick={retryDetail}>重试项目资料</Button>} />}
-          {summary && detailPending && <Typography.Paragraph role="status" type="secondary">正在读取项目文档…</Typography.Paragraph>}
-          {current && <>
-            <List rowKey="id" dataSource={current.list} locale={{ emptyText: <ListEmptyState description={docKeyword ? '没有符合条件且可访问的文档' : '还没有你可访问的文档，可以新建一篇或加入已有文档'} /> }}
-              renderItem={doc => {
-                const contextId = `project-document-meta-${doc.id}`
-                const isOwner = doc.isOwner === true
-                const access = isOwner ? '我创建的' : doc.permission === 2 ? '可编辑' : doc.permission === 1 ? '只读' : '打开后查看权限'
-                const owner = typeof doc.ownerName === 'string' && doc.ownerName.trim()
-                  ? doc.ownerName.trim()
-                  : Number.isSafeInteger(doc.ownerId) && doc.ownerId > 0 ? `用户 #${doc.ownerId}` : '暂不可用'
-                return <List.Item actions={doc.canRemove ? [
-                  <Popconfirm key="remove" overlayClassName="document-action-confirm" title={'将“' + doc.title + '”移出项目？'}
-                    description="只移除当前关联，保留原文档和成员权限。" disabled={!detailReady} onConfirm={() => mutate({ kind: 'remove', projectId: current.id, groupId: current.groupId, docId: doc.id, title: doc.title, associationId: doc.associationId }, config =>
-                      request.delete('/projects/' + current.id + '/documents/' + doc.id, { ...config, params: { associationId: doc.associationId } }))}>
-                    <Button disabled={!detailReady} danger aria-describedby={contextId}>移出项目</Button></Popconfirm>,
-                ] : undefined}><List.Item.Meta title={<Link className="project-document-link" aria-describedby={contextId}
-                  ref={doc.id === returnedDocumentId ? returnedDocumentLink : undefined} to={documentHref(doc.id, sourcePath)}>
-                  <span>{doc.title}</span><ArrowRightOutlined aria-hidden="true" />
-                </Link>}
-                  description={<div id={contextId} className="project-document-meta">
-                    <Tag>{access}</Tag>
-                    <span>文档 #{doc.id}</span>
-                    {!isOwner && <span className="project-document-owner">所有者：{owner}</span>}
-                    <DocumentUpdatedAt value={doc.updateTime} />
-                  </div>} /></List.Item>
-              }} />
-            {current.total > SIZE && <Pagination current={docPage} total={current.total} pageSize={SIZE} showSizeChanger={false}
-              disabled={!detailReady} onChange={next => navigate({ docPage: String(next) })} />}
+      <div className="project-workspace" data-split={!archived && (selected > 0 || Boolean(listed?.list.length))}>
+        <Card role="region" aria-labelledby="project-list-title" className="project-navigation"
+          title={<h2 id="project-list-title" className="workspace-detail-title" tabIndex={-1} ref={projectListHeading}>项目列表</h2>}>
+          <div className="project-filters">
+            <div className="project-filter-segments">
+              <WorkspaceSegments label="项目分类" value={scope} disabled={busy} options={[
+                { label: '全部', value: 'all' }, { label: '个人', value: 'personal' }, { label: '小组', value: 'group' },
+              ]} onChange={value => navigate({ scope: value === 'all' ? null : value, groupId: null, project: null, page: '1' })} />
+              <WorkspaceSegments label="项目状态" value={archived} disabled={busy} options={[
+                { label: '进行中', value: false }, { label: '已归档', value: true },
+              ]} onChange={value => navigate({ archived: value ? 'true' : null, project: null, page: '1' })} />
+            </div>
+            <Input.Search className="cp-secondary-search" aria-label="筛选项目名称" maxLength={200} value={input} disabled={busy} placeholder="按项目名称筛选"
+              onChange={e => setInput(e.target.value)} onSearch={value => navigate({ keyword: value.trim() || null, project: null, page: '1' })} enterButton="筛选" />
+          </div>
+          {error && <Alert className="project-read-alert" type="error" showIcon message={error}
+            action={<Button disabled={loading || busy} onClick={() => setListRefresh(n => n + 1)}>重试项目列表</Button>} />}
+          <List rowKey="id" className="project-directory" loading={{ spinning: loading, tip: '正在加载…' }} dataSource={listed?.list || []}
+            locale={{ emptyText: !listed ? '列表暂不可用' : <ListEmptyState description={emptyDescription} /> }}
+            renderItem={project => {
+              const metadata = <span className="project-directory-meta" id={`project-meta-${project.id}`}>
+                {project.groupId ? '小组 ' + project.groupName : '个人项目'} · {project.visibleDocumentCount} 篇可访问文档
+              </span>
+              if (archived) return <List.Item actions={project.canManage ? [
+                <Popconfirm key="restore" overlayClassName="document-action-confirm" title={'恢复“' + project.name + '”？'}
+                  description="恢复项目与原关联，文档继续按当前权限访问。" disabled={!ready} onConfirm={() => mutate({ kind: 'restore', projectId: project.id, name: project.name }, config =>
+                    request.post('/projects/' + project.id + '/restore', {}, config), undefined, ready)}>
+                  <Button disabled={!ready} aria-describedby={`project-meta-${project.id}`}>恢复项目</Button></Popconfirm>,
+              ] : undefined}>
+                <List.Item.Meta title={project.name} description={<>{metadata}{project.description && <div>{project.description}</div>}</>} />
+              </List.Item>
+              const isSelected = selected === project.id
+              return <List.Item className="project-directory-row">
+                <Button type="text" className="project-switch" disabled={!ready} aria-label={`查看项目「${project.name}」`}
+                  aria-describedby={`project-meta-${project.id}`} aria-expanded={isSelected} aria-controls={isSelected ? 'project-detail' : undefined}
+                  onClick={() => { setDetailArrival({ target: 'heading' }); navigate({ project: String(project.id) }) }}>
+                  <span className="project-switch-copy"><span className="project-switch-name">{project.name}</span>
+                    {metadata}{project.description && <span className="project-switch-description">{project.description}</span>}</span>
+                  <ArrowRightOutlined aria-hidden="true" />
+                </Button>
+              </List.Item>
+            }} />
+          {listed?.total > SIZE && <Pagination current={page} total={listed.total} pageSize={SIZE} showSizeChanger={false}
+            disabled={!ready} onChange={next => navigate({ page: String(next) })} />}
+        </Card>
+        {!archived && !selected && listed?.list.length > 0 && <Card className="project-select-hint">
+          <ListEmptyState description="选择一个项目查看资料" />
+        </Card>}
+        {selected > 0 && !archived && <WorkspaceDetailCard key={selected} id="project-detail" arrival={detailArrival} headingRef={detailHeading} preserveVisibleHeading
+          arrivalTarget={arrivingAtAddition ? addResult : returnedDocumentId ? returnedDocumentLink : undefined}
+          waiting={arrivingAtAddition ? loading || (!listed && !error) : detailPending}
+          title={summary?.name || (additionNotice && latestAddition.projectName) || '项目资料'}
+          loading={detailPending && !summary && !additionNotice} className="project-detail-pane"
+          extra={summary ? <Button disabled={detailPending || busy} onClick={() => setDetailRefresh(n => n + 1)}>刷新项目资料</Button>
+            : <Typography.Text type="secondary" role="status">{detailPending && '正在读取项目资料…'}</Typography.Text>}>
+          {summary && returnToProjectList}
+          {additionNotice && <div ref={addResult} className="project-add-feedback" tabIndex={-1} role="region" aria-label="加入文档结果">
+            <Alert className="project-read-alert" type={additionNotice.type} showIcon message={additionNotice.message}
+              description={<>{latestAddition.title} · 文档 #{latestAddition.docId}</>}
+              action={<Link className="document-open-link" to={documentHref(latestAddition.docId, sourcePath)}
+                aria-label={`打开文档「${latestAddition.title}」（文档 #${latestAddition.docId}）`}>打开文档</Link>} />
+          </div>}
+          {additionNotice && detailPending && !summary && <Typography.Paragraph role="status">正在刷新项目资料…</Typography.Paragraph>}
+          {summary && <>
+            <Typography.Paragraph>{summary.description || '尚未填写简介'}</Typography.Paragraph>
+            <Typography.Paragraph className="project-detail-meta" type="secondary">{current && `${current.total} 篇你可访问的文档 · `}{summary.groupId ? '小组：' + summary.groupName : '个人项目'}</Typography.Paragraph>
+            <Space wrap className="project-detail-actions">
+              <Button type="primary" disabled={!detailReady} onClick={() => setNewDocument({ id: summary.id, name: summary.name, groupId: summary.groupId })}>新建文档</Button>
+              <Button disabled={!detailReady} onClick={event => { addDocumentTrigger.current = event.currentTarget; setAdding(true) }}>加入已有文档</Button>
+              {summary.canManage && <Button disabled={!detailReady} onClick={event => { fieldsTrigger.current = event.currentTarget; setFields(summary) }}>修改项目资料</Button>}
+              {summary.canManage && <Popconfirm overlayClassName="document-action-confirm" title={'归档“' + summary.name + '”？'}
+                description="保留原文档、单独权限及项目关联，可在已归档列表恢复。" disabled={!detailReady}
+                onConfirm={() => mutate({ kind: 'archive', projectId: summary.id, name: summary.name }, config => request.post('/projects/' + summary.id + '/archive', {}, config), () => navigate({ project: null }))}>
+                <Button disabled={!detailReady} danger>归档项目</Button></Popconfirm>}
+            </Space>
+            <Input.Search ref={docFilter} className="cp-secondary-search" aria-label="筛选项目内文档" value={docInput} maxLength={200} disabled={busy} placeholder="按文档标题筛选"
+              onChange={e => setDocInput(e.target.value)} onSearch={value => navigate({ docKeyword: value.trim() || null, docPage: null })} enterButton="筛选" />
           </>}
-        </section>}
-      </WorkspaceDetailCard>}
+          {(summary || visibleDetailError) && <section aria-label="项目文档" className={summary ? 'project-document-results' : undefined}>
+            {visibleDetailError && <Alert className="project-read-alert" type="error" showIcon message={visibleDetailError}
+              action={<Button disabled={detailPending || busy} onClick={retryDetail}>重试项目资料</Button>} />}
+            {summary && detailPending && <Typography.Paragraph role="status" type="secondary">正在读取项目文档…</Typography.Paragraph>}
+            {current && <>
+              <List rowKey="id" dataSource={current.list} locale={{ emptyText: <ListEmptyState description={docKeyword ? '没有符合条件且可访问的文档' : '还没有你可访问的文档，可以新建一篇或加入已有文档'} /> }}
+                renderItem={doc => {
+                  const contextId = `project-document-meta-${doc.id}`
+                  const isOwner = doc.isOwner === true
+                  const access = isOwner ? '我创建的' : doc.permission === 2 ? '可编辑' : doc.permission === 1 ? '只读' : '打开后查看权限'
+                  const owner = typeof doc.ownerName === 'string' && doc.ownerName.trim()
+                    ? doc.ownerName.trim()
+                    : Number.isSafeInteger(doc.ownerId) && doc.ownerId > 0 ? `用户 #${doc.ownerId}` : '暂不可用'
+                  return <List.Item actions={doc.canRemove ? [
+                    <Popconfirm key="remove" overlayClassName="document-action-confirm" title={'将“' + doc.title + '”移出项目？'}
+                      description="只移除当前关联，保留原文档和成员权限。" disabled={!detailReady} onConfirm={() => mutate({ kind: 'remove', projectId: current.id, groupId: current.groupId, docId: doc.id, title: doc.title, associationId: doc.associationId }, config =>
+                        request.delete('/projects/' + current.id + '/documents/' + doc.id, { ...config, params: { associationId: doc.associationId } }))}>
+                      <Button disabled={!detailReady} danger aria-describedby={contextId}>移出项目</Button></Popconfirm>,
+                  ] : undefined}><List.Item.Meta title={<Link className="project-document-link" aria-describedby={contextId}
+                    ref={doc.id === returnedDocumentId ? returnedDocumentLink : undefined} to={documentHref(doc.id, sourcePath)}>
+                    <span>{doc.title}</span><ArrowRightOutlined aria-hidden="true" />
+                  </Link>}
+                    description={<div id={contextId} className="project-document-meta">
+                      <Tag>{access}</Tag>
+                      <span>文档 #{doc.id}</span>
+                      {!isOwner && <span className="project-document-owner">所有者：{owner}</span>}
+                      <DocumentUpdatedAt value={doc.updateTime} />
+                    </div>} /></List.Item>
+                }} />
+              {current.total > SIZE && <Pagination current={docPage} total={current.total} pageSize={SIZE} showSizeChanger={false}
+                disabled={!detailReady} onChange={next => navigate({ docPage: String(next) })} />}
+            </>}
+          </section>}
+          {!summary && returnToProjectList}
+        </WorkspaceDetailCard>}
+      </div>
     </main>
     {newDocument && <CreateProjectDocumentModal project={newDocument} contextKey={location.key}
       onClose={() => setNewDocument(null)} onCreated={openProjectDocument} onBusyChange={setDocumentBusy} />}
