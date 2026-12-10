@@ -61,7 +61,8 @@ export default function DocList() {
   const [templatePendingName, setTemplatePendingName] = useState(null)
   const [loadedFrom, setLoadedFrom] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
-  const deleteTrigger = useRef(null)
+  const rowMenuTriggers = useRef(new Map())
+  const deleteOrigin = useRef(null)
   const cancelDelete = useRef(null)
   const deleteFeedback = useRef(null)
   const listRegion = useRef(null)
@@ -92,15 +93,18 @@ export default function DocList() {
       focusDialogControl(cancelDelete.current)
       return
     }
-    const trigger = deleteTrigger.current
-    if (!trigger) return
-    deleteTrigger.current = null
-    if (trigger.isConnected && !trigger.disabled) trigger.focus({ preventScroll: true })
-    else focusWorkspaceRegion(deleteFeedback.current?.firstElementChild ? deleteFeedback.current : listRegion.current)
+    const origin = deleteOrigin.current
+    if (!origin) return
+    deleteOrigin.current = null
+    const feedback = deleteFeedback.current?.firstElementChild ? deleteFeedback.current : null
+    if (origin.submitted && feedback) focusWorkspaceRegion(feedback)
+    else if (origin.trigger?.isConnected && !origin.trigger.disabled) origin.trigger.focus({ preventScroll: true })
+    else focusWorkspaceRegion(feedback ?? listRegion.current)
   }
 
   async function confirmDeletion() {
     if (!deleteTarget || deletion.blocked) return
+    if (deleteOrigin.current) deleteOrigin.current.submitted = true
     await deletion.run(deleteTarget)
     setDeleteTarget(null)
   }
@@ -177,17 +181,21 @@ export default function DocList() {
                   { key: 'copy', label: '创建副本', onClick: () => setCopying(doc) },
                   { key: 'template', label: '保存为模板', disabled: Boolean(templatePendingName), onClick: () => setSavingTemplate(doc) },
                   ...(doc.permission === 2 ? [{ key: 'rename', label: '重命名', onClick: () => setEditing(doc) }] : []),
-                  ...(doc.isOwner ? [{ key: 'members', label: '协作者管理', onClick: () => setManaging(doc) }] : []),
+                  ...(doc.isOwner ? [
+                    { key: 'members', label: '协作者管理', onClick: () => setManaging(doc) },
+                    { type: 'divider' },
+                    { key: 'trash', label: '移入回收站', danger: true, disabled: deletion.blocked,
+                      icon: <DeleteOutlined aria-hidden="true" />, onClick: () => {
+                        deleteOrigin.current = { trigger: rowMenuTriggers.current.get(doc.id), submitted: false }
+                        setDeleteTarget(doc)
+                      } },
+                  ] : []),
                 ] }}>
                   <Button type="text" icon={<MoreOutlined aria-hidden="true" />} disabled={loading || deletion.busy}
+                    ref={node => { if (node) rowMenuTriggers.current.set(doc.id, node); else rowMenuTriggers.current.delete(doc.id) }}
                     aria-label={'更多操作：' + doc.title} aria-describedby={contextId}><span className="doc-list-action-label">更多</span></Button>
                 </Dropdown>,
-                doc.isOwner && <Button key="delete" type="text" danger aria-label={`删除文档 #${doc.id}：${doc.title}`}
-                  icon={<DeleteOutlined aria-hidden="true" />} disabled={deletion.blocked} onClick={event => {
-                    deleteTrigger.current = event.currentTarget
-                    setDeleteTarget(doc)
-                  }}><span className="doc-list-action-label">删除</span></Button>,
-              ].filter(Boolean)}>
+              ]}>
                 <List.Item.Meta avatar={<FileTextOutlined className="doc-icon" aria-hidden="true" />}
                   title={<Link to={documentHref(doc.id, sourcePath)} data-document-id={doc.id} aria-describedby={contextId}>
                     <span>{doc.title}</span><ArrowRightOutlined aria-hidden="true" /></Link>}

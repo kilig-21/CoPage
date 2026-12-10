@@ -171,6 +171,12 @@ test('a denied shared document shows the active account and opens after permissi
       await expect(editor(peer)).toHaveAttribute('aria-placeholder', '正文当前只读')
       await readerContext.setOffline(false)
       await expect(saved(peer)).toHaveText('只读 · 内容已同步')
+      await peer.goto('/docs?scope=shared')
+      const shared = peer.locator(`[data-document-id="${docId}"]`)
+      const row = peer.locator('.ant-list-item').filter({ has: shared })
+      await row.getByRole('button', { name: /^更多操作：/ }).press('Enter')
+      await expect(peer.getByRole('menuitem', { name: '创建副本' })).toBeVisible()
+      await expect(peer.getByRole('menuitem', { name: '移入回收站' })).toHaveCount(0)
     }
   } finally {
     await readerContext.close()
@@ -3540,8 +3546,11 @@ test('returning from the editor reveals and focuses the same entry in a long doc
   const more = page.getByRole('button', { name: '更多操作：Return fixture 1', exact: true })
   const titleBounds = await entry.boundingBox()
   const actionBounds = await more.boundingBox()
-  expect(actionBounds.y).toBeGreaterThanOrEqual(titleBounds.y + titleBounds.height)
+  expect(Math.abs(actionBounds.y - titleBounds.y)).toBeLessThanOrEqual(1)
+  expect(actionBounds.x).toBeGreaterThanOrEqual(titleBounds.x + titleBounds.width)
   expect(actionBounds.width).toBeGreaterThanOrEqual(44)
+  expect(actionBounds.height).toBeGreaterThanOrEqual(44)
+  await expect(more).toBeInViewport({ ratio: 1 })
   await page.keyboard.press('Tab')
   await expect(more).toBeFocused()
 })
@@ -4905,21 +4914,27 @@ test('document menus and deletion confirmation stay on screen with reduced motio
 
     const entry = page.getByRole('link', { name: docTitle, exact: true })
     const row = page.locator('.ant-list-item').filter({ has: entry })
-    await row.getByRole('button', { name: '更多操作：' + docTitle }).press('Enter')
+    const more = row.getByRole('button', { name: '更多操作：' + docTitle })
+    await expect(row.getByRole('button')).toHaveCount(1)
+    await more.press('Enter')
     const copy = page.getByRole('menuitem', { name: '创建副本', exact: true })
     await expect(copy).toBeInViewport({ ratio: 1 })
     await copy.press('Escape')
     await expect(copy).toBeHidden()
-    await row.getByRole('button', { name: /^删除文档 #/ }).press('Enter')
+    await more.press('Enter')
+    const remove = page.getByRole('menuitem', { name: '移入回收站' })
+    await expect(remove).toBeInViewport({ ratio: 1 })
+    await remove.press('Enter')
     const cancel = page.getByRole('dialog', { name: '移入回收站？' }).getByRole('button', { name: /^取\s*消$/ })
     await expect(cancel).toBeInViewport({ ratio: 1 })
     await cancel.press('Enter')
     await expect(cancel).toBeHidden()
+    await expect(more).toBeFocused()
     await expect(entry).toBeVisible()
   }
 })
 
-test('deleting one of two same-title documents confirms its identity and keeps keyboard focus', async ({ page, request }) => {
+test('deleting one of two same-title documents confirms its identity and keeps keyboard focus', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
   const dialog = page.getByRole('dialog', { name: '移入回收站？' })
@@ -4946,8 +4961,15 @@ test('deleting one of two same-title documents confirms its identity and keeps k
     const other = page.locator(`[data-document-id="${otherId}"]`)
     await expect(target).toHaveAccessibleDescription(new RegExp(`文档 #${targetId} `))
     await expect(other).toHaveAccessibleDescription(new RegExp(`文档 #${otherId} `))
-    const remove = page.getByRole('button', { name: `删除文档 #${targetId}：${docTitle}` })
-    await remove.press('Enter')
+    const targetRow = page.locator('.ant-list-item').filter({ has: target })
+    const more = targetRow.getByRole('button', { name: '更多操作：' + docTitle })
+    const remove = page.getByRole('menuitem', { name: '移入回收站' })
+    const openConfirmation = async () => {
+      await more.press('Enter')
+      await remove.press('Enter')
+    }
+    await expect(more).toHaveAccessibleDescription(new RegExp(`文档 #${targetId} `))
+    await openConfirmation()
     await expect(cancel).toBeFocused()
     await expect(dialog.getByText(docTitle, { exact: true })).toBeVisible()
     await expect(dialog.getByText(`文档 #${targetId}`, { exact: true })).toBeVisible()
@@ -4958,12 +4980,12 @@ test('deleting one of two same-title documents confirms its identity and keeps k
     await expect(confirm).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
-    await expect(remove).toBeFocused()
-    await page.keyboard.press('Enter')
+    await expect(more).toBeFocused()
+    await openConfirmation()
     await expect(cancel).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(dialog).toBeHidden()
-    await expect(remove).toBeFocused()
+    await expect(more).toBeFocused()
     await expect(other).toBeVisible()
 
     let releaseDelete
@@ -4982,7 +5004,7 @@ test('deleting one of two same-title documents confirms its identity and keeps k
     }
     await page.route(deletePath, holdDeletion)
     try {
-      await page.keyboard.press('Enter')
+      await openConfirmation()
       await expect(cancel).toBeFocused()
       await page.keyboard.press('Tab')
       await expect(confirm).toBeFocused()
@@ -5002,6 +5024,7 @@ test('deleting one of two same-title documents confirms its identity and keeps k
     await expect(feedback).toBeFocused()
     if (hideDeleteReply) {
       await expect(feedback).toContainText(`删除结果未确认，请核对文档 #${targetId}`)
+      await page.screenshot({ path: testInfo.outputPath('document-removal-review-320.png'), animations: 'disabled' })
       await page.keyboard.press('Tab')
       await expect(feedback.getByRole('button', { name: '核对删除结果' })).toBeFocused()
       await page.keyboard.press('Enter')
@@ -5168,7 +5191,8 @@ test('trash removes a document from the list and restores the same document and 
     await page.getByRole('button', { name: '返回文档列表' }).press('Enter')
     const entry = page.getByRole('link', { name: docTitle, exact: true })
     const row = page.locator('.ant-list-item').filter({ has: entry })
-    await row.getByRole('button', { name: /^删除文档 #/ }).click()
+    await row.getByRole('button', { name: '更多操作：' + docTitle }).click()
+    await page.getByRole('menuitem', { name: '移入回收站' }).click()
     await page.getByRole('dialog', { name: '移入回收站？' }).getByRole('button', { name: '移入回收站' }).click()
     await expect(entry).toBeHidden()
 

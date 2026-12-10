@@ -1,0 +1,50 @@
+[
+  {
+    "width": 1280,
+    "height": 850,
+    "row": {
+      "x": 143,
+      "y": 287.140625,
+      "width": 854,
+      "height": 44
+    },
+    "metadata": {
+      "x": 143,
+      "y": 335.140625,
+      "width": 854,
+      "height": 22
+    },
+    "actions": {
+      "x": 1005,
+      "y": 287.140625,
+      "width": 170,
+      "height": 40
+    },
+    "visibleButtons": 2,
+    "totalRowHeight": 95
+  },
+  {
+    "width": 320,
+    "height": 640,
+    "row": {
+      "x": 75,
+      "y": 378,
+      "width": 216,
+      "height": 46
+    },
+    "metadata": {
+      "x": 75,
+      "y": 430,
+      "width": 120,
+      "height": 45.921875
+    },
+    "actions": {
+      "x": 203,
+      "y": 430.953125,
+      "width": 88,
+      "height": 44
+    },
+    "visibleButtons": 2,
+    "totalRowHeight": 122.921875
+  }
+]
