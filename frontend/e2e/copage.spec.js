@@ -1554,12 +1554,14 @@ test('opening group members keeps the list and invitation inbox available', asyn
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 760 })
     await page.goto('/groups')
-    const groupButton = name => page.getByRole('listitem')
-      .filter({ hasText: name }).getByRole('button', { name: '查看成员' })
+    const directory = page.getByRole('region', { name: '我加入的小组', exact: true })
+    const groupButton = name => directory.getByRole('button', { name: `查看成员「${name}」`, exact: true })
     const [writing, review] = groups
     const writingButton = groupButton(writing.name)
     const reviewButton = groupButton(review.name)
     await expect(writingButton).toBeEnabled()
+    await expect(writingButton).toHaveAccessibleDescription(`创建者 · 小组 #${writing.id} · 1 位成员`)
+    await expect(writingButton.locator('.workspace-directory-copy')).toHaveCSS('display', 'grid')
     await expect(page.getByText('暂无待处理邀请')).toBeVisible()
 
     const requests = []
@@ -1591,6 +1593,27 @@ test('opening group members keeps the list and invitation inbox available', asyn
     const writingHeading = page.getByRole('heading', { name: writing.name, exact: true, level: 3 })
     await expect(writingHeading).toBeFocused()
     await expect(writingHeading).toBeInViewport()
+    const writingDetail = page.getByRole('region', { name: writing.name, exact: true })
+    const members = writingDetail.getByRole('region', { name: '成员名单', exact: true })
+    const invitations = writingDetail.getByRole('region', { name: '邀请成员', exact: true })
+    await expect(members.getByRole('listitem')).toHaveCount(1)
+    expect((await members.boundingBox()).y).toBeLessThan((await invitations.boundingBox()).y)
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+    const returnToList = writingDetail.getByRole('button', { name: '返回小组列表', exact: true })
+    if (width === 320) {
+      const source = page.url()
+      await returnToList.press('Enter')
+      const listTitle = directory.getByRole('heading', { name: '我加入的小组', exact: true })
+      await expect(listTitle).toBeFocused()
+      await expect(listTitle).toBeInViewport({ ratio: 1 })
+      await expect(writingButton).toHaveAttribute('aria-expanded', 'true')
+      await expect(page).toHaveURL(source)
+    } else {
+      const listBounds = await directory.boundingBox()
+      const detailBounds = await writingDetail.boundingBox()
+      expect(listBounds.x + listBounds.width).toBeLessThan(detailBounds.x)
+      await expect(returnToList).toBeHidden()
+    }
     await page.unroute(writingPath)
 
     await reviewButton.press('Enter')
@@ -1599,7 +1622,10 @@ test('opening group members keeps the list and invitation inbox available', asyn
     await expect(fallback.getByRole('alert')).toBeVisible()
     await expect(writingButton).toBeEnabled()
     await expect(writingHeading).toHaveCount(0)
-    await fallback.getByRole('button', { name: '重试小组资料' }).press('Enter')
+    const retryDetail = fallback.getByRole('button', { name: '重试小组资料' })
+    await page.keyboard.press('Tab')
+    await expect(retryDetail).toBeFocused()
+    await retryDetail.press('Enter')
     const reviewDetail = page.getByRole('region', { name: review.name })
     await expect(reviewDetail.getByText('我的角色：创建者')).toBeVisible()
     await expect(reviewDetail.getByText('没有待接受邀请')).toBeVisible()
@@ -2215,7 +2241,7 @@ test('a pending project document filter keeps focus and discards results from ol
     await expect(doc).toBeVisible()
     await expect(openProject(name)).toHaveAttribute('aria-expanded', 'true')
     await expect(openProject(name)).toHaveAccessibleDescription('个人项目 · 1 篇可访问文档')
-    await expect(openProject(name).locator('.project-switch-copy')).toHaveCSS('display', 'grid')
+    await expect(openProject(name).locator('.workspace-directory-copy')).toHaveCSS('display', 'grid')
     await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
     await filter.fill('未提交的查询')
     if (width === 320) {

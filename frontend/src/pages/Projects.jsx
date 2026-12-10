@@ -262,7 +262,7 @@ export default function Projects() {
       }
     })
   }
-  const returnToProjectList = <Button className="project-back-to-list" type="text" icon={<ArrowLeftOutlined aria-hidden="true" />}
+  const returnToProjectList = <Button className="workspace-directory-return" type="text" icon={<ArrowLeftOutlined aria-hidden="true" />}
     onClick={() => focusWorkspaceRegion(projectListHeading.current)}>返回项目列表</Button>
 
   return <Layout className="app-shell">
@@ -322,10 +322,10 @@ export default function Projects() {
               <span>{new Date(record.createdAt).toLocaleString()}</span></Space>} />
           </List.Item>} />
       </Card>}
-      <div className="project-workspace" data-split={!archived && (selected > 0 || Boolean(listed?.list.length))}>
-        <Card role="region" aria-labelledby="project-list-title" className="project-navigation"
+      <div className="workspace-directory-layout" data-split={!archived && (selected > 0 || Boolean(listed?.list.length))}>
+        <Card role="region" aria-labelledby="project-list-title" className="workspace-directory-navigation"
           title={<h2 id="project-list-title" className="workspace-detail-title" tabIndex={-1} ref={projectListHeading}>项目列表</h2>}>
-          <div className="project-filters">
+          <div className="workspace-directory-filters">
             <div className="project-filter-segments">
               <WorkspaceSegments label="项目分类" value={scope} disabled={busy} options={[
                 { label: '全部', value: 'all' }, { label: '个人', value: 'personal' }, { label: '小组', value: 'group' },
@@ -339,10 +339,10 @@ export default function Projects() {
           </div>
           {error && <Alert className="project-read-alert" type="error" showIcon message={error}
             action={<Button disabled={loading || busy} onClick={() => setListRefresh(n => n + 1)}>重试项目列表</Button>} />}
-          <List rowKey="id" className="project-directory" loading={{ spinning: loading, tip: '正在加载…' }} dataSource={listed?.list || []}
+          <List rowKey="id" loading={{ spinning: loading, tip: '正在加载…' }} dataSource={listed?.list || []}
             locale={{ emptyText: !listed ? '列表暂不可用' : <ListEmptyState description={emptyDescription} /> }}
             renderItem={project => {
-              const metadata = <span className="project-directory-meta" id={`project-meta-${project.id}`}>
+              const metadata = <span className="workspace-directory-meta" id={`project-meta-${project.id}`}>
                 {project.groupId ? '小组 ' + project.groupName : '个人项目'} · {project.visibleDocumentCount} 篇可访问文档
               </span>
               if (archived) return <List.Item actions={project.canManage ? [
@@ -354,12 +354,12 @@ export default function Projects() {
                 <List.Item.Meta title={project.name} description={<>{metadata}{project.description && <div>{project.description}</div>}</>} />
               </List.Item>
               const isSelected = selected === project.id
-              return <List.Item className="project-directory-row">
-                <Button type="text" className="project-switch" disabled={!ready} aria-label={`查看项目「${project.name}」`}
+              return <List.Item className="workspace-directory-row">
+                <Button type="text" className="workspace-directory-switch" disabled={!ready} aria-label={`查看项目「${project.name}」`}
                   aria-describedby={`project-meta-${project.id}`} aria-expanded={isSelected} aria-controls={isSelected ? 'project-detail' : undefined}
                   onClick={() => { setDetailArrival({ target: 'heading' }); navigate({ project: String(project.id) }) }}>
-                  <span className="project-switch-copy"><span className="project-switch-name">{project.name}</span>
-                    {metadata}{project.description && <span className="project-switch-description">{project.description}</span>}</span>
+                  <span className="workspace-directory-copy"><span className="workspace-directory-name">{project.name}</span>
+                    {metadata}{project.description && <span className="workspace-directory-description">{project.description}</span>}</span>
                   <ArrowRightOutlined aria-hidden="true" />
                 </Button>
               </List.Item>
@@ -367,7 +367,7 @@ export default function Projects() {
           {listed?.total > SIZE && <Pagination current={page} total={listed.total} pageSize={SIZE} showSizeChanger={false}
             disabled={!ready} onChange={next => navigate({ page: String(next) })} />}
         </Card>
-        {!archived && !selected && listed?.list.length > 0 && <Card className="project-select-hint">
+        {!archived && !selected && listed?.list.length > 0 && <Card className="workspace-directory-hint">
           <ListEmptyState description="选择一个项目查看资料" />
         </Card>}
         {selected > 0 && !archived && <WorkspaceDetailCard key={selected} id="project-detail" arrival={detailArrival} headingRef={detailHeading} preserveVisibleHeading

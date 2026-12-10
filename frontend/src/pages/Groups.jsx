@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Alert, Button, Card, Input, Layout, List, Modal, Pagination, Popconfirm, Select, Space, Tag, Typography } from 'antd'
+import { ArrowLeftOutlined, ArrowRightOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Input, Layout, List, Modal, Pagination, Popconfirm, Select, Space, Typography } from 'antd'
 import ListEmptyState from '../components/ListEmptyState'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import request from '../api/request'
@@ -48,6 +49,7 @@ export default function Groups() {
   const navigate = useNavigate()
   const inboxHeading = useRef(null)
   const inboxRefreshControl = useRef(null)
+  const groupListHeading = useRef(null)
   useEffect(() => {
     if (location.hash !== '#group-invitations') return undefined
     const frame = requestAnimationFrame(() => focusWorkspaceRegion(inboxHeading.current))
@@ -376,10 +378,11 @@ export default function Groups() {
   return <Layout className="app-shell">
     <WorkspaceHeader title="我的小组" guideSection="groups" />
     <main id="workspace-main" tabIndex={-1} className="content-wrap group-page" onFocusCapture={event => { feedbackAction.current = event.target }}>
-      <WorkspacePageHeading title="和同伴组织工作" description="在小组管理成员与角色。加入小组不会自动获得文档权限，资料仍逐篇共享。">
+      <WorkspacePageHeading title="我的小组" description="在小组管理成员与角色。文档权限由所有者逐篇授予。">
         <Space wrap>
           <Button disabled={busy || Boolean(sessionError)} onClick={() => setRefresh(n => n + 1)}>刷新</Button>
-          <Button type="primary" disabled={!groupsReady} onClick={() => { feedbackAction.current = document.activeElement; try { assertSession(); setError(''); setCreating(true) } catch { /* 保留原页面和输入。 */ } }}>创建小组</Button>
+          <Button type={selected && !archived ? 'default' : 'primary'} disabled={!groupsReady}
+            onClick={() => { feedbackAction.current = document.activeElement; try { assertSession(); setError(''); setCreating(true) } catch { /* 保留原页面和输入。 */ } }}>创建小组</Button>
         </Space>
       </WorkspacePageHeading>
       {sessionError && <div ref={sessionFeedback}><Alert className="group-session-feedback" type="error" showIcon message={sessionError}
@@ -429,83 +432,113 @@ export default function Groups() {
           showSizeChanger={false} disabled={inboxReading || busy} onChange={setInboxPage} />}
         </>}
       </Card>
-      <Space className="group-section"><WorkspaceSegments label="小组状态" value={archived} disabled={busy}
-        options={[{ label: '进行中', value: false }, { label: '已归档', value: true }]}
-        onChange={value => choose(0, 1, value)} /></Space>
-      <div className="group-section">
-        <Input.Search className="cp-secondary-search" aria-label="筛选小组名称或简介" maxLength={200} value={input} disabled={busy}
-          placeholder="按小组名称或简介筛选" enterButton="查找小组" style={{ width: '100%', maxWidth: 420 }}
-          onChange={e => setInput(e.target.value)} onSearch={value => choose(0, 1, archived, value.trim())} />
-        <Space wrap style={{ marginTop: 8, display: 'flex' }}>
-          {groups && <Typography.Text role="status">{keyword ? '匹配的小组：' : '小组合计：'}{groups.total}</Typography.Text>}
-          {keyword && <Button disabled={busy} onClick={() => choose(0, 1, archived, '')}>清除小组筛选</Button>}
-        </Space>
-        <Typography.Paragraph type="secondary">筛选当前账号加入的小组，不影响上方收到的邀请。</Typography.Paragraph>
+      <div className="workspace-directory-layout" data-split={!archived && (selected > 0 || Boolean(groups?.list?.length))}>
+        <Card role="region" aria-labelledby="group-list-title" className="workspace-directory-navigation"
+          title={<h2 id="group-list-title" className="workspace-detail-title" ref={groupListHeading} tabIndex={-1}>{archived ? '已归档小组' : '我加入的小组'}</h2>}
+          extra={<Button disabled={loading || busy} onClick={() => setGroupRefresh(n => n + 1)}>刷新小组</Button>}>
+          <div className="workspace-directory-filters">
+            <WorkspaceSegments label="小组状态" value={archived} disabled={busy}
+              options={[{ label: '进行中', value: false }, { label: '已归档', value: true }]}
+              onChange={value => choose(0, 1, value)} />
+            <Input.Search className="cp-secondary-search" aria-label="筛选小组名称或简介" maxLength={200} value={input} disabled={busy}
+              placeholder="小组名称或简介" enterButton="筛选"
+              onChange={e => setInput(e.target.value)} onSearch={value => choose(0, 1, archived, value.trim())} />
+            <div className="group-filter-summary">
+              {groups && <Typography.Text role="status">{keyword ? '匹配的小组：' : '小组合计：'}{groups.total}</Typography.Text>}
+              {keyword && <Button type="text" disabled={busy} onClick={() => choose(0, 1, archived, '')}>清除小组筛选</Button>}
+            </div>
+          </div>
+          {groupError && <Alert type="error" showIcon message={groupError}
+            action={<Button disabled={loading || busy} onClick={() => setGroupRefresh(n => n + 1)}>重试小组列表</Button>} />}
+          <List rowKey="id" loading={{ spinning: loading, tip: '正在加载…' }} dataSource={groups?.list || []}
+            locale={{ emptyText: !groups ? '小组暂不可用' : <ListEmptyState description={keyword ? '没有匹配的小组，请调整关键词或清除筛选' : archived ? '暂无归档小组' : '创建小组，或接受同伴的邀请'} /> }}
+            renderItem={group => {
+              const metadataId = `group-meta-${group.id}`
+              const metadata = <span className="workspace-directory-meta" id={metadataId}>
+                {roles[group.role]} · 小组 #{group.id} · {group.memberCount} 位成员
+              </span>
+              if (archived) return <List.Item actions={group.role === 'owner' ? [
+                <Popconfirm overlayClassName="document-action-confirm" key="restore" title={'恢复“' + group.name + '”？'} description="原成员将重新获得小组访问权限；文档仍逐篇授权。"
+                  disabled={!groupsReady} onConfirm={() => mutate(config => request.post('/groups/' + group.id + '/restore', {}, config), '小组已恢复', undefined, { resource: 'groups', target: group.id, operation: '恢复小组' })}>
+                  <Button disabled={!groupsReady} aria-describedby={metadataId}>恢复小组</Button></Popconfirm>,
+              ] : undefined}>
+                <List.Item.Meta title={group.name} description={<>{metadata}{group.description && <div>{group.description}</div>}</>} />
+              </List.Item>
+              const isSelected = selected === group.id
+              return <List.Item className="workspace-directory-row">
+                <Button type="text" className="workspace-directory-switch" disabled={!groupsAvailable || busy} aria-label={`查看成员「${group.name}」`}
+                  aria-describedby={metadataId} aria-expanded={isSelected} aria-controls={isSelected ? 'group-detail' : undefined}
+                  onClick={() => { setDetailArrival(n => n + 1); choose(group.id) }}>
+                  <span className="workspace-directory-copy"><span className="workspace-directory-name">{group.name}</span>
+                    {metadata}{group.description && <span className="workspace-directory-description">{group.description}</span>}</span>
+                  <ArrowRightOutlined aria-hidden="true" />
+                </Button>
+              </List.Item>
+            }} />
+          {groups?.total > SIZE && <Pagination current={page} total={groups.total} pageSize={SIZE}
+            showSizeChanger={false} disabled={loading || busy} onChange={next => choose(selected, next)} />}
+        </Card>
+        {!archived && !selected && groups?.list?.length > 0 && <Card className="workspace-directory-hint">
+          <ListEmptyState description="选择一个小组查看成员" />
+        </Card>}
+        {selected > 0 && !archived && <WorkspaceDetailCard key={selected} id="group-detail" arrival={detailArrival}
+          waiting={detailLoading || detailTarget !== selected} preserveVisibleHeading
+          title={detail?.id === selected ? detail.name : '小组资料'} loading={detailLoading}>
+          {detailError && <Alert type="error" showIcon message={detailError}
+            action={<Button disabled={detailLoading || busy} onClick={() => setDetailRefresh(n => n + 1)}>重试小组资料</Button>} />}
+          <Button className="workspace-directory-return" type="text" icon={<ArrowLeftOutlined aria-hidden="true" />}
+            onClick={() => focusWorkspaceRegion(groupListHeading.current)}>返回小组列表</Button>
+          {detail?.id === selected && <>
+            {detail.description && <Typography.Paragraph>{detail.description}</Typography.Paragraph>}
+            <Space wrap className="group-detail-summary">
+              <Typography.Text type="secondary">我的角色：{roles[detail.role]}</Typography.Text>
+              <Link to={'/projects?scope=group&groupId=' + detail.id}>查看小组项目</Link>
+            </Space>
+            <section aria-labelledby="group-members-title" className="group-detail-section group-members">
+              <h4 id="group-members-title">成员名单</h4>
+              <List rowKey="userId" dataSource={detail.members} renderItem={member => <List.Item actions={[
+                detail.role === 'owner' && member.userId !== detail.ownerId && <Select key="role" aria-label={member.username + ' 的小组角色'}
+                  options={options} value={member.role} disabled={!detailReady} onChange={role => mutate(config =>
+                    request.put('/groups/' + detail.id + '/members/' + member.userId, { role }, config), '成员角色已更新', undefined, { operation: '更新成员角色' })} />,
+                manager && member.userId !== detail.currentUserId && member.userId !== detail.ownerId &&
+                  (detail.role === 'owner' || member.role === 'member') && <Popconfirm overlayClassName="document-action-confirm" key="remove" title={'移除 ' + member.username + '？'}
+                    description="停止小组访问；文档单独授权保留。" disabled={!detailReady} onConfirm={() => mutate(config =>
+                      request.delete('/groups/' + detail.id + '/members/' + member.userId, config), '成员已移出小组', undefined, { operation: '移除成员' })}>
+                    <Button disabled={!detailReady} danger>移除成员</Button></Popconfirm>,
+              ].filter(Boolean)}><List.Item.Meta title={member.nickname || member.username}
+                description={member.username} /><Typography.Text type="secondary" className="group-member-role">{roles[member.role]}</Typography.Text></List.Item>} />
+            </section>
+            {manager && <section aria-labelledby="group-invite-title" className="group-detail-section">
+              <h4 id="group-invite-title">邀请成员</h4>
+              <Typography.Paragraph type="secondary">对方接受后成为成员。成员与待接受邀请合计最多 200 人。</Typography.Paragraph>
+              <div className="group-invite-controls"><Input aria-label="邀请用户名" placeholder="同伴的注册用户名" value={username} maxLength={50} disabled={!detailReady}
+                onChange={e => setUsername(e.target.value)} autoComplete="off" />
+                <Button type="primary" disabled={!detailReady || !username.trim()} onClick={() => mutate(config =>
+                  request.post('/groups/' + detail.id + '/invitations', { username: username.trim() }, config), '邀请已发送',
+                  () => setUsername(''), { operation: '发送邀请' })}>发送邀请</Button></div>
+              <h5>待接受邀请</h5>
+              {detail.invitations?.length > 0 ? <List rowKey="userId" dataSource={detail.invitations}
+                renderItem={invitation => <List.Item actions={[<Button key="cancel" disabled={!detailReady} onClick={() => mutate(config =>
+                  request.delete('/groups/' + detail.id + '/invitations/' + invitation.userId, { ...config, params: { invitationVersion: invitation.invitationVersion } }), '邀请已取消', undefined, { operation: '取消邀请' })}>取消邀请</Button>]}>
+                  <List.Item.Meta title={invitation.nickname || invitation.username} description={invitation.username + ' · ' + invitation.createdAt} />
+                </List.Item>} /> : <p className="group-empty-invitations">没有待接受邀请</p>}
+            </section>}
+            <section aria-labelledby="group-management-title" className="group-detail-section">
+              <h4 id="group-management-title">小组管理</h4>
+              <Space wrap>
+                {manager && <Button disabled={!detailReady} onClick={() => { setError(''); setFields(detail) }}>修改小组资料</Button>}
+                {detail.role === 'owner' ? <Popconfirm overlayClassName="document-action-confirm" title={'归档“' + detail.name + '”？'}
+                  description="取消未接受邀请，保留成员关系；原文档与单独授权继续保留。" disabled={!detailReady}
+                  onConfirm={() => mutate(config => request.post('/groups/' + detail.id + '/archive', {}, config), '小组已归档，可在已归档列表恢复', () => choose(0), { resource: 'groups', required: 'detail', operation: '归档小组' })}>
+                  <Button disabled={!detailReady} danger>归档小组</Button></Popconfirm> :
+                  <Popconfirm overlayClassName="document-action-confirm" title={'退出“' + detail.name + '”？'} description="将停止小组访问；原有文档授权仍由文档所有者管理。"
+                    disabled={!detailReady} onConfirm={() => mutate(config => request.post('/groups/' + detail.id + '/leave', {}, config), '已退出小组', () => choose(0), { resource: 'groups', required: 'detail', operation: '退出小组' })}>
+                    <Button disabled={!detailReady} danger>退出小组</Button></Popconfirm>}
+              </Space>
+            </section>
+          </>}
+        </WorkspaceDetailCard>}
       </div>
-      <Card title={archived ? '已归档小组' : '我加入的小组'} className="group-section"
-        extra={<Button disabled={loading || busy} onClick={() => setGroupRefresh(n => n + 1)}>刷新小组</Button>}>
-        {groupError && <Alert type="error" showIcon message={groupError}
-          action={<Button disabled={loading || busy} onClick={() => setGroupRefresh(n => n + 1)}>重试小组列表</Button>} />}
-        <List rowKey="id" loading={{ spinning: loading, tip: '正在加载…' }} dataSource={groups?.list || []}
-          locale={{ emptyText: !groups ? '小组暂不可用' : <ListEmptyState description={keyword ? '没有匹配的小组，请调整关键词或清除筛选' : archived ? '暂无归档小组' : '创建小组，或接受同伴的邀请'} /> }}
-          renderItem={group => <List.Item actions={archived ? group.role === 'owner' ? [
-            <Popconfirm overlayClassName="document-action-confirm" key="restore" title={'恢复“' + group.name + '”？'} description="原成员将重新获得小组访问权限；文档仍逐篇授权。"
-              disabled={!groupsReady} onConfirm={() => mutate(config => request.post('/groups/' + group.id + '/restore', {}, config), '小组已恢复', undefined, { resource: 'groups', target: group.id, operation: '恢复小组' })}>
-              <Button disabled={!groupsReady}>恢复小组</Button></Popconfirm>,
-          ] : [] : [<Button key="open" disabled={!groupsAvailable || busy} aria-expanded={selected === group.id}
-            aria-controls={selected === group.id ? 'group-detail' : undefined}
-            onClick={() => { setDetailArrival(n => n + 1); choose(group.id) }}>查看成员</Button>]}>
-            <List.Item.Meta title={group.name} description={<Space wrap className="organization-list-summary"><Tag>{roles[group.role]}</Tag><span>小组 #{group.id}</span>
-              <span>{group.memberCount} 位成员</span><span>{group.description || '尚未填写简介'}</span></Space>} />
-          </List.Item>} />
-        {groups?.total > SIZE && <Pagination current={page} total={groups.total} pageSize={SIZE}
-          showSizeChanger={false} disabled={loading || busy} onChange={next => choose(selected, next)} />}
-      </Card>
-      {selected > 0 && !archived && <WorkspaceDetailCard key={selected} id="group-detail" arrival={detailArrival}
-        waiting={detailLoading || detailTarget !== selected}
-        title={detail?.id === selected ? detail.name : '小组资料'} loading={detailLoading} className="group-section">
-        {detailError && <Alert type="error" showIcon message={detailError}
-          action={<Button disabled={detailLoading || busy} onClick={() => setDetailRefresh(n => n + 1)}>重试小组资料</Button>} />}
-        {detail && detail.id === selected && <>
-          <Typography.Paragraph>{detail.description || '尚未填写简介'}</Typography.Paragraph>
-          <Space wrap className="group-section"><Tag>我的角色：{roles[detail.role]}</Tag>
-            <Link to={'/projects?scope=group&groupId=' + detail.id}>查看小组项目</Link>
-            {manager && <Button disabled={!detailReady} onClick={() => { setError(''); setFields(detail) }}>修改小组资料</Button>}
-            {detail.role === 'owner' ? <Popconfirm overlayClassName="document-action-confirm" title={'归档“' + detail.name + '”？'}
-              description="取消未接受邀请，保留成员关系；原文档与单独授权继续保留。" disabled={!detailReady}
-              onConfirm={() => mutate(config => request.post('/groups/' + detail.id + '/archive', {}, config), '小组已归档，可在已归档列表恢复', () => choose(0), { resource: 'groups', required: 'detail', operation: '归档小组' })}>
-              <Button disabled={!detailReady} danger>归档小组</Button></Popconfirm> :
-              <Popconfirm overlayClassName="document-action-confirm" title={'退出“' + detail.name + '”？'} description="将停止小组访问；原有文档授权仍由文档所有者管理。"
-                disabled={!detailReady} onConfirm={() => mutate(config => request.post('/groups/' + detail.id + '/leave', {}, config), '已退出小组', () => choose(0), { resource: 'groups', required: 'detail', operation: '退出小组' })}>
-                <Button disabled={!detailReady} danger>退出小组</Button></Popconfirm>}
-          </Space>
-          {manager && <div className="group-section">
-            <Typography.Paragraph>按已注册用户名邀请；对方接受后才成为成员。成员与待接受邀请合计最多200人。</Typography.Paragraph>
-            <Space wrap><Input aria-label="邀请用户名" value={username} maxLength={50} disabled={!detailReady}
-              onChange={e => setUsername(e.target.value)} autoComplete="off" />
-              <Button disabled={!detailReady || !username.trim()} onClick={() => mutate(config =>
-                request.post('/groups/' + detail.id + '/invitations', { username: username.trim() }, config), '邀请已发送',
-                () => setUsername(''), { operation: '发送邀请' })}>发送邀请</Button></Space>
-          </div>}
-          <List rowKey="userId" dataSource={detail.members} renderItem={member => <List.Item actions={[
-            detail.role === 'owner' && member.userId !== detail.ownerId && <Select key="role" aria-label={member.username + ' 的小组角色'}
-              options={options} value={member.role} disabled={!detailReady} onChange={role => mutate(config =>
-                request.put('/groups/' + detail.id + '/members/' + member.userId, { role }, config), '成员角色已更新', undefined, { operation: '更新成员角色' })} />,
-            manager && member.userId !== detail.currentUserId && member.userId !== detail.ownerId &&
-              (detail.role === 'owner' || member.role === 'member') && <Popconfirm overlayClassName="document-action-confirm" key="remove" title={'移除 ' + member.username + '？'}
-                description="停止小组访问；不会自动修改文档单独授权。" disabled={!detailReady} onConfirm={() => mutate(config =>
-                  request.delete('/groups/' + detail.id + '/members/' + member.userId, config), '成员已移出小组', undefined, { operation: '移除成员' })}>
-                <Button disabled={!detailReady} danger>移除成员</Button></Popconfirm>,
-          ].filter(Boolean)}><List.Item.Meta title={member.nickname || member.username}
-            description={member.username} /><Tag>{roles[member.role]}</Tag></List.Item>} />
-          {manager && <><Typography.Title level={5}>待接受邀请</Typography.Title>
-            <List rowKey="userId" dataSource={detail.invitations} locale={{ emptyText: '没有待接受邀请' }}
-              renderItem={invitation => <List.Item actions={[<Button key="cancel" disabled={!detailReady} onClick={() => mutate(config =>
-                request.delete('/groups/' + detail.id + '/invitations/' + invitation.userId, { ...config, params: { invitationVersion: invitation.invitationVersion } }), '邀请已取消', undefined, { operation: '取消邀请' })}>取消邀请</Button>]}>
-                <List.Item.Meta title={invitation.nickname || invitation.username} description={invitation.username + ' · ' + invitation.createdAt} />
-              </List.Item>} /></>}
-        </>}
-      </WorkspaceDetailCard>}
     </main>
     {creating && <CreateGroupModal onClose={() => setCreating(false)} onCreated={created} onBusyChange={updateCreationBusy}
       expectedIdentity={session.value?.identity} assertSession={assertSession} />}

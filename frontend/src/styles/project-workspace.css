@@ -1,44 +1,10 @@
 .project-read-alert { margin-bottom: 16px; overflow-wrap: anywhere; }
-.project-workspace { display: grid; align-items: start; gap: var(--cp-space-5); margin-block-start: var(--cp-space-5); }
-.project-workspace > * { min-width: 0; }
-.project-workspace .project-navigation .ant-card-head-title { overflow: visible; }
-.project-navigation .ant-card-body { padding-block-start: var(--cp-space-4); }
-.project-filters { display: grid; gap: var(--cp-space-3); margin-block-end: var(--cp-space-3); min-width: 0; }
 .project-filter-segments { display: flex; flex-wrap: wrap; gap: var(--cp-space-2); }
-.project-navigation .project-read-alert { flex-wrap: wrap; gap: var(--cp-space-2); }
-.project-navigation .project-read-alert .ant-alert-content { min-width: 0; }
-.project-navigation .project-read-alert .ant-alert-action { flex-basis: 100%; margin-inline-start: 0; }
-.project-navigation .ant-pagination { display: flex; flex-wrap: wrap; margin-block-start: var(--cp-space-3); }
-.project-directory .project-directory-row.ant-list-item { padding: var(--cp-space-1) 0; border-bottom-color: var(--cp-line-soft); }
-.project-switch.ant-btn {
-  display: flex; justify-content: space-between; width: 100%; height: auto; min-height: 44px;
-  gap: var(--cp-space-3); padding: var(--cp-space-2) var(--cp-space-3); text-align: start; white-space: normal;
-  border-radius: var(--cp-radius-control); color: var(--cp-ink);
-}
-.project-switch.ant-btn > .project-switch-copy { display: grid; gap: var(--cp-space-1); min-width: 0; overflow-wrap: anywhere; }
-.project-switch-name { font-size: var(--cp-type-label); font-weight: 650; line-height: 1.35; }
-.project-directory-meta, .project-switch-description { color: var(--cp-muted); font-size: var(--cp-type-meta); font-weight: 400; }
-.project-switch-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.project-switch.ant-btn[aria-expanded="true"] { background: var(--cp-accent-soft); color: var(--cp-accent); }
-.project-switch .anticon { flex: none; color: var(--cp-muted); }
-.project-switch:is(:hover, [aria-expanded="true"]) .anticon { color: var(--cp-accent); }
-.project-switch.ant-btn:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 2px; }
-.project-switch.ant-btn:disabled { opacity: .6; }
-.project-select-hint.ant-card { display: none; }
-.project-back-to-list.ant-btn { min-height: 44px; margin-inline-start: calc(-1 * var(--cp-space-2));
-  margin-block-end: var(--cp-space-2); padding-inline: var(--cp-space-2); color: var(--cp-muted); }
-.project-back-to-list.ant-btn:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 2px; }
+.workspace-directory-navigation .project-read-alert { flex-wrap: wrap; gap: var(--cp-space-2); }
+.workspace-directory-navigation .project-read-alert .ant-alert-content { min-width: 0; }
+.workspace-directory-navigation .project-read-alert .ant-alert-action { flex-basis: 100%; margin-inline-start: 0; }
 .project-detail-pane .project-detail-meta { margin: 0; font-size: var(--cp-type-meta); }
 .project-detail-actions { margin-block: var(--cp-space-4); }
-@media (min-width: 900px) {
-  .project-workspace[data-split="true"] { grid-template-columns: minmax(320px, 1fr) minmax(0, 2fr); }
-  .project-select-hint.ant-card { display: block; }
-  .project-back-to-list.ant-btn { display: none; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .project-switch .anticon { transition: transform var(--cp-motion-feedback) var(--cp-ease-out); }
-  .project-switch:not(:disabled):hover .anticon { transform: translateX(3px); }
-}
 .project-document-results { margin-top: 12px; }
 .project-document-results .ant-list .ant-list-item { padding-block: 10px; }
 .project-document-link { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; max-width: 100%; }
@@ -91,7 +57,6 @@
   .project-fields-modal .ant-modal-footer .ant-btn { height: auto; max-width: 100%; margin-inline-start: 0; white-space: normal; }
 }
 @media (max-width: 640px) {
-  .project-switch.ant-btn { padding-inline: var(--cp-space-2); }
   .project-document-link { min-height: 44px; }
   .project-document-picker-modal { top: 24px; }
   .project-document-picker-modal .ant-modal-content { max-height: calc(100dvh - 48px); }
