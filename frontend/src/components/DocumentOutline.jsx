@@ -27,7 +27,7 @@ function readHeadings(editor, identity) {
   })
 }
 
-export default function DocumentOutline({ editorHostRef, editable, triggerRef, onSelect, onClose }) {
+export default function DocumentOutline({ editorHostRef, editable, currentHeading, triggerRef, onSelect, onClose }) {
   const firstButton = useRef(null)
   const closeButton = useRef(null)
   const listRef = useRef(null)
@@ -72,19 +72,36 @@ export default function DocumentOutline({ editorHostRef, editable, triggerRef, o
   }, [entries])
 
   const shallowest = entries.reduce((level, entry) => Math.min(level, entry.level), 6)
-  const placeFocus = () => focusDialogControl(firstButton.current ?? closeButton.current)
+  function placeFocus() {
+    const list = listRef.current
+    const current = list?.querySelector('[aria-current="location"]')
+    if (current) {
+      const viewport = list.parentElement
+      const available = viewport.getBoundingClientRect()
+      const row = current.getBoundingClientRect()
+      if (row.top < available.top || row.bottom > available.bottom) {
+        const inset = Math.max(0, (viewport.clientHeight - row.height) / 2)
+        viewport.scrollTop += row.top - available.top - inset
+      }
+    }
+    focusDialogControl(current ?? firstButton.current ?? closeButton.current)
+  }
 
   return <Modal title="文档目录" className="document-outline" width={480} open closable={false}
     transitionName="" maskTransitionName="" focusTriggerAfterClose={false}
     onCancel={onClose} afterOpenChange={open => { if (open) placeFocus() }}
     footer={<Button ref={closeButton} onClick={onClose}>关闭目录</Button>}>
-    {entries.length ? <nav aria-label="正文章节">
+    {entries.length ? <nav className="document-outline-nav" aria-label="正文章节">
       <ol className="document-outline-list" ref={listRef}>
         {entries.map(({ element, id, label, level, context }, index) => <li key={id}>
           <button ref={index === 0 ? firstButton : undefined} type="button" className="document-outline-entry"
             style={{ '--outline-depth': Math.min(level - shallowest, 3) }}
             data-outline-id={id} aria-description={`${level} 级标题`}
-            onClick={() => onSelect(element)}><span>{label}</span>
+            aria-current={element === currentHeading ? 'location' : undefined}
+            onClick={() => onSelect(element)}>
+            <span className="document-outline-label"><span>{label}</span>
+              {element === currentHeading && <span className="document-outline-current" aria-hidden="true">当前章节</span>}
+            </span>
             {context && <span className="document-outline-context">{context}</span>}</button>
         </li>)}
       </ol>

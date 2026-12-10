@@ -2821,7 +2821,7 @@ test('Tab reaches the visible link preview actions without changing the document
   }
 })
 
-test('the document outline distinguishes repeated headings and navigates without editing', async ({ page, request }, testInfo) => {
+test('the document outline keeps reading context and distinguishes repeated headings', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
   const headers = { Authorization: `Bearer ${token}` }
@@ -2843,8 +2843,14 @@ test('the document outline distinguishes repeated headings and navigates without
   const documentId = await importOutline('活动手册', ops)
   const repeated = [['校刊采访', 1], ['审阅清单', 2], ['资料归档', 1], ['审阅清单', 2], ['审阅清单', 2]]
   const repeatedOps = repeated.flatMap(([label, header]) => [{ insert: label }, { insert: '\n', attributes: { header } },
-    { insert: '请对照校刊要求，核对引文和记录。\n'.repeat(8) }])
+    { insert: '请对照校刊要求，核对引文和记录。\n'.repeat(18) }])
   const repeatedDocumentId = await importOutline('校刊手册', repeatedOps)
+  const longHeadings = Array.from({ length: 24 }, (_, index) => `第 ${index + 1} 章采编步骤`)
+  const longDocumentId = await importOutline('四月刊采编手册', [
+    { insert: '这份手册记录从选题到归档的步骤。\n'.repeat(20) },
+    ...longHeadings.flatMap(label => [{ insert: label }, { insert: '\n', attributes: { header: 1 } },
+      { insert: '核对原始资料，记录负责人和交接日期。\n'.repeat(12) }]),
+  ])
   const dialog = page.getByRole('dialog', { name: '文档目录' })
   const more = page.getByRole('button', { name: '更多文档操作' })
   async function openOutline() {
@@ -2886,9 +2892,16 @@ test('the document outline distinguishes repeated headings and navigates without
     await page.goto(`/docs/${repeatedDocumentId}`)
     await expect(saved(page)).toHaveText('所有修改已保存')
     const expectedEntries = ['审阅清单 校刊采访 · 第 1 处', '审阅清单 资料归档 · 第 2 处', '审阅清单 资料归档 · 第 3 处']
-    for (const [index, tabCount] of [1, 3, 4].entries()) {
+    for (const [index, tabCount] of [1, 2, 1].entries()) {
       await openOutline()
-      await expect(dialog.getByRole('button', { name: '校刊采访', exact: true })).toBeFocused()
+      if (index === 0) {
+        await expect(dialog.getByRole('button', { name: '校刊采访', exact: true })).toBeFocused()
+      } else {
+        const current = dialog.getByRole('button', { name: expectedEntries[index - 1], exact: true })
+        await expect(current).toBeFocused()
+        await expect(current).toHaveAttribute('aria-current', 'location')
+        await expect(dialog.locator('[aria-current="location"]')).toHaveCount(1)
+      }
       await expect(dialog.getByRole('button', { name: '资料归档', exact: true })).toBeVisible()
       for (let tab = 0; tab < tabCount; tab++) await page.keyboard.press('Tab')
       const entry = dialog.getByRole('button', { name: expectedEntries[index], exact: true })
@@ -2904,6 +2917,41 @@ test('the document outline distinguishes repeated headings and navigates without
     }
     const repeatedDocument = await request.get(`${backend}/api/doc/${repeatedDocumentId}`, { headers })
     expect((await repeatedDocument.json()).data.revision).toBe(0)
+
+    await page.goto(`/docs/${longDocumentId}`)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await openOutline()
+    await expect(dialog.getByRole('button', { name: longHeadings[0], exact: true })).toBeFocused()
+    await expect(dialog.locator('[aria-current="location"]')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(more).toBeFocused()
+
+    const reading = editor(page).getByRole('heading', { name: longHeadings[19], exact: true })
+    await reading.evaluate(element => element.scrollIntoView({ block: 'start', behavior: 'instant' }))
+    const position = await page.evaluate(() => window.scrollY)
+    await openOutline()
+    const current = dialog.getByRole('button', { name: longHeadings[19], exact: true })
+    await expect(current).toHaveAttribute('aria-current', 'location')
+    await expect(current).toBeFocused()
+    await expect(current).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => window.scrollY)).toBe(position)
+    await page.keyboard.press('Escape')
+    await expect(more).toBeFocused()
+    expect(await page.evaluate(() => window.scrollY)).toBe(position)
+
+    await openOutline()
+    await expect(current).toBeFocused()
+    await page.keyboard.press('Tab')
+    const next = dialog.getByRole('button', { name: longHeadings[20], exact: true })
+    await expect(next).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(dialog).toHaveCount(0)
+    await expect(editor(page).getByRole('heading', { name: longHeadings[20], exact: true })).toBeInViewport({ ratio: 1 })
+    await openOutline()
+    await expect(next).toHaveAttribute('aria-current', 'location')
+    await expect(next).toBeFocused()
+    const longDocument = await request.get(`${backend}/api/doc/${longDocumentId}`, { headers })
+    expect((await longDocument.json()).data.revision).toBe(0)
   }
 
   await page.goto('/home')
@@ -2999,7 +3047,7 @@ test('a shared chapter opens after login and permission checks and handles an ol
     { insert: '请确认签到、场地安排及资料交接。\n'.repeat(40) },
     { insert: chapter }, { insert: '\n', attributes: { header: 2 } },
     { insert: '收尾清单', attributes: { link: 'https://example.invalid/closing' } }, { insert: '\n' },
-    { insert: '请在离场前核对资料。\n'.repeat(12) }]
+    { insert: '请在离场前核对资料。\n'.repeat(30) }]
   const response = await request.post(`${backend}/api/doc/import`, {
     headers: { ...headers, 'Idempotency-Key': randomUUID() },
     multipart: { file: { name: '章节分享.copage.json', mimeType: 'application/json',
@@ -3100,6 +3148,16 @@ test('a shared chapter opens after login and permission checks and handles an ol
       await expect(checklist).toHaveCSS('outline-style', 'solid')
       await expect(heading).not.toHaveAttribute('tabindex', '-1')
       await guestPage.screenshot({ path: testInfo.outputPath(`shared-chapter-next-${width}.png`) })
+      const more = guestPage.getByRole('button', { name: '更多文档操作' })
+      const readingPosition = await guestPage.evaluate(() => window.scrollY)
+      await more.press('Enter')
+      await guestPage.getByRole('menuitem', { name: '文档目录' }).press('Enter')
+      const current = guestPage.getByRole('dialog', { name: '文档目录' }).getByRole('button', { name: chapter, exact: true })
+      await expect(current).toHaveAttribute('aria-current', 'location')
+      await expect(current).toBeFocused()
+      await guestPage.keyboard.press('Escape')
+      await expect(more).toBeFocused()
+      expect(await guestPage.evaluate(() => window.scrollY)).toBe(readingPosition)
 
       const heldRead = Promise.withResolvers()
       await guestPage.route(url => url.pathname === `/api/doc/${id}`, async route => {

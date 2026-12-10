@@ -32,6 +32,8 @@ import { usePageSession } from '../auth/PageSessionContext'
 import { UNTITLED_DOCUMENT_TITLE } from '../api/documentRename'
 import '../styles/editor-workspace.css'
 
+const CHAPTER_SCROLL_GAP = 10
+
 export default function Editor() {
   const { message } = App.useApp()
   const pageSession = usePageSession()
@@ -75,7 +77,8 @@ export default function Editor() {
   const templateScope = useRef(null)
   const [showFind, setShowFind] = useState(false)
   const [showImages, setShowImages] = useState(false)
-  const [showOutline, setShowOutline] = useState(false)
+  const [outline, setOutline] = useState(null)
+  const showOutline = outline?.docId === docId
   const [sectionResult, setSectionResult] = useState(null)
   const [showGuide, setShowGuide] = useState(false)
   const [toolsOpen, setToolsOpen] = useState(false)
@@ -100,17 +103,20 @@ export default function Editor() {
     documentImagesState, startDocumentImages, closeDocumentImages, saveDocumentImageDescription, focusEditorAtHeading,
     draftWriteFailed, getPendingDraftBackup } = useQuillCollab(docId)
   const getHeadings = useCallback(() => readDocumentHeadings(editorHostRef.current?.querySelector('.ql-editor')), [editorHostRef])
+  const visibleTextTop = useCallback(() => {
+    const main = documentMain.current
+    const sticky = [topbarRef.current, statusRef.current,
+      main?.querySelector('.editor-format-controls'), main?.querySelector('[data-document-find-panel]')]
+    return Math.max(...sticky.map(element => element?.getBoundingClientRect().bottom ?? 0))
+  }, [])
   const scrollHeadingIntoView = useCallback(heading => {
     const main = documentMain.current
     if (!main?.contains(heading)) return false
     heading.scrollIntoView({ block: 'start', behavior: 'instant' })
-    const sticky = [topbarRef.current, statusRef.current,
-      main.querySelector('.editor-format-controls'), main.querySelector('[data-document-find-panel]')]
-    const visibleTop = Math.max(...sticky.map(element => element?.getBoundingClientRect().bottom ?? 0)) + 10
-    const overlap = visibleTop - heading.getBoundingClientRect().top
+    const overlap = visibleTextTop() + CHAPTER_SCROLL_GAP - heading.getBoundingClientRect().top
     if (overlap > 0) window.scrollBy({ top: -overlap, behavior: 'instant' })
     return true
-  }, [])
+  }, [visibleTextTop])
   useLayoutEffect(() => {
     if (showFind) revealDocumentMatch()
   }, [showFind, findFocusEpoch, revealDocumentMatch])
@@ -185,8 +191,18 @@ export default function Editor() {
     if (key === 'template') { setSavingTemplate(templateContext()); return }
     if (key === 'rename') { setRenameEntry({ docId, source: 'menu' }); return }
     if (key === 'print') { setPrintSource('menu'); return }
+    if (key === 'outline') {
+      // Include a heading just reached by the existing jump, allowing for scroll rounding.
+      const readingLine = visibleTextTop() + CHAPTER_SCROLL_GAP + 2
+      const current = getHeadings().findLast(({ element }) => {
+        const bounds = element.getBoundingClientRect()
+        return bounds.height > 0 && bounds.top <= readingLine
+      })
+      setOutline({ docId, currentHeading: current?.element })
+      return
+    }
     const actions = { history: setShowHistory, copy: setShowCopy,
-      export: setShowExport, guide: setShowGuide, outline: setShowOutline }
+      export: setShowExport, guide: setShowGuide }
     actions[key]?.(true)
   }
   function managementContext(fromShare) {
@@ -280,11 +296,11 @@ export default function Editor() {
     retryLoad()
   }
   function closeOutline() {
-    setShowOutline(false)
+    setOutline(null)
     requestAnimationFrame(() => toolsButtonRef.current?.focus({ preventScroll: true }))
   }
   function jumpToHeading(heading) {
-    setShowOutline(false)
+    setOutline(null)
     requestAnimationFrame(() => {
       const main = documentMain.current
       if (!main || !pageSession.current()) return
@@ -333,7 +349,7 @@ export default function Editor() {
     if (!isOwner || permission !== 2) changeManagement(null)
   }, [isOwner, permission])
   useEffect(() => {
-    if (permission <= 0) { setShowHistory(false); setShowCopy(false); setSharing(false); setSavingTemplate(null); setTemplateNotice(null); setShowImages(false); setShowOutline(false) }
+    if (permission <= 0) { setShowHistory(false); setShowCopy(false); setSharing(false); setSavingTemplate(null); setTemplateNotice(null); setShowImages(false); setOutline(null) }
     if (permission !== 2) setRenameEntry(null)
   }, [permission])
   useEffect(() => {
@@ -512,7 +528,7 @@ export default function Editor() {
         </section>
       </main>
       {showGuide && <LazyUserGuide initialSection="save" triggerRef={toolsButtonRef} onClose={() => setShowGuide(false)} />}
-      {showOutline && permission > 0 && <DocumentOutline editorHostRef={editorHostRef} editable={permission === 2}
+      {showOutline && permission > 0 && <DocumentOutline editorHostRef={editorHostRef} editable={permission === 2} currentHeading={outline.currentHeading}
         triggerRef={toolsButtonRef} onSelect={jumpToHeading} onClose={closeOutline} />}
       {showImages && permission > 0 && <DocumentImagesModal state={documentImagesState} permission={permission}
         onSave={saveDocumentImageDescription} onClose={() => {
