@@ -4418,6 +4418,19 @@ test('history list and preview reads keep the reader navigating the drawer', asy
     await expect(preview).toBeFocused()
     await expect(drawer.getByText(/当前版本：0/)).toBeVisible()
     await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+    await expect(version).toHaveAttribute('aria-expanded', 'true')
+    const returnToVersion = preview.getByRole('button', { name: '返回版本列表', exact: true })
+    if (width === 320) {
+      await returnToVersion.press('Enter')
+      await expect(version).toBeFocused()
+      await expect(version).toBeInViewport({ ratio: 1 })
+      await expect(version).toHaveAttribute('aria-expanded', 'true')
+      expect((await version.boundingBox()).y).toBeGreaterThanOrEqual((await body.boundingBox()).y + 4)
+    } else {
+      const list = await drawer.getByRole('region', { name: '版本列表', exact: true }).boundingBox()
+      expect(list.x + list.width).toBeLessThan((await preview.boundingBox()).x)
+      await expect(returnToVersion).toBeHidden()
+    }
   }
 })
 

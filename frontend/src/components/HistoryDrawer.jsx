@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowLeftOutlined, ArrowRightOutlined } from '@ant-design/icons'
 import { Alert, Button, Drawer, Input, List, Modal, Space, Spin, Tag, Typography } from 'antd'
 import { usePageRequest } from '../auth/PageSessionContext'
 import DocumentPreview from './DocumentPreview'
@@ -21,6 +22,8 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
   const previewContext = useRef(null)
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewError, setPreviewError] = useState('')
+  const versionList = useRef(null)
+  const listRefreshControl = useRef(null)
   const previewRegion = useRef(null)
   const previewActions = useRef(null)
   const restoreFeedbackRegion = useRef(null)
@@ -51,8 +54,13 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
   useLayoutEffect(() => {
     const region = previewRegion.current
     if (!previewSelection || !region) return
+    const body = region.closest('.ant-drawer-body')?.getBoundingClientRect()
+    const bounds = region.getBoundingClientRect()
+    const besideList = versionList.current?.getBoundingClientRect().right <= bounds.left
     region.focus({ preventScroll: true })
-    region.scrollIntoView({ block: 'start', behavior: previewScrollBehavior() })
+    if (!besideList || !body || bounds.top < body.top || bounds.top + 120 > body.bottom) {
+      region.scrollIntoView({ block: 'start', behavior: previewScrollBehavior() })
+    }
   }, [previewSelection])
   useEffect(() => {
     if (!restoreError && !restoreNotice && !restoreRequestId) return
@@ -177,6 +185,12 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
     if (!alive.current || mutation.current || !restoreOperation.isCurrent(context)) return
     return restoreOperation.start(targetRevision, expectedRevision)
   }
+  const returnToVersion = () => {
+    const row = versionList.current?.querySelector(`[data-history-revision="${selected}"]`)
+    const control = row && !row.disabled ? row : listRefreshControl.current
+    control?.focus({ preventScroll: true })
+    control?.scrollIntoView({ block: row === control ? 'center' : 'nearest', inline: 'nearest', behavior: previewScrollBehavior() })
+  }
   const named = history?.namedVersions || []
   const compact = async (context) => {
     if (restoreOperation.snapshot().target || !restoreOperation.isCurrent(context)) return
@@ -217,64 +231,87 @@ export default function HistoryDrawer({ docId, isOwner, canRestore, onClose }) {
     </div>
   return <Drawer rootClassName="history-drawer" title="历史版本" aria-label="历史版本" open width={720} onClose={onClose} maskClosable={!writing} closable={!writing} keyboard={!writing}>
     {contextHolder}
-    <Typography.Paragraph>查看已保存的版本。恢复会生成新版本，旧记录仍保留；重要版本会在普通历史清理后继续保留。</Typography.Paragraph>
-    {error && <Alert type="warning" showIcon message={error} />}
-    {notice && <Alert type="success" showIcon message={notice} />}
-    {listError && <Alert className="history-list-read-error" type="warning" showIcon
-      message={history ? '历史资料未能完整读取' : '历史版本未能读取'} description={listError} />}
-    <div className="history-list-status" role="status">
-      {loading && <><Spin size="small" /> 正在读取历史版本…</>}
+    <div className="history-workspace" data-loaded={Boolean(history)}>
+      <section className="history-list-panel workspace-directory-navigation" aria-labelledby="history-list-title">
+        <h3 id="history-list-title">版本列表</h3>
+        {error && <Alert type="warning" showIcon message={error} />}
+        {notice && <Alert type="success" showIcon message={notice} />}
+        {listError && <Alert className="history-list-read-error" type="warning" showIcon
+          message={history ? '历史资料未能完整读取' : '历史版本未能读取'} description={listError} />}
+        <div className="history-list-status" role="status">
+          {loading && <><Spin size="small" /> 正在读取历史版本…</>}
+        </div>
+        {!(history && selected != null) && restoreFeedback}
+        {history && <p className="history-list-summary">当前版本：{history.currentRevision} · 从版本 {history.minimumRevision} 起保留连续历史</p>}
+        {history && <div ref={versionList} className="history-version-list" aria-busy={loading}>
+          <List rowKey="revision" dataSource={rows} renderItem={version => {
+            const isSelected = selected === version.revision
+            const important = named.some(entry => entry.revision === version.revision)
+            const detailsId = `history-version-meta-${version.revision}`
+            return <List.Item className="workspace-directory-row">
+              <Button type="text" className="workspace-directory-switch" disabled={writing || loading}
+                aria-label={`查看版本 ${version.revision}`} aria-expanded={isSelected} aria-controls={isSelected ? 'history-preview-pane' : undefined}
+                aria-describedby={detailsId} data-history-revision={version.revision} onClick={() => choose(version.revision)}>
+                <span className="workspace-directory-copy" id={detailsId}>
+                  <span className="workspace-directory-name">{version.name || `版本 ${version.revision}`}</span>
+                  {(version.savedAt || version.author) && <span className="workspace-directory-meta history-version-details">
+                    {version.savedAt && <span>{version.savedAt}</span>}
+                    {version.author && <span>{version.author}</span>}
+                  </span>}
+                  {important && <Tag className="history-version-mark">重要版本</Tag>}
+                </span>
+                <ArrowRightOutlined aria-hidden="true" />
+              </Button>
+            </List.Item>
+          }} />
+        </div>}
+        {retention && <p className="history-retention">{retention.protectedDocument ? '该文档受保护，不清理历史' :
+          `普通历史保留 ${retention.days} 天，最多 ${retention.maxOperations} 次操作、${Math.round(retention.maxBytes/1024/1024)} MiB。自动清理${retention.enabled?'已开启':'未开启'}。`} 重要版本继续保留。</p>}
+        {isOwner && retention && retention.proposedMinimumRevision > retention.minimumRevision && <Button danger disabled={writing || Boolean(restoreOperation.target)} onClick={() => {
+          const context = restoreOperation.captureContext()
+          if (!context) return
+          modal.confirm({
+            className: 'history-confirm-modal', title: '清理超过保留范围的普通历史？',
+            content: `版本 ${retention.proposedMinimumRevision} 之前的普通历史将不可恢复；重要版本和当前正文保留。`,
+            okText: '确认清理', cancelText: '取消', onOk: () => compact(context),
+          })
+        }}>清理过期历史</Button>}
+        <Space className="history-list-actions" wrap>
+          <Button ref={listRefreshControl} className="history-list-refresh" aria-disabled={loading || writing}
+            onClick={() => { if (!loading && !writing) load() }}>刷新列表</Button>
+          {history?.nextBeforeRevision != null && <Button disabled={loading || writing} onClick={() => load(history.nextBeforeRevision)}>加载更早版本</Button>}
+        </Space>
+      </section>
+      {history && selected == null && <div className="history-preview-placeholder"><p>选择版本查看正文</p></div>}
+      {history && selected != null && <section ref={previewRegion} id="history-preview-pane" className="history-preview" tabIndex={-1} aria-label={`版本 ${selected} 预览`}>
+        <div className="history-preview-heading" data-failed={Boolean(previewError)}>
+          <h3>版本 {selected}</h3>
+          {previewLoading && <div className="history-preview-state" role="status"><Spin size="small" /> 正在加载版本…</div>}
+          {previewError && <Alert className="history-preview-state" type="warning" showIcon message={previewError}
+            action={<Button onClick={() => choose(selected)}>重试此版本</Button>} />}
+          <Button type="text" className="history-list-return" icon={<ArrowLeftOutlined aria-hidden="true" />}
+            onClick={returnToVersion}>返回版本列表</Button>
+        </div>
+        {preview && <DocumentPreview content={preview} label="历史版本内容" />}
+        {isOwner && preview && <div ref={previewActions}><Space direction="vertical" style={{ width: '100%', marginTop: 16 }}>
+          <Input value={name} maxLength={100} disabled={writing} onChange={e => setName(e.target.value)} placeholder="重要版本名称" aria-label="重要版本名称" />
+          <Space wrap>
+            <Button disabled={writing || !name.trim()} onClick={() => mark()}>保存重要版本</Button>
+            {named.some(n => n.revision === selected) && <Button disabled={writing} onClick={() => mark(true)}>取消标记</Button>}
+            <Button danger loading={restoreOperation.busy} disabled={writing || restoreOperation.trackingFailed || Boolean(restoreOperation.target) || loading || !history} onClick={() => {
+              const context = restoreOperation.captureContext()
+              if (!context) return
+              const targetRevision = selected, expectedRevision = history.currentRevision
+              modal.confirm({
+                className: 'history-confirm-modal', title: `恢复到版本 ${selected}？`,
+                content: '将用该版本的正文生成一个新版本，保留已有历史，并同步给其他在线协作者。',
+                okText: '确认恢复', cancelText: '取消', onOk: () => restore(targetRevision, expectedRevision, context),
+              })
+            }}>恢复此版本</Button>
+          </Space>
+        </Space></div>}
+        {restoreFeedback}
+      </section>}
     </div>
-    {!(history && selected != null) && restoreFeedback}
-    {history && <Typography.Paragraph type="secondary">当前版本：{history.currentRevision}；连续历史从版本 {history.minimumRevision} 开始。</Typography.Paragraph>}
-    {retention && <Alert type="info" showIcon message={retention.protectedDocument ? '该文档受保护，不清理历史' :
-      `普通历史保留 ${retention.days} 天，最多 ${retention.maxOperations} 次操作、${Math.round(retention.maxBytes/1024/1024)} MiB。自动清理${retention.enabled?'已开启':'未开启'}。`} />}
-    {isOwner && retention && retention.proposedMinimumRevision > retention.minimumRevision && <Button danger disabled={writing || Boolean(restoreOperation.target)} onClick={() => {
-      const context = restoreOperation.captureContext()
-      if (!context) return
-      modal.confirm({
-      className:'history-confirm-modal',
-      title:'清理超过保留范围的普通历史？',content:`版本 ${retention.proposedMinimumRevision} 之前的普通历史将不可恢复；重要版本和当前正文保留。`,
-      okText:'确认清理',cancelText:'取消',onOk:() => compact(context),
-    })}}>清理过期历史</Button>}
-    {history && <div className="history-version-list" aria-busy={loading}>
-      <List rowKey="revision" dataSource={rows} renderItem={v => <List.Item actions={[
-        <Button key="view" disabled={writing || loading} onClick={() => choose(v.revision)}>查看版本 {v.revision}</Button>,
-      ]}>
-        <Space direction="vertical"><Typography.Text>{v.name || `版本 ${v.revision}`}</Typography.Text>
-          <Typography.Text type="secondary">{v.savedAt || ''} {v.author || ''}</Typography.Text>
-          {named.some(n => n.revision === v.revision) && <Tag color="blue">重要版本</Tag>}
-        </Space>
-      </List.Item>} />
-    </div>}
-    <Space wrap>
-      <Button className="history-list-refresh" aria-disabled={loading || writing}
-        onClick={() => { if (!loading && !writing) load() }}>刷新列表</Button>
-      {history?.nextBeforeRevision != null && <Button disabled={loading || writing} onClick={() => load(history.nextBeforeRevision)}>加载更早版本</Button>}
-    </Space>
-    {history && selected != null && <section ref={previewRegion} className="history-preview" tabIndex={-1} aria-label={`版本 ${selected} 预览`}>
-      <Typography.Title level={5}>版本 {selected}</Typography.Title>
-      {previewLoading && <div role="status"><Spin size="small" /> 正在加载版本…</div>}
-      {previewError && <Alert type="warning" showIcon message={previewError}
-        action={<Button onClick={() => choose(selected)}>重试此版本</Button>} />}
-      {preview && <DocumentPreview content={preview} label="历史版本内容" />}
-      {isOwner && preview && <div ref={previewActions}><Space direction="vertical" style={{ width: '100%', marginTop: 16 }}>
-        <Input value={name} maxLength={100} disabled={writing} onChange={e => setName(e.target.value)} placeholder="重要版本名称" aria-label="重要版本名称" />
-        <Space wrap>
-          <Button disabled={writing || !name.trim()} onClick={() => mark()}>保存重要版本</Button>
-          {named.some(n => n.revision === selected) && <Button disabled={writing} onClick={() => mark(true)}>取消标记</Button>}
-          <Button danger loading={restoreOperation.busy} disabled={writing || restoreOperation.trackingFailed || Boolean(restoreOperation.target) || loading || !history} onClick={() => {
-            const context = restoreOperation.captureContext()
-            if (!context) return
-            const targetRevision = selected, expectedRevision = history.currentRevision
-            modal.confirm({
-            className: 'history-confirm-modal',
-            title: `恢复到版本 ${selected}？`, content: '将用该版本的正文生成一个新版本，并同步给其他在线协作者。',
-            okText: '确认恢复', cancelText: '取消', onOk: () => restore(targetRevision, expectedRevision, context),
-          })}}>恢复此版本</Button>
-        </Space>
-      </Space></div>}
-      {restoreFeedback}
-    </section>}
   </Drawer>
 }
