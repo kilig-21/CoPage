@@ -691,14 +691,14 @@ test('a late clipboard failure keeps the current share action reachable by keybo
   }
 })
 
-test('adding a collaborator confirms the grant in place and keeps sharing reachable', async ({ page, request }) => {
+test('adding and changing a collaborator confirms the grant in place and keeps sharing reachable', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const colleague = await createAccount(request)
 
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
     await page.goto('/home')
-    await createDocument(page)
+    const docId = await createDocument(page)
     await page.getByRole('button', { name: '分享链接', exact: true }).press('Enter')
     await page.getByRole('button', { name: '设置协作者权限', exact: true }).press('Enter')
     const dialog = page.getByRole('dialog', { name: /^协作者管理/ })
@@ -711,6 +711,24 @@ test('adding a collaborator confirms the grant in place and keeps sharing reacha
     await expect(confirmation).toContainText('本次授予只读')
     await expect(confirmation).toBeFocused()
     await expect(confirmation).toBeInViewport({ ratio: 1 })
+    const row = dialog.getByRole('listitem').filter({ hasText: colleague.username })
+    const permission = row.getByRole('combobox', { name: `${colleague.username} 的权限`, exact: true })
+    await expect(permission).toBeEnabled()
+    const endpoint = url => url.pathname.startsWith(`/api/doc/${docId}/collaborators/`)
+    const held = Promise.withResolvers()
+    await page.route(endpoint, async route => { await held.promise; await route.continue() }, { times: 1 })
+    try {
+      await permission.press('Enter')
+      await expect(permission).toHaveAttribute('aria-expanded', 'true')
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('Enter')
+      await expect(row.getByRole('status')).toHaveText('正在将权限改为可编辑…')
+      await expect(permission).toBeDisabled()
+      await expect(permission).toBeFocused()
+    } finally { held.resolve() }
+    await expect(row.getByRole('status')).toHaveText('权限已更新为可编辑')
+    await expect(permission).toBeEnabled()
+    await expect(permission).toBeFocused()
     await dialog.getByRole('button', { name: '返回分享' }).press('Enter')
     await expect(page.getByRole('dialog', { name: '分享文档链接' }).getByRole('button', { name: '复制链接' })).toBeFocused()
   }
