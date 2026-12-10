@@ -2647,7 +2647,7 @@ test('find opens on the selected occurrence and replace current saves only that 
   }
 })
 
-test('opening and using format controls keeps the selected writing in view', async ({ page, request }, testInfo) => {
+test('format controls and pending image insertion preserve the current writing position', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   await createDocument(page)
   const body = Array.from({ length: 48 }, (_, index) =>
@@ -2747,6 +2747,43 @@ test('opening and using format controls keeps the selected writing in view', asy
     }
     await page.reload()
     await expect(formatted).toHaveText(selection)
+    const imageCount = await editor(page).locator('img').count()
+    const uploaded = Promise.withResolvers()
+    await page.route(url => url.pathname === '/api/upload/image', async route => {
+      await uploaded.promise
+      await route.continue()
+    }, { times: 1 })
+    try {
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await editor(page).focus()
+      await page.keyboard.press('Control+Home')
+      await editor(page).evaluate((element, encoded) => {
+        const clipboard = new DataTransfer()
+        const image = Uint8Array.from(atob(encoded), character => character.charCodeAt(0))
+        clipboard.items.add(new File([image], 'checker.png', { type: 'image/png' }))
+        element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true, cancelable: true }))
+      }, checkerImageBase64)
+      await expect(saved(page)).toHaveText('正在上传图片')
+      if (width === 1280) {
+        await page.keyboard.press('Control+End')
+        await page.keyboard.insertText(' 文末续写。')
+        uploaded.resolve()
+        await expect(editor(page).locator('img')).toHaveCount(imageCount + 1)
+        await expect(saved(page)).toHaveText('所有修改已保存')
+        await page.keyboard.insertText(' 图片回来后继续。')
+        await expect(editor(page).locator('p').last()).toContainText('文末续写。 图片回来后继续。')
+      } else {
+        await page.getByRole('button', { name: '文档内查找' }).press('Enter')
+        const find = page.getByRole('textbox', { name: '查找本文文字' })
+        await find.fill('志愿者')
+        uploaded.resolve()
+        await expect(editor(page).locator('img')).toHaveCount(imageCount + 1)
+        await expect(saved(page)).toHaveText('所有修改已保存')
+        await expect(find).toBeFocused()
+        await expect(find).toHaveValue('志愿者')
+      }
+    } finally { uploaded.resolve() }
+    await expect(saved(page)).toHaveText('所有修改已保存')
   }
 })
 
@@ -5301,11 +5338,10 @@ test('editor output dialogs close to their menu trigger without changing print s
   }
 })
 
+const checkerImageBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAqklEQVR4nO3XsQlCQRAA0dnpxQosxXYMjezJEj72YgU2oJHBOXAvXDY4OFiYeT3vfHK+nT/Oj+vxV/sSJ3ESJ3ESJ3ESN6fLI3Hvjy/7+R+QOImTOImTOImb3QOLSZzESZzESZzEze6BxSRO4iRO4iRO4mb3wGISJ3ESJ3ESJ3Gze2AxiZM4iZM4iZO42T2wmMRJnMRJnMRJ3OweWEziJE7iJE7iXP2AX70Bq9JieVC1JQMAAAAASUVORK5CYII='
+
 async function uploadCheckerImage(request, headers) {
-  const checker = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAqklEQVR4nO3XsQlCQRAA0dnpxQosxXYMjezJEj72YgU2oJHBOXAvXDY4OFiYeT3vfHK+nT/Oj+vxV/sSJ3ESJ3ESJ3ESN6fLI3Hvjy/7+R+QOImTOImTOImb3QOLSZzESZzESZzEze6BxSRO4iRO4iRO4mb3wGISJ3ESJ3ESJ3Gze2AxiZM4iZM4iZO42T2wmMRJnMRJnMRJ3OweWEziJE7iJE7iXP2AX70Bq9JieVC1JQMAAAAASUVORK5CYII=',
-    'base64',
-  )
+  const checker = Buffer.from(checkerImageBase64, 'base64')
   const upload = await request.post(`${backend}/api/upload/image`, {
     headers, multipart: { file: { name: 'checker.png', mimeType: 'image/png', buffer: checker } },
   })

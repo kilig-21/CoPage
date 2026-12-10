@@ -192,7 +192,8 @@ export default function useQuillCollab(docId) {
     let synced = false
     let uploading = false
     let imageInsertIndex = null
-    let pendingImageOperation = null
+    let pendingImage = null
+    let resumeImageAfterComposition = null
     let documentFind = null
     let imageDescriptions = null
     let uploadController = null
@@ -267,10 +268,16 @@ export default function useQuillCollab(docId) {
       lastSentCursor = null
     }
 
+    const resumeImageInsertion = () => {
+      const resume = resumeImageAfterComposition
+      resumeImageAfterComposition = null
+      resume?.()
+    }
     const abortImageUpload = () => {
       uploadController?.abort()
       imageInsertIndex = null
-      pendingImageOperation = null
+      pendingImage = null
+      resumeImageInsertion()
     }
 
     const uploadImageFiles = async (range, files, operation = null, notice = '') => {
@@ -288,24 +295,27 @@ export default function useQuillCollab(docId) {
         return
       }
       uploading = true
-      pendingImageOperation = operation ?? createImageInsertion(range, files.length, Delta)
+      pendingImage = { operation: operation ?? createImageInsertion(range, files.length, Delta), followCaret: quill.hasFocus() }
       updateSaveStatus()
       const controller = new AbortController()
       uploadController = controller
       try {
         const urls = []
         for (const file of files) urls.push(await uploadEditorImage(request, file, controller.signal))
-        if (!active || controller.signal.aborted || !pendingImageOperation || !canEdit || !connected || !synced) {
-          if (active) setError('上传期间协同连接中断，请重连后重新选择图片')
+        if (composing && !controller.signal.aborted) await new Promise(resolve => { resumeImageAfterComposition = resolve })
+        if (!active || controller.signal.aborted) return
+        if (!pendingImage || !canEdit || !connected || !synced) {
+          setError('上传期间协同连接中断，请重连后重新选择图片')
           return
         }
-        const { delta, insertionEnd } = finishImageInsertion(pendingImageOperation, urls, Delta)
+        const { delta, insertionEnd } = finishImageInsertion(pendingImage.operation, urls, Delta)
         const capacityError = clipboardPasteError(delta, quill.getContents())
         if (capacityError) { setError(capacityError); return }
-        pendingImageOperation = null
+        const followCaret = pendingImage.followCaret && quill.hasFocus()
+        pendingImage = null
         imageInsertIndex = null
-        quill.updateContents(delta, 'user')
-        quill.setSelection(insertionEnd, 0, 'silent')
+        updatePreservingControlFocus(() => quill.updateContents(delta, 'user'), true)
+        if (followCaret) quill.setSelection(insertionEnd, 0, 'silent')
         setError(notice)
       } catch (uploadError) {
         if (active && !controller.signal.aborted) setError(requestFailureMessage(uploadError, '图片上传失败'))
@@ -314,7 +324,7 @@ export default function useQuillCollab(docId) {
         updateSaveStatus()
         uploadController = null
         imageInsertIndex = null
-        pendingImageOperation = null
+        pendingImage = null
       }
     }
     const onImageChange = async () => {
@@ -328,18 +338,19 @@ export default function useQuillCollab(docId) {
     imageInput.addEventListener('change', onImageChange)
     imageInput.addEventListener('cancel', onImageCancel)
 
-    const updateWithFindFocus = update => {
+    const updatePreservingControlFocus = (update, preserveOtherControls = false) => {
       const control = quill.root.ownerDocument.activeElement
       const inFind = control?.closest('[data-document-find-panel]')
-      // 查找框内组合输入时，远端更新不能借用正文旧选区把焦点移走。
-      if (inFind) {
+      const preserve = inFind || (preserveOtherControls && !quill.hasFocus())
+      // Quill 可能借用失焦后的正文选区，清掉残留选区才能让当前控件继续输入。
+      if (preserve) {
         const selection = quill.root.ownerDocument.getSelection()
         if (selection?.rangeCount && quill.root.contains(selection.getRangeAt(0).startContainer)) selection.removeAllRanges()
       }
       update(Boolean(inFind))
-      if (inFind && control.isConnected) {
-        control.focus({ preventScroll: true })
-        documentFind?.refreshSelection()
+      if (preserve && control?.isConnected) {
+        if (quill.root.ownerDocument.activeElement !== control) control.focus({ preventScroll: true })
+        if (inFind) documentFind?.refreshSelection()
       }
     }
     const client = new CollabClient({
@@ -352,13 +363,13 @@ export default function useQuillCollab(docId) {
         cursorLayer.clear()
         lastSentCursor = null
         // 仅应用服务端差异，避免重连全文替换抹掉本标签的撤销记录。
-        if (content) updateWithFindFocus(() => quill.updateContents(quill.getContents().diff(content), 'api'))
+        if (content) updatePreservingControlFocus(() => quill.updateContents(quill.getContents().diff(content), 'api'))
         if (composing) compositionBase = quill.getContents()
       },
       onRemote: (operation) => {
         if (!active) return
         const selection = quill.getSelection()
-        updateWithFindFocus(inFind => {
+        updatePreservingControlFocus(inFind => {
           quill.updateContents(operation, 'api')
           if (selection && !inFind) {
             const nextIndex = operation.transformPosition(selection.index, true)
@@ -577,7 +588,10 @@ export default function useQuillCollab(docId) {
       if (!editCapacityGuard.accept(delta, old, source)) { updateToolbar(); return }
       updateToolbar()
       linkEditor.transform(delta)
-      if (pendingImageOperation) pendingImageOperation = delta.transform(pendingImageOperation, true)
+      if (pendingImage) {
+        pendingImage.operation = delta.transform(pendingImage.operation, true)
+        if (source === 'user') pendingImage.followCaret = false
+      }
       if (imageInsertIndex !== null) imageInsertIndex = delta.transformPosition(imageInsertIndex, true)
       cursorLayer.transform(delta)
       documentFind?.changed(delta)
@@ -597,6 +611,7 @@ export default function useQuillCollab(docId) {
     const onCompositionStart = () => {
       compositionBase = quill.getContents()
       composing = true
+      if (pendingImage) pendingImage.followCaret = false
       updateSaveStatus()
     }
     const flushComposition = () => {
@@ -624,9 +639,11 @@ export default function useQuillCollab(docId) {
         compositionBase = null
         compositionInbox.drain()
         updateSaveStatus()
+        resumeImageInsertion()
       })
     }
     const onSelectionChange = (range, _old, source) => {
+      if (pendingImage && (source === 'user' || !range)) pendingImage.followCaret = false
       if (source === 'user' || range === null) scheduleCursor()
     }
     const renderRemoteCursors = () => cursorLayer.render()
