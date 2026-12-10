@@ -4154,6 +4154,7 @@ test('the online collaborator roster stays accessible and follows live membershi
   const members = [await createAccount(request), await createAccount(request)]
   await login(page, owner)
   const id = await createDocument(page)
+  await append(page, '文稿初稿和采访提纲')
   const peerContexts = []
   try {
     for (const member of members) {
@@ -4171,8 +4172,20 @@ test('the online collaborator roster stays accessible and follows live membershi
     const roster = presence.getByRole('list', { name: '在线协作者名单' })
     const panel = presence.locator('.editor-presence-panel')
     const status = page.locator('.editor-status-row')
+    const peer = peerContexts[0].pages()[0]
+    const peerLabel = page.locator('.remote-cursor-label').filter({ hasText: members[0].username })
     for (const [width, height] of [[1280, 850], [320, 480]]) {
       await page.setViewportSize({ width, height })
+      await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+      await peer.setViewportSize({ width, height })
+      await editor(peer).click()
+      await peer.keyboard.press('Home')
+      await peer.keyboard.press('ArrowRight')
+      await expect(peerLabel).toHaveCSS('opacity', '1')
+      await expect(peerLabel).toHaveCSS('opacity', '0')
+      await expect(peerLabel.locator('..')).toBeVisible()
+      await peer.keyboard.press('ArrowRight')
+      await expect(peerLabel).toHaveCSS('opacity', '1')
       await expect(threePeople).toBeVisible()
       await expect(threePeople).toHaveText(/\+1$/)
       const rowHeight = (await status.boundingBox()).height

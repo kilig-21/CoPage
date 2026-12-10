@@ -1,3 +1,5 @@
+const LABEL_DWELL_MS = 2400
+
 /** Quill 编辑区内的远端光标覆盖层；不修改正文，也不参与 OT 版本。 */
 export default class RemoteCursorLayer {
   constructor(quill) {
@@ -15,6 +17,7 @@ export default class RemoteCursorLayer {
       return
     }
     let entry = this.cursors.get(cursor.clientId)
+    const activity = !entry || entry.receivedIndex !== cursor.index || entry.selectionLength !== cursor.length
     if (!entry) {
       const node = document.createElement('div')
       node.className = 'remote-cursor'
@@ -26,9 +29,17 @@ export default class RemoteCursorLayer {
       this.cursors.set(cursor.clientId, entry)
     }
     entry.index = cursor.index
+    entry.receivedIndex = cursor.index
+    entry.selectionLength = cursor.length
     entry.seenAt = Date.now()
     entry.node.style.setProperty('--remote-cursor-color', cursor.color)
     entry.label.textContent = cursor.nickname
+    // A keepalive refreshes expiry without bringing an idle name back over the text.
+    if (activity) {
+      clearTimeout(entry.hideLabelTimer)
+      entry.label.dataset.idle = 'false'
+      entry.hideLabelTimer = setTimeout(() => { entry.label.dataset.idle = 'true' }, LABEL_DWELL_MS)
+    }
     this.renderOne(entry)
   }
 
@@ -62,7 +73,10 @@ export default class RemoteCursorLayer {
   }
 
   remove(clientId) {
-    this.cursors.get(clientId)?.node.remove()
+    const entry = this.cursors.get(clientId)
+    if (!entry) return
+    clearTimeout(entry.hideLabelTimer)
+    entry.node.remove()
     this.cursors.delete(clientId)
   }
 

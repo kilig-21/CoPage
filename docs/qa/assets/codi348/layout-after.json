@@ -1,0 +1,38 @@
+[
+  {
+    "width": 1280,
+    "height": 850,
+    "active": {
+      "labelVisible": true,
+      "caretVisible": true,
+      "opacity": 1,
+      "overlappedPixels": 793,
+      "pageWidth": 1280
+    },
+    "idle": {
+      "labelVisible": false,
+      "caretVisible": true,
+      "opacity": 0,
+      "overlappedPixels": 0,
+      "pageWidth": 1280
+    }
+  },
+  {
+    "width": 320,
+    "height": 640,
+    "active": {
+      "labelVisible": true,
+      "caretVisible": true,
+      "opacity": 1,
+      "overlappedPixels": 793,
+      "pageWidth": 320
+    },
+    "idle": {
+      "labelVisible": false,
+      "caretVisible": true,
+      "opacity": 0,
+      "overlappedPixels": 0,
+      "pageWidth": 320
+    }
+  }
+]

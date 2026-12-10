@@ -5,6 +5,7 @@ import RemoteCursorLayer from './RemoteCursorLayer.js'
 class FakeElement {
   constructor() {
     this.children = []
+    this.dataset = {}
     this.style = { setProperty: (name, value) => { this.style[name] = value } }
   }
   appendChild(child) {
@@ -38,6 +39,41 @@ test('远端光标用纯文本名字绘制，跟随 Delta 位移并可隐藏/过
     layer.update({ clientId: 'peer', visible: false })
     assert.equal(layer.cursors.size, 0)
     layer.destroy()
+    assert.equal(container.children.length, 0)
+  } finally {
+    globalThis.document = oldDocument
+  }
+})
+
+test('姓名随光标活动显示，原位置保活和本地位移不会重新显示', ({ mock }) => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  const oldDocument = globalThis.document
+  globalThis.document = { createElement: () => new FakeElement() }
+  try {
+    const container = new FakeElement()
+    const layer = new RemoteCursorLayer({ container, getLength: () => 10,
+      getBounds: index => ({ left: index * 10, top: 20, height: 18 }) })
+    const update = (index, length = 0) => layer.update({ clientId: 'peer', index, length, visible: true,
+      color: '#2563eb', nickname: '校对员' })
+    update(1)
+    const entry = layer.cursors.get('peer')
+    assert.equal(entry.label.dataset.idle, 'false')
+    mock.timers.tick(2000)
+    update(2)
+    mock.timers.tick(2399)
+    assert.equal(entry.label.dataset.idle, 'false')
+    mock.timers.tick(1)
+    assert.equal(entry.label.dataset.idle, 'true')
+    layer.transform({ transformPosition: index => index + 1 })
+    assert.equal(entry.node.style.transform, 'translate(30px, 20px)')
+    assert.equal(entry.label.dataset.idle, 'true')
+    update(2)
+    assert.equal(entry.label.dataset.idle, 'true')
+    update(2, 1)
+    assert.equal(entry.label.dataset.idle, 'false')
+    layer.destroy()
+    mock.timers.tick(2500)
+    assert.equal(entry.label.dataset.idle, 'false')
     assert.equal(container.children.length, 0)
   } finally {
     globalThis.document = oldDocument
