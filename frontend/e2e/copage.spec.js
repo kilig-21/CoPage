@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
+import { verifyWorkbenchLayout, workbenchSampleTitles } from './workbenchLayout.js'
 
 const backend = process.env.COPAGE_E2E_BACKEND_ORIGIN
 const fresh = () => randomBytes(6).toString('hex')
@@ -8,10 +9,10 @@ const editor = page => page.getByRole('textbox', { name: '文档正文' })
 const saved = page => page.locator('.editor-save-status')
 const title = page => page.getByRole('heading', { level: 1 })
 
-async function createAccount(request) {
+async function createAccount(request, nickname) {
   const username = 'e2e' + fresh()
   const password = `CopageFixture-${randomBytes(20).toString('hex')}-Aa9!`
-  const reply = await request.post(`${backend}/api/auth/register`, { data: { username, password, nickname: username } })
+  const reply = await request.post(`${backend}/api/auth/register`, { data: { username, password, nickname: nickname ?? username } })
   expect(reply.status()).toBe(200)
   expect((await reply.json()).code).toBe(0)
   return { username, password }
@@ -261,7 +262,7 @@ test('workspace navigation keeps keyboard access and recovers from a missing pag
   const failure = page.getByRole('heading', { name: '页面暂时无法打开' })
   const reload = page.getByRole('button', { name: '重新加载页面' })
   const goBack = page.getByRole('button', { name: '返回上一页' })
-  const search = page.getByRole('link', { name: '搜索文档' })
+  const search = navigation.getByRole('link', { name: '搜索', exact: true })
   for (const [width, height] of [[1280, 850], [320, 640]]) {
     await page.setViewportSize({ width, height })
     const original = `/home?from=resource-${width}#workbench`
@@ -315,11 +316,15 @@ test('workspace navigation keeps keyboard access and recovers from a missing pag
   }
 })
 
-test('a slow account profile failure leaves recent documents in the workbench viewport', async ({ page, request }) => {
-  const account = await createAccount(request)
+test('the workbench puts recent documents first even when ancillary reads fail', async ({ page, request }, testInfo) => {
+  const nickname = '林舟'
+  const account = await createAccount(request, nickname)
+  await page.setViewportSize({ width: 320, height: 640 })
   await login(page, account)
+  await expect(page.getByText('新建一篇文档，或请同伴与你共享文档。')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('button', { name: '新建文档', exact: true })).toBeInViewport({ ratio: 1 })
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
-  const documentName = '首屏工作文档'
+  const [documentName] = workbenchSampleTitles
   const created = await request.post(`${backend}/api/doc`, {
     headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() },
     data: { title: documentName },
@@ -330,7 +335,7 @@ test('a slow account profile failure leaves recent documents in the workbench vi
   const recent = page.getByRole('region', { name: '最近文档' })
   const doc = recent.getByRole('link', { name: new RegExp(documentName) })
   const documentTitle = doc.getByText(documentName, { exact: true })
-  const greeting = page.getByText(`你好，${account.username}`, { exact: true })
+  const greeting = page.getByText(`你好，${nickname}`, { exact: true })
   const retry = page.getByRole('button', { name: '重试账号资料' })
   const profilePath = '**/api/account/me'
   for (const [width, height] of [[1280, 850], [320, 480]]) {
@@ -344,7 +349,7 @@ test('a slow account profile failure leaves recent documents in the workbench vi
     await page.goto('/home')
     let top
     try {
-      await expect(greeting).toBeVisible()
+      await expect(page.getByText(`你好，${account.username}`, { exact: true })).toBeVisible()
       await expect(documentTitle).toBeInViewport({ ratio: 1 })
       top = await documentTitle.evaluate(element => element.getBoundingClientRect().top)
     } finally {
@@ -379,6 +384,9 @@ test('a slow account profile failure leaves recent documents in the workbench vi
     await expect(doc).toBeFocused()
     await expect(documentTitle).toBeInViewport({ ratio: 1 })
   }
+  await test.step('verify the editorial layout and related actions at both widths', async () => {
+    await verifyWorkbenchLayout({ page, request, token, testInfo })
+  })
 })
 
 test('workbench recent document retries keep keyboard focus and announce the outcome', async ({ page, request }) => {
@@ -1569,7 +1577,10 @@ test('retrying group invitations keeps the keyboard in the inbox and reaches a r
 
     await page.goto('/home')
     await page.route(path, failInbox, { times: 1 })
-    await page.goto('/groups#group-invitations')
+    const reminder = page.getByRole('region', { name: '小组邀请提醒' })
+    await expect(reminder).toContainText(name)
+    await reminder.getByRole('link', { name: '查看并处理邀请' }).press('Enter')
+    await expect(page).toHaveURL(/\/groups#group-invitations$/)
     await expect(retry).toBeEnabled()
     const held = Promise.withResolvers()
     let reads = 0

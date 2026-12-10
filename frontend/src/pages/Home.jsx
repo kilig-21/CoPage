@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Layout, Skeleton, Typography } from 'antd'
-import { ArrowRightOutlined, FileTextOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons'
+import { ArrowRightOutlined, FileTextOutlined, PlusOutlined } from '@ant-design/icons'
 import { Link, useLocation } from 'react-router-dom'
 import { documentHref } from '../navigation/documents'
 import { focusWorkspaceRegion } from '../navigation/focusWorkspaceRegion'
@@ -153,13 +153,14 @@ export default function Home() {
     <WorkspaceHeader title="工作台" />
     <main ref={main} id="workspace-main" tabIndex={-1} className="content-wrap workbench">
       <header className="cp-workbench-heading">
-        <Typography.Title level={1}>工作台</Typography.Title>
-        {displayName && <p ref={greeting} tabIndex={-1} className="cp-workbench-greeting">你好，{displayName}</p>}
+        <div className="cp-workbench-identity">
+          <Typography.Title level={1}>工作台</Typography.Title>
+          {displayName && <p ref={greeting} tabIndex={-1} className="cp-workbench-greeting">你好，{displayName}</p>}
+        </div>
         <div className="cp-workbench-actions">
           <Button size="large" type="primary" icon={<PlusOutlined aria-hidden="true" />}
             loading={creating} aria-busy={creating} onClick={createBlankDocument}>新建文档</Button>
-          <Link to="/search" className="cp-workbench-action"><SearchOutlined aria-hidden="true" />搜索文档</Link>
-          <Link to="/templates" className="cp-workbench-action">从模板开始<ArrowRightOutlined aria-hidden="true" /></Link>
+          <Link to="/templates" className="cp-workbench-action">从模板开始</Link>
         </div>
       </header>
       {hasLocalDrafts && <section className="cp-workbench-notice" aria-label="本地草稿提醒">
@@ -174,61 +175,68 @@ export default function Home() {
       </section>}
       <PendingDocumentCreations expectedIdentity={creationIdentity} disabled={creating} activeCreationKeys={[activeCreationKey]} onCreated={openCreatedDocument} />
       <DocumentLifecycleFeedback lifecycle={lifecycle} returnTo={sourcePath} />
-      <section ref={recentSection} className="workbench-documents" aria-labelledby="workbench-recent-title">
-        <div className="cp-workbench-section-title">
-          <Typography.Title level={2} id="workbench-recent-title">最近文档</Typography.Title>
-          <Link to="/docs">全部文档<ArrowRightOutlined aria-hidden="true" /></Link>
-        </div>
-        <p role="status" className="cp-workbench-sr-only">{recentStatus}</p>
-        <div ref={recentResults} role="group" aria-label="最近文档结果" aria-busy={loading} tabIndex={-1} className="cp-workbench-recent-results">
-          {loading && <div className="cp-workbench-recent-status" aria-hidden="true">
-            <Skeleton title={false} paragraph={{ rows: 2 }} />
-          </div>}
-          {error && <Alert type="error" showIcon message={error}
-            action={<Button onClick={retryRecentDocuments}>重试文档概览</Button>} />}
-          {recent.length > 0 && <ul className="cp-recent-list">
-            {recent.map(doc => {
-              const titleId = `recent-document-title-${doc.id}`
-              const metaId = `recent-document-meta-${doc.id}`
-              return <li key={doc.id}>
-                <Link className="cp-recent-link" to={documentHref(doc.id, sourcePath)} data-document-id={doc.id}
-                  aria-labelledby={titleId} aria-describedby={metaId}>
-                  <FileTextOutlined className="cp-recent-document-icon" aria-hidden="true" />
-                  <span className="cp-recent-document-text">
-                    <strong id={titleId}>{doc.title}</strong>
-                    <span id={metaId} className="cp-recent-document-meta">
-                      <span>{doc.isOwner ? '我创建的' : doc.permission === 2 ? '可编辑' : '只读'}</span>
-                      {titleCounts.get(doc.title) > 1 && <span className="cp-recent-document-id">文档 #{doc.id}</span>}
-                      {!doc.isOwner && <span>{typeof doc.ownerName === 'string' && doc.ownerName.trim() ? doc.ownerName
-                        : Number.isSafeInteger(doc.ownerId) && doc.ownerId > 0 ? '用户 #' + doc.ownerId : '所有者暂不可用'}</span>}
-                      <DocumentUpdatedAt value={doc.updateTime} />
+      <div className="cp-workbench-layout">
+        <section ref={recentSection} className="workbench-documents" aria-labelledby="workbench-recent-title">
+          <div className="cp-workbench-section-title">
+            <Typography.Title level={2} id="workbench-recent-title">最近文档</Typography.Title>
+            <Link to="/docs">全部文档<ArrowRightOutlined aria-hidden="true" /></Link>
+          </div>
+          <p role="status" className="cp-workbench-sr-only">{recentStatus}</p>
+          <div ref={recentResults} role="group" aria-label="最近文档结果" aria-busy={loading} tabIndex={-1} className="cp-workbench-recent-results">
+            {loading && <div className="cp-workbench-recent-status" aria-hidden="true">
+              <Skeleton title={false} paragraph={{ rows: 2 }} />
+            </div>}
+            {error && <Alert type="error" showIcon message={error}
+              action={<Button onClick={retryRecentDocuments}>重试文档概览</Button>} />}
+            {recent.length > 0 && <ul className="cp-recent-list">
+              {recent.map((doc, index) => {
+                const featured = index === 0
+                const titleId = `recent-document-title-${doc.id}`
+                const metaId = `recent-document-meta-${doc.id}`
+                return <li key={doc.id}>
+                  <Link className={featured ? 'cp-recent-link cp-recent-featured' : 'cp-recent-link'}
+                    to={documentHref(doc.id, sourcePath)} data-document-id={doc.id} aria-labelledby={titleId} aria-describedby={metaId}>
+                    {!featured && <FileTextOutlined className="cp-recent-document-icon" aria-hidden="true" />}
+                    <span className="cp-recent-document-text">
+                      {featured && <span className="cp-recent-resume">{doc.isOwner || doc.permission === 2 ? '继续编辑' : '继续阅读'}</span>}
+                      <strong id={titleId}>{doc.title}</strong>
+                      <span id={metaId} className="cp-recent-document-meta">
+                        <span>{doc.isOwner ? '我创建的' : doc.permission === 2 ? '可编辑' : '只读'}</span>
+                        {titleCounts.get(doc.title) > 1 && <span className="cp-recent-document-id">文档 #{doc.id}</span>}
+                        {!doc.isOwner && <span>{typeof doc.ownerName === 'string' && doc.ownerName.trim() ? doc.ownerName
+                          : Number.isSafeInteger(doc.ownerId) && doc.ownerId > 0 ? '用户 #' + doc.ownerId : '所有者暂不可用'}</span>}
+                        <DocumentUpdatedAt value={doc.updateTime} />
+                      </span>
                     </span>
-                  </span>
-                  <ArrowRightOutlined className="cp-recent-arrow" aria-hidden="true" />
-                </Link>
-              </li>
-            })}
-          </ul>}
-          {data?.recent.length === 0 && <p className="cp-workbench-empty">新建一篇文档，或请同伴与你共享文档。</p>}
-          {data && <div className="cp-document-counts" aria-label="文档概览">
-            <Link to="/docs?scope=owned"><span>我创建的文档</span><strong>{data.ownedCount}</strong></Link>
-            <Link to="/docs?scope=shared"><span>与我协作的文档</span><strong>{data.sharedCount}</strong></Link>
-          </div>}
-        </div>
-      </section>
-      {profileError && <Alert className="cp-workbench-profile-error" type="warning" showIcon message={profileError}
-        action={<Button loading={profileLoading} aria-busy={profileLoading} onClick={event => {
-          profileRetry.current = event.currentTarget
-          setProfileRefresh(value => value + 1)
-        }}>重试账号资料</Button>} />}
-      <div className="cp-workbench-secondary">
-        <WorkspaceOverview {...workspace} />
-        {!hasLocalDrafts && <aside className="cp-workbench-tools" aria-label="资料工具">
-          <section className="cp-workbench-tool"><Typography.Title level={3}>本地草稿</Typography.Title>
-            <Typography.Paragraph type="secondary">继续处理保存在这个浏览器里的草稿，或下载副本。</Typography.Paragraph>
+                    <ArrowRightOutlined className="cp-recent-arrow" aria-hidden="true" />
+                  </Link>
+                </li>
+              })}
+            </ul>}
+            {data?.recent.length === 0 && <p className="cp-workbench-empty">新建一篇文档，或请同伴与你共享文档。</p>}
+          </div>
+        </section>
+        <aside className="cp-workbench-secondary" aria-labelledby="workbench-index-title">
+          <div className="cp-workbench-section-title">
+            <Typography.Title level={2} id="workbench-index-title">资料索引</Typography.Title>
+          </div>
+          {data && <section className="cp-workbench-index-section" aria-labelledby="workbench-document-types">
+            <h3 id="workbench-document-types">文档分类</h3>
+            <div className="cp-workbench-index-links">
+              <Link to="/docs?scope=owned"><span>我创建的文档</span><strong>{data.ownedCount}</strong></Link>
+              <Link to="/docs?scope=shared"><span>与我协作的文档</span><strong>{data.sharedCount}</strong></Link>
+            </div>
+          </section>}
+          <WorkspaceOverview {...workspace} />
+          {!hasLocalDrafts && <section className="cp-workbench-index-section cp-workbench-tools" aria-label="本地草稿">
             {draftsAction}
-          </section>
-        </aside>}
+          </section>}
+          {profileError && <Alert className="cp-workbench-profile-error" type="warning" showIcon message={profileError}
+            action={<Button loading={profileLoading} aria-busy={profileLoading} onClick={event => {
+              profileRetry.current = event.currentTarget
+              setProfileRefresh(value => value + 1)
+            }}>重试账号资料</Button>} />}
+        </aside>
       </div>
     </main>
     {DraftsDrawer && <DraftsDrawer sourcePath={sourcePath} onClose={closeDrafts} />}

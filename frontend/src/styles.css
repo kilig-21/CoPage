@@ -403,7 +403,6 @@ body { margin: 0; min-width: 0; }
   :root::highlight(copage-document-find-current) { background-color: transparent; color: inherit; }
 }
 
-.workbench-recent { margin: 24px 0; }
 .workbench .ant-list-item-meta-title, .workbench .ant-list-item-meta-description { overflow-wrap: anywhere; }
 .workbench .ant-alert { margin-bottom: 16px; }
 @media (max-width: 640px) {
