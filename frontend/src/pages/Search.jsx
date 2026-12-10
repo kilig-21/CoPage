@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRightOutlined } from '@ant-design/icons'
-import { Alert, Button, Input, Layout, List, Skeleton, Tag, Typography } from 'antd'
+import { Alert, Button, Input, Layout, List, Skeleton, Typography } from 'antd'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { documentHref } from '../navigation/documents'
 import { focusWorkspaceRegion } from '../navigation/focusWorkspaceRegion'
@@ -24,7 +24,10 @@ export default function Search() {
   const query = (params.get('q') || '').trim()
   const rawPage = Number(params.get('page') || 1)
   const page = Number.isInteger(rawPage) && rawPage > 0 && rawPage <= 1000 ? rawPage : 1
-  const [input, setInput] = useState(query)
+  const returnedInput = returnTarget?.searchInputDraft ?? query
+  const [searchField, setSearchField] = useState(() => ({ query, value: returnedInput }))
+  if (searchField.query !== query) setSearchField({ query, value: returnedInput })
+  const input = searchField.value
   const [excerptExpansion, setExcerptExpansion] = useState(null)
   const searchInput = useRef(null)
   const resultRegion = useRef(null)
@@ -45,7 +48,12 @@ export default function Search() {
   const expandedIds = excerptExpansion?.locationKey === location.key ? excerptExpansion.ids
     : Array.isArray(returnTarget?.expandedSearchExcerptIds) ? returnTarget.expandedSearchExcerptIds : []
   const visibleExpandedIds = results.filter(item => expandedIds.includes(item.id)).map(item => item.id)
-  const documentState = visibleExpandedIds.length ? { expandedSearchExcerptIds: visibleExpandedIds } : undefined
+  const documentState = visibleExpandedIds.length ? { expandedSearchExcerptIds: visibleExpandedIds } : {}
+  if (input !== query) documentState.searchInputDraft = input
+
+  function setInput(value) {
+    setSearchField({ query, value })
+  }
 
   function toggleExcerpt(id) {
     setExcerptExpansion({
@@ -65,7 +73,6 @@ export default function Search() {
     setParams({ q: query, page: String(next) }, { replace })
   }, [discardRead, query, setParams])
 
-  useEffect(() => { setInput(query) }, [query])
   useEffect(() => {
     const controller = new AbortController()
     const attempt = { key: readKey, controller }
@@ -120,6 +127,7 @@ export default function Search() {
     : total > PAGE_SIZE ? `第 ${page} 页 · 共 ${total} 篇` : `找到 ${total} 篇可访问的文档`
   const resultStatus = loading ? '正在搜索…'
     : ready ? foundStatus : error ? '' : '可按标题或正文查找有权限访问的文档。'
+  const showAppliedQuery = validQuery && input.trim() !== query
 
   return (
     <Layout className="app-shell"><WorkspaceHeader title="搜索" />
@@ -130,7 +138,10 @@ export default function Search() {
           onChange={event => setInput(event.target.value)} onSearch={search} size="large" enterButton="搜索" />
       </div>
       <div className="search-result-summary">
-        <p role="status">{resultStatus}</p>
+        <p role="status">
+          {showAppliedQuery && <span className="search-applied-query">当前查询「<strong>{query}</strong>」</span>}
+          {resultStatus}
+        </p>
         {(query || input) && <Button type="text" onClick={clearSearch}>清除搜索</Button>}
       </div>
       <section ref={resultRegion} tabIndex={-1} aria-label="搜索结果" aria-busy={loading} className="search-results">
@@ -156,7 +167,7 @@ export default function Search() {
                 <ArrowRightOutlined aria-hidden="true" />
               </Link></h2>
               <div id={descriptionId} className="search-result-metadata">
-                <Tag>{access}</Tag>
+                <span>{access}</span>
                 {!isOwner && <span className="search-result-owner">所有者：{owner}</span>}
                 <span>文档 #{item.id}</span>
                 <DocumentUpdatedAt value={item.updateTime} />

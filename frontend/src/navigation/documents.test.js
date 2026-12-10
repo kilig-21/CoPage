@@ -55,9 +55,9 @@ test('历史返回只匹配同一来源，正文定位与标题入口保持区�
     const opened = new URL(documentHref(26, source, { locatePassage }), origin)
     assert.deepEqual(documentHistoryReturn(opened, destination),
       { returnDocumentId: 26, returnDocumentPassage: locatePassage })
-    opened.state = { expandedSearchExcerptIds: [26, 31, -1, '35'] }
+    opened.state = { expandedSearchExcerptIds: [26, 31, -1, '35'], searchInputDraft: '下周活动 ' }
     assert.deepEqual(documentHistoryReturn(opened, destination),
-      { returnDocumentId: 26, returnDocumentPassage: locatePassage, expandedSearchExcerptIds: [26, 31] })
+      { returnDocumentId: 26, returnDocumentPassage: locatePassage, expandedSearchExcerptIds: [26, 31], searchInputDraft: '下周活动 ' })
     for (const other of ['/search?q=校刊&page=1#results', '/search?q=校刊&page=2', '/docs']) {
       assert.equal(documentHistoryReturn(opened, new URL(other, origin)), null)
     }
@@ -67,6 +67,22 @@ test('历史返回只匹配同一来源，正文定位与标题入口保持区�
     assert.equal(documentHistoryReturn(new URL(from, origin), new URL('/docs', origin)), null)
   }
   assert.equal(documentHistoryReturn(null, destination), null)
+})
+
+test('文档返回只携带同一搜索来源中的有效输入草稿，保留清空状态', () => {
+  const origin = 'https://example.test'
+  const search = '/search?' + new URLSearchParams({ q: '校刊' })
+  for (const [source, draft, expected] of [
+    [search, '', { searchInputDraft: '' }],
+    [search, '字'.repeat(101), {}],
+    [search, 123, {}],
+    ['/home', '下周活动', {}],
+  ]) {
+    const opened = new URL(documentHref(26, source), origin)
+    opened.state = { searchInputDraft: draft }
+    assert.deepEqual(documentHistoryReturn(opened, new URL(source, origin)),
+      { returnDocumentId: 26, returnDocumentPassage: false, ...expected })
+  }
 })
 
 test('章节链接只解析固定长度的指纹并返回唯一标题', async () => {

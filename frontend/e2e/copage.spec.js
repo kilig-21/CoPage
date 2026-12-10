@@ -4533,10 +4533,15 @@ test('search locates a deep body passage and returns to the invoking result', as
   await expect(locate).toHaveCount(0)
 })
 
-test('expanded search excerpts survive both document return paths', async ({ page, request }, testInfo) => {
+test('search drafts and expanded excerpts survive both document return paths', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   const marker = 'Salon' + fresh()
   const alternate = 'Schedule' + fresh()
+  const requestedKeywords = []
+  page.on('request', request => {
+    const url = new URL(request.url())
+    if (url.pathname === '/api/search') requestedKeywords.push(url.searchParams.get('q'))
+  })
   const docTitles = ['排班纪要', '场地交接']
   const context = '整理下周活动场地，核对报名人数，确认志愿者轮班。'
   const contextFor = keyword => context.repeat(3) + keyword + context.repeat(3)
@@ -4560,6 +4565,13 @@ test('expanded search excerpts survive both document return paths', async ({ pag
   const snippets = rows.map(row => row.locator('.search-result-snippet'))
   const toggles = rows.map(row => row.getByRole('button', { name: /的正文摘要$/ }))
   const query = '/search?' + new URLSearchParams({ q: marker })
+  const appliedQuery = page.getByText(`当前查询「${marker}」`, { exact: true })
+  const expectOriginalQuery = async () => {
+    await expect(page).toHaveURL(query)
+    await expect(appliedQuery).toBeVisible()
+    expect(requestedKeywords).toContain(marker)
+    expect(requestedKeywords).not.toContain(alternate)
+  }
   await page.goto('/search')
   await input.fill(marker)
   await expect(async () => {
@@ -4571,6 +4583,22 @@ test('expanded search excerpts survive both document return paths', async ({ pag
     await page.setViewportSize({ width, height })
     await page.goto(query)
     for (const snippet of snippets) await expect(snippet.locator('strong')).toHaveText(marker)
+    await input.fill(alternate)
+    await input.blur()
+    await expectOriginalQuery()
+    await expect(page.locator('.search-results .ant-list')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.screenshot({ path: testInfo.outputPath(`after-${width}.png`), animations: 'disabled' })
+    if (width === 1280) {
+      const arrow = mainTitle.locator('.anticon')
+      await mainTitle.hover()
+      await expect(arrow).toHaveCSS('transform', 'none')
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      await expect(arrow).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 3, 0)')
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.mouse.move(0, 0)
+    }
     if (width === 320) {
       for (const toggle of toggles) {
         await expect(toggle).toHaveAttribute('aria-expanded', 'false')
@@ -4591,16 +4619,22 @@ test('expanded search excerpts survive both document return paths', async ({ pag
     await expect(locate).toBeFocused()
     await expect(locate).toBeInViewport({ ratio: 1 })
     await expectExcerpts()
-    await page.screenshot({ path: testInfo.outputPath(`excerpt-return-button-${width}.png`) })
+    await expect(input).toHaveValue(alternate)
+    await expectOriginalQuery()
+    await page.screenshot({ path: testInfo.outputPath(`excerpt-return-button-${width}.png`), animations: 'disabled' })
 
+    await input.fill('')
     await mainTitle.press('Enter')
     await expect(saved(page)).toHaveText('所有修改已保存')
     await page.goBack()
     await expect(mainTitle).toBeFocused()
     await expect(mainTitle).toBeInViewport({ ratio: 1 })
     await expectExcerpts()
-    await page.screenshot({ path: testInfo.outputPath(`excerpt-return-history-${width}.png`) })
+    await expect(input).toHaveValue('')
+    await expectOriginalQuery()
+    await page.screenshot({ path: testInfo.outputPath(`excerpt-return-history-${width}.png`), animations: 'disabled' })
 
+    await input.fill(alternate)
     await locate.press('Enter')
     await expect(page.getByRole('textbox', { name: '查找本文文字' })).toHaveValue(marker)
     const heldSearch = Promise.withResolvers()
@@ -4613,14 +4647,21 @@ test('expanded search excerpts survive both document return paths', async ({ pag
       await page.getByRole('button', { name: '返回搜索结果' }).press('Enter')
       await expect(results).toHaveAttribute('aria-busy', 'true')
       await expect(rows[0]).toHaveCount(0)
+      await expect(input).toHaveValue(alternate)
+      await expectOriginalQuery()
+      await page.screenshot({ path: testInfo.outputPath(`loading-${width}.png`), animations: 'disabled' })
     } finally {
       heldSearch.resolve()
     }
     const retry = results.getByRole('button', { name: '重试搜索' })
     await expect(retry).toBeVisible()
+    await expectOriginalQuery()
+    await page.screenshot({ path: testInfo.outputPath(`failure-${width}.png`), animations: 'disabled' })
     await retry.press('Enter')
     await expect(results).toBeFocused()
     await expectExcerpts()
+    await expect(input).toHaveValue(alternate)
+    await expectOriginalQuery()
 
     if (width === 320) {
       await input.fill(alternate)
@@ -4629,6 +4670,12 @@ test('expanded search excerpts survive both document return paths', async ({ pag
         await expect(snippet.locator('strong')).toHaveText(alternate)
         await expect(toggles[index]).toHaveAttribute('aria-expanded', 'false')
       }
+      await expect(appliedQuery).toHaveCount(0)
+      expect(requestedKeywords).toContain(alternate)
+      await input.fill('无命中' + fresh())
+      await input.press('Enter')
+      await expect(page.getByRole('status')).toHaveText('没有找到相关文档')
+      await page.screenshot({ path: testInfo.outputPath('empty-320.png'), animations: 'disabled' })
     }
   }
 })
