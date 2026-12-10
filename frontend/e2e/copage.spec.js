@@ -5038,7 +5038,7 @@ test('deleting one of two same-title documents confirms its identity and keeps k
   }
 })
 
-test('trash restore confirmation stays with the selected document and the keyboard', async ({ page, request }) => {
+test('trash restore confirmation stays with the selected document and the keyboard', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
   const name = '读书节现场签到与资料交接记录'
@@ -5070,6 +5070,7 @@ test('trash restore confirmation stays with the selected document and the keyboa
     await expect(confirm).toBeInViewport({ ratio: 1 })
     await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
     if (width === 320) expect((await confirm.boundingBox()).height).toBeGreaterThanOrEqual(44)
+    await page.screenshot({ path: testInfo.outputPath(`trash-restore-review-${width}.png`), animations: 'disabled' })
     await page.keyboard.press('Tab')
     await expect(confirm).toBeFocused()
     await page.keyboard.press('Escape')
@@ -5122,6 +5123,8 @@ test('clearing a trash title search keeps the keyboard ready to find another doc
 
   const field = page.getByRole('textbox', { name: '按标题查找已删除文档' })
   const clear = page.getByRole('button', { name: '清除查找' })
+  const refresh = page.getByRole('button', { name: '刷新回收站' })
+  const list = page.getByRole('region', { name: '已删除文档' })
   const minutes = page.getByText(titles[0], { exact: true })
   const activity = page.getByText(titles[1], { exact: true })
   const unfiltered = url => url.pathname === '/api/doc/trash' && !url.searchParams.get('keyword')
@@ -5129,6 +5132,30 @@ test('clearing a trash title search keeps the keyboard ready to find another doc
     await page.setViewportSize({ width, height })
     await page.goto('/trash')
     await expect(minutes).toBeVisible()
+    let refreshReads = 0
+    const refreshing = Promise.withResolvers()
+    const holdRefresh = async route => {
+      refreshReads += 1
+      await refreshing.promise
+      await route.continue()
+    }
+    await page.route(unfiltered, holdRefresh)
+    try {
+      await refresh.press('Enter')
+      await expect.poll(() => refreshReads).toBe(1)
+      await expect(list).toHaveAttribute('aria-busy', 'true')
+      await expect(refresh).toBeFocused()
+      await expect(refresh).toHaveAttribute('aria-disabled', 'true')
+      await page.keyboard.press('Enter')
+      expect(refreshReads).toBe(1)
+    } finally {
+      refreshing.resolve()
+      await page.unrouteAll({ behavior: 'wait' })
+    }
+    await expect(list).toHaveAttribute('aria-busy', 'false')
+    expect(refreshReads).toBe(1)
+    await expect(minutes).toBeVisible()
+    await expect(refresh).toBeFocused()
     await field.fill('不存在的标题')
     await field.press('Enter')
     await expect(page.getByText('没有匹配标题的已删除文档', { exact: false })).toBeVisible()

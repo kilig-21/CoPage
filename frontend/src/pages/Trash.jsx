@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Alert, Button, Card, Input, Layout, List, Pagination, Space, Typography } from 'antd'
+import { ReloadOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Input, Layout, List, Pagination, Tooltip } from 'antd'
 import ListEmptyState from '../components/ListEmptyState'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { usePageRequest } from '../auth/PageSessionContext'
@@ -35,6 +36,7 @@ export default function Trash() {
   const [reviewId, setReviewId] = useState(null)
   const restoreTrigger = useRef(null)
   const cancelRestore = useRef(null)
+  const restoreActions = useRef(null)
   const restoreControl=useRef(null)
   const restoreFeedback = useRef(null)
   const restoreFallback = useRef(null)
@@ -79,7 +81,8 @@ export default function Trash() {
   useEffect(() => setReviewId(null), [listKey])
   useLayoutEffect(() => {
     if (reviewId !== null) {
-      cancelRestore.current?.focus()
+      cancelRestore.current?.focus({ preventScroll: true })
+      restoreActions.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
       return
     }
     const trigger = restoreFallback.current
@@ -100,6 +103,10 @@ export default function Trash() {
     applyFilter('')
     filterField.current?.focus()
   }
+  function refreshTrash() {
+    if (reading || restoration.busy) return
+    setRefresh(value => value + 1)
+  }
   useEffect(()=>{
     const controller=new AbortController()
     const current=()=>!controller.signal.aborted&&currentKey.current===listKey
@@ -119,22 +126,26 @@ export default function Trash() {
   }, [page, keyword, listKey, request, setPage])
   return <Layout className="app-shell">
     <WorkspaceHeader title="回收站" />
-    <main id="workspace-main" tabIndex={-1} className="content-wrap">
-      <WorkspacePageHeading title="找回删除的文档" description="这里只显示你拥有的已删除文档。恢复保留正文、版本与原协作者权限；已清理的普通历史不会重建。">
-        <Button disabled={loading||restoration.busy} onClick={()=>setRefresh(n=>n+1)}>刷新回收站</Button>
+    <main id="workspace-main" tabIndex={-1} className="content-wrap trash-workspace">
+      <WorkspacePageHeading title="回收站" description="仅显示你拥有的已删除文档。">
+        <Tooltip title="刷新回收站">
+          <Button type="text" className="trash-refresh" icon={<ReloadOutlined aria-hidden="true" />} aria-label="刷新回收站"
+            aria-disabled={reading || restoration.busy} onClick={refreshTrash}><span className="trash-refresh-label">刷新</span></Button>
+        </Tooltip>
       </WorkspacePageHeading>
-      <Input.Search ref={filterField} aria-label="按标题查找已删除文档" placeholder="按文档标题查找" maxLength={200} value={input}
-        disabled={restoration.busy} onChange={event=>setInput(event.target.value)} onSearch={applyFilter} enterButton="查找文档"
-        size="large" style={{width:'100%',maxWidth:480,marginBottom:12}} />
-      <Space wrap style={{display:'flex',marginBottom:16}}>
-        {listReady&&<Typography.Text role="status">{keyword?'匹配的已删除文档：':'回收站文档：'}{total} 篇</Typography.Text>}
-        {keyword&&<Button disabled={restoration.busy} onClick={clearFilter}>清除查找</Button>}
-      </Space>
-      {error&&<Alert type="error" showIcon message={error} action={<Button disabled={loading} onClick={()=>setRefresh(n=>n+1)}>重试</Button>} />}
+      <Input.Search ref={filterField} className="trash-search cp-secondary-search" aria-label="按标题查找已删除文档"
+        placeholder="按文档标题查找" maxLength={200} value={input} disabled={restoration.busy}
+        onChange={event=>setInput(event.target.value)} onSearch={applyFilter} enterButton="查找" />
+      <div className="trash-search-summary">
+        {listReady&&<span role="status">{keyword?'匹配的已删除文档：':'回收站文档：'}{total} 篇</span>}
+        {keyword&&<Button type="link" disabled={restoration.busy} onClick={clearFilter}>清除查找</Button>}
+      </div>
+      {error&&<Alert type="error" showIcon message={error} action={<Button disabled={loading} onClick={refreshTrash}>重试</Button>} />}
       <div ref={restoreFeedback} tabIndex={-1} className="trash-restore-feedback">
         <DocumentLifecycleFeedback lifecycle={restoration} returnTo={sourcePath} focusResult={focusResult} />
       </div>
-      <Card className="trash-list-card"><List rowKey="id" loading={{ spinning: reading, tip: '正在加载…' }} dataSource={listReady?docs:[]}
+      <Card className="trash-list-card" role="region" aria-label="已删除文档" aria-busy={reading}>
+        <List rowKey="id" loading={{ spinning: reading, tip: '正在加载…' }} dataSource={listReady?docs:[]}
         locale={{emptyText:error?'列表暂不可用':<ListEmptyState description={keyword?'没有匹配标题的已删除文档，试试其他关键词或清除查找':'回收站是空的'} />}}
         renderItem={doc => {
           const expanded = reviewId === doc.id
@@ -142,7 +153,8 @@ export default function Trash() {
           const review = `trash-restore-review-${doc.id}`
           const heading = `${review}-title`
           return <List.Item className="trash-document-row" onKeyDown={expanded ? dismissRestoreReviewOnEscape : undefined}>
-            <List.Item.Meta title={doc.title} description={<Space wrap><Typography.Text type="secondary">文档 #{doc.id}</Typography.Text><Typography.Text type="secondary">删除时间：{doc.deletedAt}</Typography.Text></Space>} />
+            <List.Item.Meta title={doc.title} description={<div className="trash-document-meta"><span>文档 #{doc.id}</span>
+              <span>删除时间：{doc.deletedAt}</span></div>} />
             <Button className="trash-restore-trigger" aria-label={`恢复文档 #${doc.id}：${doc.title}`}
               aria-expanded={expanded} aria-controls={expanded ? review : undefined} disabled={restoration.blocked}
               onClick={event => expanded ? cancelRestoreReview() : openRestoreReview(doc, event)}>恢复文档</Button>
@@ -150,8 +162,8 @@ export default function Trash() {
               <div id={heading} className="trash-restore-heading">
                 <strong>恢复「{doc.title}」？</strong><span>文档 #{doc.id}</span>
               </div>
-              <p>恢复后，原协作者将重新获得原来的权限。</p>
-              <div className="trash-restore-buttons">
+              <p>恢复后，正文和版本会保留，原协作者将重新获得原来的权限。已清理的普通历史不会重建。</p>
+              <div ref={restoreActions} className="trash-restore-buttons">
                 {pending && <span role="status">正在恢复文档…</span>}
                 <Button ref={cancelRestore} disabled={restoration.busy} onClick={cancelRestoreReview}>取消</Button>
                 <Button type="primary" loading={pending} disabled={restoration.blocked && !pending}

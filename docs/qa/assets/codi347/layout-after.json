@@ -1,0 +1,66 @@
+[
+  {
+    "width": 1280,
+    "height": 850,
+    "scrollY": 0,
+    "viewport": 1280,
+    "heading": {
+      "top": 99,
+      "bottom": 148.140625,
+      "height": 49.140625,
+      "width": 119.8125
+    },
+    "search": {
+      "top": 196.140625,
+      "bottom": 236.140625,
+      "height": 40,
+      "width": 414.875
+    },
+    "firstTitle": {
+      "top": 293.140625,
+      "bottom": 316.140625,
+      "height": 23,
+      "width": 954
+    },
+    "firstRestore": {
+      "top": 296.59375,
+      "bottom": 336.59375,
+      "height": 40,
+      "width": 92
+    },
+    "completeRows": 4,
+    "visibleTitles": 4
+  },
+  {
+    "width": 320,
+    "height": 640,
+    "scrollY": 0,
+    "viewport": 320,
+    "heading": {
+      "top": 139,
+      "bottom": 172.59375,
+      "height": 33.59375,
+      "width": 81.90625
+    },
+    "search": {
+      "top": 216.59375,
+      "bottom": 260.59375,
+      "height": 44,
+      "width": 222.875
+    },
+    "firstTitle": {
+      "top": 317.59375,
+      "bottom": 363.59375,
+      "height": 46,
+      "width": 254
+    },
+    "firstRestore": {
+      "top": 399.515625,
+      "bottom": 443.515625,
+      "height": 44,
+      "width": 92
+    },
+    "completeRows": 2,
+    "visibleTitles": 2
+  }
+]
