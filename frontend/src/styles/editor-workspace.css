@@ -19,6 +19,12 @@
 .editor-full-title { margin: 0; color: var(--cp-ink); font-size: var(--cp-type-body); line-height: var(--cp-leading-body); overflow-wrap: anywhere; }
 .editor-workspace .editor-topbar .ant-btn { min-height: var(--cp-control-height); }
 .editor-workspace .editor-actions { flex-shrink: 0; }
+.editor-tools-popup .ant-dropdown-menu {
+  max-block-size: calc(100dvh - 80px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+}
 .editor-workspace .editor-wrap { width: min(1000px, calc(100% - 48px)); padding: 20px 0 64px; }
 .editor-workspace .editor-wrap:focus-visible { outline: none; }
 .editor-workspace .editor-wrap:focus-visible > :is(.editor-status-row:not([hidden]), .editor-load-failure) {
@@ -173,6 +179,7 @@
   .editor-workspace .editor-topbar .editor-action-label { display: none; }
   .editor-workspace .editor-topbar .ant-btn:not(.editor-title-reveal) { width: 44px; min-width: 44px; height: 44px; padding: 0; gap: 0; }
   .editor-workspace .editor-topbar .editor-title-reveal { min-height: 44px; font-size: 16px; line-height: 20px; }
+  .editor-tools-popup .ant-dropdown-menu-item { min-height: 44px; }
   .editor-workspace .editor-title-text {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
     white-space: normal; overflow-wrap: anywhere;

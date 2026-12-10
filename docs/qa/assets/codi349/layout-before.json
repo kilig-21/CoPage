@@ -1,0 +1,389 @@
+[
+  {
+    "width": 1280,
+    "height": 850,
+    "overview": {
+      "viewportWidth": 1280,
+      "viewportHeight": 850,
+      "scrollY": 4,
+      "menu": {
+        "top": 62,
+        "bottom": 559,
+        "left": 1099,
+        "right": 1252,
+        "height": 497
+      },
+      "groups": [
+        {
+          "title": "文档",
+          "items": [
+            "文档目录",
+            "重命名",
+            "历史版本",
+            "创建副本",
+            "图片说明",
+            "保存为个人模板",
+            "导出文档",
+            "打印 / PDF"
+          ]
+        },
+        {
+          "title": "协作",
+          "items": [
+            "协作者管理"
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "label": "文档目录",
+          "top": 106,
+          "bottom": 146,
+          "left": 1111,
+          "right": 1240,
+          "height": 40
+        },
+        {
+          "label": "重命名",
+          "top": 146,
+          "bottom": 186,
+          "left": 1111,
+          "right": 1240,
+          "height": 40
+        },
+        {
+          "label": "历史版本",
+          "top": 186,
+          "bottom": 226,
+          "left": 1111,
+          "right": 1240,
+          "height": 40
+        },
+        {
+          "label": "创建副本",
+          "top": 226,
+          "bottom": 266,
+          "left": 1111,
+          "right": 1240,
+          "height": 40
+        },
+        {
+          "label": "图片说明",
+          "top": 266,
+          "bottom": 306,
+          "left": 1111,
+          "right": 1240,
+          "height": 40
+        },
+        {
+          "label": "保存为个人模板",
+          "top": 306,
+          "bottom": 346,
+          "left": 1111,
+          "right": 1240,
+          "height": 40
+        },
+        {
+          "label": "导出文档",
+          "top": 346,
+          "bottom": 386,
+          "left": 1111,
+          "right": 1240,
+          "height": 40
+        },
+        {
+          "label": "打印 / PDF",
+          "top": 386,
+          "bottom": 426,
+          "left": 1111,
+          "right": 1240,
+          "height": 40
+        },
+        {
+          "label": "协作者管理",
+          "top": 466,
+          "bottom": 506,
+          "left": 1111,
+          "right": 1240,
+          "height": 40
+        },
+        {
+          "label": "使用指南",
+          "top": 515,
+          "bottom": 555,
+          "left": 1103,
+          "right": 1248,
+          "height": 40
+        }
+      ]
+    },
+    "steps": [
+      "文档目录",
+      "重命名",
+      "历史版本",
+      "创建副本",
+      "图片说明",
+      "保存为个人模板",
+      "导出文档",
+      "打印 / PDF"
+    ]
+  },
+  {
+    "width": 320,
+    "height": 640,
+    "overview": {
+      "viewportWidth": 320,
+      "viewportHeight": 640,
+      "scrollY": 4,
+      "menu": {
+        "top": 56,
+        "bottom": 553,
+        "left": 155,
+        "right": 308,
+        "height": 497
+      },
+      "groups": [
+        {
+          "title": "文档",
+          "items": [
+            "文档目录",
+            "重命名",
+            "历史版本",
+            "创建副本",
+            "图片说明",
+            "保存为个人模板",
+            "导出文档",
+            "打印 / PDF"
+          ]
+        },
+        {
+          "title": "协作",
+          "items": [
+            "协作者管理"
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "label": "文档目录",
+          "top": 100,
+          "bottom": 140,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "重命名",
+          "top": 140,
+          "bottom": 180,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "历史版本",
+          "top": 180,
+          "bottom": 220,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "创建副本",
+          "top": 220,
+          "bottom": 260,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "图片说明",
+          "top": 260,
+          "bottom": 300,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "保存为个人模板",
+          "top": 300,
+          "bottom": 340,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "导出文档",
+          "top": 340,
+          "bottom": 380,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "打印 / PDF",
+          "top": 380,
+          "bottom": 420,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "协作者管理",
+          "top": 460,
+          "bottom": 500,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "使用指南",
+          "top": 509,
+          "bottom": 549,
+          "left": 159,
+          "right": 304,
+          "height": 40
+        }
+      ]
+    },
+    "steps": [
+      "文档目录",
+      "重命名",
+      "历史版本",
+      "创建副本",
+      "图片说明",
+      "保存为个人模板",
+      "导出文档",
+      "打印 / PDF"
+    ]
+  },
+  {
+    "width": 320,
+    "height": 480,
+    "overview": {
+      "viewportWidth": 320,
+      "viewportHeight": 480,
+      "scrollY": 4,
+      "menu": {
+        "top": 56,
+        "bottom": 536,
+        "left": 155,
+        "right": 308,
+        "height": 480
+      },
+      "groups": [
+        {
+          "title": "文档",
+          "items": [
+            "文档目录",
+            "重命名",
+            "历史版本",
+            "创建副本",
+            "图片说明",
+            "保存为个人模板",
+            "导出文档",
+            "打印 / PDF"
+          ]
+        },
+        {
+          "title": "协作",
+          "items": [
+            "协作者管理"
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "label": "文档目录",
+          "top": 100,
+          "bottom": 140,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "重命名",
+          "top": 140,
+          "bottom": 180,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "历史版本",
+          "top": 180,
+          "bottom": 220,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "创建副本",
+          "top": 220,
+          "bottom": 260,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "图片说明",
+          "top": 260,
+          "bottom": 300,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "保存为个人模板",
+          "top": 300,
+          "bottom": 340,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "导出文档",
+          "top": 340,
+          "bottom": 380,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "打印 / PDF",
+          "top": 380,
+          "bottom": 420,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "协作者管理",
+          "top": 460,
+          "bottom": 500,
+          "left": 167,
+          "right": 296,
+          "height": 40
+        },
+        {
+          "label": "使用指南",
+          "top": 509,
+          "bottom": 549,
+          "left": 159,
+          "right": 304,
+          "height": 40
+        }
+      ]
+    },
+    "steps": [
+      "文档目录",
+      "重命名",
+      "历史版本",
+      "创建副本",
+      "图片说明",
+      "保存为个人模板",
+      "导出文档",
+      "打印 / PDF"
+    ]
+  }
+]

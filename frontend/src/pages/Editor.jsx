@@ -172,18 +172,24 @@ export default function Editor() {
   managementScope.current = { docId, isOwner, permission }
   templateScope.current = { docId, permission, routeKey: location.key }
   const displayTitle = title || '协同文档 #' + id
-  const documentTools = [
+  const readingTools = [
     { key: 'outline', label: '文档目录' },
-    ...(permission === 2 ? [{ key: 'rename', label: '重命名' }] : []),
-    { key: 'history', label: '历史版本' }, { key: 'copy', label: '创建副本' },
     { key: 'images', label: '图片说明' },
-    { key: 'template', label: '保存为个人模板', disabled: Boolean(templateNotice?.type === 'warning' && currentTemplateContext(templateNotice.context)) },
+    { key: 'history', label: '历史版本' },
+    ...(permission === 2 ? [{ key: 'rename', label: '重命名' }] : []),
+  ]
+  const outputTools = [
     { key: 'export', label: '导出文档' }, { key: 'print', label: '打印 / PDF' },
+    { key: 'copy', label: '创建副本' },
+    { key: 'template', label: '保存为个人模板', disabled: Boolean(templateNotice?.type === 'warning' && currentTemplateContext(templateNotice.context)) },
   ]
   const tools = [
-    ...(permission > 0 ? [{ type: 'group', label: '文档', children: documentTools }] : []),
-    ...(isOwner && permission === 2 ? [{ type: 'group', label: '协作', children: [{ key: 'manage', label: '协作者管理' }] }] : []),
-    ...(permission > 0 ? [{ type: 'divider' }] : []),
+    ...(permission > 0 ? [
+      { type: 'group', label: '阅读与编辑', children: readingTools },
+      { type: 'group', label: '副本与输出', children: outputTools },
+      { type: 'divider' },
+    ] : []),
+    ...(isOwner && permission === 2 ? [{ key: 'manage', label: '协作者管理' }] : []),
     { key: 'guide', label: '使用指南' },
   ]
   function selectTool({ key }) {

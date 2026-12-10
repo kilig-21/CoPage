@@ -5447,6 +5447,35 @@ test('editor tools load on demand and preserve focus for menu and print shortcut
 
   for (const [width, height] of [[1280, 850], [320, 480]]) {
     await page.setViewportSize({ width, height })
+    await tools.press('Enter')
+    const menu = page.getByRole('menu')
+    const outline = menu.getByRole('menuitem', { name: '文档目录' })
+    const guide = menu.getByRole('menuitem', { name: '使用指南' })
+    await expect(outline).toBeFocused()
+    await expect(menu).toBeInViewport({ ratio: 1 })
+    if (width === 320) {
+      const pageScroll = await page.evaluate(() => window.scrollY)
+      await menu.hover()
+      await page.mouse.wheel(0, 800)
+      await expect(guide).toBeInViewport({ ratio: 1 })
+      expect(await page.evaluate(() => window.scrollY)).toBe(pageScroll)
+      expect(await menu.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+      await page.keyboard.press('End')
+      await expect(guide).toBeFocused()
+      await page.keyboard.press('Home')
+      await expect(outline).toBeFocused()
+      await expect(outline).toBeInViewport({ ratio: 1 })
+    }
+    await page.keyboard.press('End')
+    await expect(guide).toBeFocused()
+    await expect(guide).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('Enter')
+    const userGuide = page.getByRole('dialog', { name: 'CoPage 使用指南' })
+    await expect(userGuide).toBeVisible()
+    await userGuide.getByRole('button', { name: '继续当前操作' }).press('Enter')
+    await expect(userGuide).toBeHidden()
+    await expect(tools).toBeFocused()
+
     for (const [name, title] of [['导出文档', '导出文档'], ['创建副本', '创建独立副本'],
       ['打印 / PDF', '打印 / 另存为 PDF'], ['保存为个人模板', '保存为个人模板']]) {
       const dialog = await open(name, title)
