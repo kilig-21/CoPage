@@ -1156,7 +1156,7 @@ test('a stale rename keeps the draft, even if the live title notification is mis
   }
 })
 
-test('a built-in template can be previewed and dismissed from the first screen', async ({ page, request }) => {
+test('built-in template filters and preview stay keyboard accessible on the first screen with reduced motion', async ({ page, request }) => {
   await login(page, await createAccount(request))
   await page.emulateMedia({ reducedMotion: 'reduce' })
 
@@ -1164,6 +1164,16 @@ test('a built-in template can be previewed and dismissed from the first screen',
     await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
     await page.goto('/home')
     await page.getByRole('link', { name: '从模板开始' }).press('Enter')
+    const filters = page.getByRole('radiogroup', { name: '模板分类' })
+    await expect(filters).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => filters.evaluate(element => getComputedStyle(element, '::before').transitionDuration)).toBe('0s')
+    const all = filters.getByRole('radio', { name: '全部' })
+    const collaboration = filters.getByRole('radio', { name: '团队协作' })
+    await expect(all).toBeChecked()
+    await all.press('ArrowRight')
+    await expect(collaboration).toBeChecked()
+    await expect(collaboration).toBeFocused()
+    await expect(page.getByRole('button', { name: '预览并使用学习笔记' })).toHaveCount(0)
     const preview = page.getByRole('button', { name: '预览并使用会议纪要' })
     await expect(preview).toBeInViewport({ ratio: 1 })
     await preview.press('Enter')

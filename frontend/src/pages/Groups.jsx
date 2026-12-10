@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Alert, Button, Card, Input, Layout, List, Modal, Pagination, Popconfirm, Radio, Select, Space, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Input, Layout, List, Modal, Pagination, Popconfirm, Select, Space, Tag, Typography } from 'antd'
 import ListEmptyState from '../components/ListEmptyState'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import request from '../api/request'
 import { usePageSession } from '../auth/PageSessionContext'
 import WorkspaceHeader from '../components/WorkspaceHeader'
 import WorkspacePageHeading from '../components/WorkspacePageHeading'
+import WorkspaceSegments from '../components/WorkspaceSegments'
 import CreateGroupModal from '../components/CreateGroupModal'
 import PendingGroupCreations from '../components/PendingGroupCreations'
 import WorkspaceDetailCard from '../components/WorkspaceDetailCard'
@@ -428,11 +429,11 @@ export default function Groups() {
           showSizeChanger={false} disabled={inboxReading || busy} onChange={setInboxPage} />}
         </>}
       </Card>
-      <Space className="group-section"><Radio.Group aria-label="小组状态" value={archived} disabled={busy}
+      <Space className="group-section"><WorkspaceSegments label="小组状态" value={archived} disabled={busy}
         options={[{ label: '进行中', value: false }, { label: '已归档', value: true }]}
-        onChange={e => choose(0, 1, e.target.value)} /></Space>
+        onChange={value => choose(0, 1, value)} /></Space>
       <div className="group-section">
-        <Input.Search aria-label="筛选小组名称或简介" maxLength={200} value={input} disabled={busy}
+        <Input.Search className="cp-secondary-search" aria-label="筛选小组名称或简介" maxLength={200} value={input} disabled={busy}
           placeholder="按小组名称或简介筛选" enterButton="查找小组" style={{ width: '100%', maxWidth: 420 }}
           onChange={e => setInput(e.target.value)} onSearch={value => choose(0, 1, archived, value.trim())} />
         <Space wrap style={{ marginTop: 8, display: 'flex' }}>

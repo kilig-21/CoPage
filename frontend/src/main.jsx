@@ -14,7 +14,7 @@ applyThemeVariables(document.documentElement.style)
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <ConfigProvider locale={zhCN} theme={antTheme}>
+    <ConfigProvider locale={zhCN} theme={antTheme} wave={{ disabled: true }}>
       <AntApp component={false}>
         <BrowserRouter>
           <App />

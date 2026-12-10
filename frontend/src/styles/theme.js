@@ -1,23 +1,24 @@
 const palette = {
-  ink: '#232c39',
-  muted: '#5c6572',
-  accent: '#274de5',
-  'accent-hover': '#1738bd',
-  'accent-soft': '#edf0ff',
-  line: '#dedfdc',
-  'line-soft': '#e7e7e1',
-  paper: '#f7f6f2',
-  surface: '#fffefa',
-  'surface-hover': '#f0f0e9',
+  ink: '#1D1D1F',
+  muted: '#585861',
+  accent: '#005FC7',
+  'accent-hover': '#004FA8',
+  'accent-soft': '#E7F1FE',
+  line: '#D9D9E0',
+  'line-soft': '#E7E7ED',
+  paper: '#EFEFF4',
+  surface: '#FFFFFF',
+  'surface-hover': '#F4F4F8',
+  'control-track': '#E3E3EB',
   'status-success': '#237804',
   'status-warning': '#874d00',
   'status-error': '#b42318',
 }
 
-const fontFamily = '"Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif'
+const fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif'
 const fontSize = 15
-const borderRadius = 10
-const controlHeight = 38
+const borderRadius = 12
+const controlHeight = 40
 
 export const antTheme = {
   token: {
@@ -34,13 +35,28 @@ export const antTheme = {
     colorBgElevated: palette.surface,
     colorBorder: palette.line,
     colorBorderSecondary: palette['line-soft'],
+    colorFillSecondary: palette['surface-hover'],
     colorSuccess: palette['status-success'],
     colorWarning: palette['status-warning'],
     colorError: palette['status-error'],
     fontFamily,
     fontSize,
     borderRadius,
+    borderRadiusLG: 18,
     controlHeight,
+    controlHeightSM: 32,
+    controlHeightLG: 48,
+    motionDurationFast: '0.14s',
+    motionDurationMid: '0.18s',
+    motionDurationSlow: '0.26s',
+  },
+  components: {
+    Button: {
+      fontWeight: 550,
+      defaultShadow: 'none',
+      primaryShadow: 'none',
+      dangerShadow: 'none',
+    },
   },
 }
 

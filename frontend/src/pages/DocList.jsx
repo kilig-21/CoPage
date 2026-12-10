@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRightOutlined, CloseCircleOutlined, DeleteOutlined, FileTextOutlined, MoreOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
-import { Alert, App, Button, Card, Dropdown, Input, Layout, List, Modal, Pagination, Radio, Tag, Tooltip } from 'antd'
+import { Alert, App, Button, Card, Dropdown, Input, Layout, List, Modal, Pagination, Tag, Tooltip } from 'antd'
 import ListEmptyState from '../components/ListEmptyState'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { documentHref } from '../navigation/documents'
@@ -14,6 +14,7 @@ import DocumentLifecycleFeedback from '../components/DocumentLifecycleFeedback'
 import DocumentUpdatedAt from '../components/DocumentUpdatedAt'
 import WorkspaceHeader from '../components/WorkspaceHeader'
 import WorkspacePageHeading from '../components/WorkspacePageHeading'
+import WorkspaceSegments from '../components/WorkspaceSegments'
 import SavePersonalTemplateModal from '../components/SavePersonalTemplateModal'
 import CollaboratorModal from '../components/CollaboratorModal'
 import ImportModal from '../components/ImportModal'
@@ -142,7 +143,7 @@ export default function DocList() {
         <PendingDocumentCreations expectedIdentity={creationIdentity} disabled={creating}
           activeCreationKeys={[activeCreationKey, activeImportKey]} onCreated={openCreatedDocument} />
         <div className="document-library-toolbar">
-          <Radio.Group aria-label="文档分类" value={scope} disabled={deletion.busy} onChange={event => applyScope(event.target.value)}
+          <WorkspaceSegments label="文档分类" value={scope} disabled={deletion.busy} onChange={applyScope}
             options={[{ label: '全部', value: 'all' }, { label: '我创建', value: 'owned' }, { label: '与我协作', value: 'shared' }]} />
           <div className="document-library-tools">
             <Button type="text" onClick={() => setImporting(true)}>导入文档</Button>
@@ -151,7 +152,7 @@ export default function DocList() {
               aria-label="刷新文档列表" disabled={loading || deletion.busy} onClick={() => setRefresh(value => value + 1)} /></Tooltip>
           </div>
         </div>
-        <Input.Search ref={filterField} className="search-box" aria-label="按文档标题筛选" placeholder="按标题筛选当前分类"
+        <Input.Search ref={filterField} className="search-box cp-secondary-search" aria-label="按文档标题筛选" placeholder="按标题筛选当前分类"
           maxLength={200} value={filter} disabled={deletion.busy} allowClear={{ clearIcon: <CloseCircleOutlined aria-label="清除标题输入" /> }} enterButton="筛选"
           onChange={event => setFilter(event.target.value)} onSearch={applyFilter} />
         {keyword && <div className="filter-summary"><span>标题包含“{keyword}”</span>

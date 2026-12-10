@@ -7,7 +7,7 @@
 .editor-workspace .editor-title-row { min-width: 0; flex-wrap: nowrap; gap: 16px; }
 .editor-workspace .editor-title-row .editor-return { flex-shrink: 0; }
 .editor-document-context { min-width: 0; }
-.editor-brand { display: block; color: var(--cp-muted); font-family: Georgia, serif; font-size: 12px; font-weight: 600; line-height: 16px; }
+.editor-brand { display: block; color: var(--cp-muted); font-size: 12px; font-weight: 600; line-height: 16px; }
 .editor-workspace .editor-title { margin: 0; min-width: 0; font-size: 18px; line-height: 26px; }
 .editor-workspace .editor-title-row .editor-title { flex: none; order: initial; }
 .editor-workspace .editor-topbar .editor-title-reveal { display: flex; justify-content: flex-start; gap: 5px; width: 100%; max-width: 100%; height: auto; min-height: 26px;
@@ -69,7 +69,7 @@
 }
 .editor-presence-list li { display: flex; align-items: baseline; gap: 8px; padding: 6px 2px; overflow-wrap: anywhere; }
 .editor-presence-color { flex: 0 0 8px; height: 8px; align-self: center; border-radius: 50%; }
-.editor-workspace .editor-canvas { margin-top: 12px; padding: 48px 64px; background: var(--cp-surface); }
+.editor-workspace .editor-canvas { margin-top: 12px; padding: 48px 64px; background: var(--cp-surface); border-color: var(--cp-line-soft); }
 .editor-writing-column { width: min(100%, 712px); margin-inline: auto; }
 .editor-opening-paper { display: grid; gap: 16px; padding-block: var(--cp-space-6); }
 .editor-opening-paper > span { height: 10px; width: 75%; border-radius: 6px; background: var(--cp-line); }
@@ -79,6 +79,16 @@
   position: sticky; z-index: 2;
   top: calc(var(--editor-topbar-offset, var(--editor-bar-height)) + var(--editor-status-height, 32px));
   background: var(--cp-surface);
+}
+@supports (backdrop-filter: blur(10px)) {
+  .editor-format-controls {
+    background: var(--cp-glass);
+    backdrop-filter: blur(10px);
+  }
+  .editor-writing-column[data-find-open="true"] .editor-format-controls {
+    background: var(--cp-surface);
+    backdrop-filter: none;
+  }
 }
 .editor-writing-column[data-find-open="true"] .editor-format-controls { position: static; }
 .editor-writing-column[data-format-available="false"] .editor-format-controls,

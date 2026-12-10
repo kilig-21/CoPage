@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Button, Card, Input, Layout, List, Modal, Radio, Space, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Input, Layout, List, Modal, Space, Typography } from 'antd'
+import { ArrowRightOutlined } from '@ant-design/icons'
 import ListEmptyState from '../components/ListEmptyState'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { documentHref } from '../navigation/documents'
@@ -8,10 +9,14 @@ import createDocument from '../api/createDocument'
 import { useCreationTrackingWarning } from '../components/useCreationTrackingWarning'
 import WorkspaceHeader from '../components/WorkspaceHeader'
 import WorkspacePageHeading from '../components/WorkspacePageHeading'
+import WorkspaceSegments from '../components/WorkspaceSegments'
 import LazyTemplatePreview from '../components/LazyTemplatePreview'
 import { focusDialogControl, useDialogEscapeFallback } from '../components/dialogFocus'
 
 import { templateCategories as categories } from '../templates/categories'
+
+const categoryOptions = [{ label: '全部', value: 'all' }, ...Object.entries(categories).map(([value, label]) => ({ value, label }))]
+
 export default function Templates() {
   const warnTracking = useCreationTrackingWarning()
   const pageSession = usePageSession()
@@ -111,10 +116,9 @@ export default function Templates() {
           <Button disabled={creating} onClick={review}>核对我的文档</Button>
         </Space>} />}
       <div className="builtin-template-controls">
-        <Radio.Group aria-label="模板分类" value={category} disabled={creating}
-          options={[{ label: '全部', value: 'all' }, ...Object.entries(categories).map(([value, label]) => ({ value, label }))]}
-          onChange={e => filter(e.target.value, keyword)} />
-        <Input.Search aria-label="筛选模板" maxLength={200} value={input} disabled={creating} placeholder="搜索模板名称或用途"
+        <WorkspaceSegments label="模板分类" value={category} options={categoryOptions} disabled={creating}
+          onChange={value => filter(value, keyword)} />
+        <Input.Search className="cp-secondary-search" aria-label="筛选模板" maxLength={200} value={input} disabled={creating} placeholder="搜索模板名称或用途"
           onChange={e => setInput(e.target.value)} onSearch={value => filter(category, value.trim())} enterButton="筛选" />
         {templates && <div className="builtin-template-summary">
           <Typography.Text type="secondary" role="status">找到 {filtered.length} 个模板</Typography.Text>
@@ -123,9 +127,12 @@ export default function Templates() {
       </div>
       <List rowKey="id" loading={{ spinning: loading, tip: '正在加载…' }} grid={{ gutter: 16, xs: 1, sm: 1, md: 2, lg: 3, xl: 3, xxl: 3 }}
         dataSource={filtered} locale={{ emptyText: !templates ? '模板列表暂不可用' : <ListEmptyState description="没有匹配的模板，试试其他分类或关键词" /> }}
-        renderItem={template => <List.Item><Card title={template.title} className="builtin-template-card">
-          <Tag>{categories[template.category] || '通用'}</Tag><Typography.Paragraph>{template.description}</Typography.Paragraph>
-          <Button aria-label={'预览并使用' + template.title} disabled={loading || creating || uncertain}
+        renderItem={template => <List.Item><Card className="builtin-template-card">
+          <h2>{template.title}</h2>
+          <span className="builtin-template-category">{categories[template.category] || '通用'}</span>
+          <Typography.Paragraph>{template.description}</Typography.Paragraph>
+          <Button type="text" icon={<ArrowRightOutlined aria-hidden="true" />} iconPosition="end"
+            aria-label={'预览并使用' + template.title} disabled={loading || creating || uncertain}
             onClick={event => {
               previewTrigger.current = event.currentTarget
               setSelected(template); setTitle(template.title); setCreateError('')

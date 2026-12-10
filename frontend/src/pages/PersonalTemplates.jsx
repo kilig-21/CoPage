@@ -8,6 +8,7 @@ import createDocument from '../api/createDocument'
 import { useCreationTrackingWarning } from '../components/useCreationTrackingWarning'
 import WorkspaceHeader from '../components/WorkspaceHeader'
 import WorkspacePageHeading from '../components/WorkspacePageHeading'
+import WorkspaceSegments from '../components/WorkspaceSegments'
 import LazyTemplatePreview from '../components/LazyTemplatePreview'
 import { useDialogEscapeFallback } from '../components/dialogFocus'
 import { templateCategories as categories } from '../templates/categories'
@@ -198,9 +199,9 @@ export default function PersonalTemplates() {
       {notice && <Alert type="success" showIcon message={notice} />}
       {!emptyLibrary && <>
         {data && <Typography.Paragraph type="secondary">已保存 {data.usage.count} / {data.countLimit} 份 · 模板正文 {(data.usage.bytes / 1024 / 1024).toFixed(2)} / {(data.byteLimit / 1024 / 1024).toFixed(0)} MiB</Typography.Paragraph>}
-        <Radio.Group className="template-filters" aria-label="个人模板分类" value={category} disabled={busy}
-          options={[{ value: 'all', label: '全部' }, ...Object.entries(categories).map(([value, label]) => ({ value, label }))]} onChange={e => filter(e.target.value, keyword)} />
-        <Input.Search aria-label="筛选个人模板" value={input} maxLength={200} disabled={busy} placeholder="搜索模板名称或说明"
+        <WorkspaceSegments className="template-filters" label="个人模板分类" value={category} disabled={busy}
+          options={[{ value: 'all', label: '全部' }, ...Object.entries(categories).map(([value, label]) => ({ value, label }))]} onChange={value => filter(value, keyword)} />
+        <Input.Search className="cp-secondary-search" aria-label="筛选个人模板" value={input} maxLength={200} disabled={busy} placeholder="搜索模板名称或说明"
           onChange={e => setInput(e.target.value)} onSearch={value => filter(category, value.trim())} enterButton="筛选" />
         {(category !== 'all' || keyword) && <Button className="template-filters" disabled={busy} onClick={() => filter('all', '')}>清除筛选</Button>}
       </>}

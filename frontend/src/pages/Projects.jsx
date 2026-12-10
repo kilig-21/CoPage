@@ -9,6 +9,7 @@ import { useDocumentReturnTarget } from '../navigation/useDocumentReturnFocus'
 import { usePageRequest } from '../auth/PageSessionContext'
 import WorkspaceHeader from '../components/WorkspaceHeader'
 import WorkspacePageHeading from '../components/WorkspacePageHeading'
+import WorkspaceSegments from '../components/WorkspaceSegments'
 import DocumentUpdatedAt from '../components/DocumentUpdatedAt'
 import ProjectDocumentsModal from '../components/ProjectDocumentsModal'
 import useProjectOperation from '../api/useProjectOperation'
@@ -319,14 +320,14 @@ export default function Projects() {
           </List.Item>} />
       </Card>}
       <Space wrap className="project-section">
-        <Radio.Group aria-label="项目分类" value={scope} disabled={busy} options={[
+        <WorkspaceSegments label="项目分类" value={scope} disabled={busy} options={[
           { label: '全部', value: 'all' }, { label: '个人', value: 'personal' }, { label: '小组', value: 'group' },
-        ]} onChange={e => navigate({ scope: e.target.value === 'all' ? null : e.target.value, groupId: null, project: null, page: '1' })} />
-        <Radio.Group aria-label="项目状态" value={archived} disabled={busy} options={[
+        ]} onChange={value => navigate({ scope: value === 'all' ? null : value, groupId: null, project: null, page: '1' })} />
+        <WorkspaceSegments label="项目状态" value={archived} disabled={busy} options={[
           { label: '进行中', value: false }, { label: '已归档', value: true },
-        ]} onChange={e => navigate({ archived: e.target.value ? 'true' : null, project: null, page: '1' })} />
+        ]} onChange={value => navigate({ archived: value ? 'true' : null, project: null, page: '1' })} />
       </Space>
-      <Input.Search aria-label="筛选项目名称" maxLength={200} value={input} disabled={busy} placeholder="按项目名称筛选"
+      <Input.Search className="cp-secondary-search" aria-label="筛选项目名称" maxLength={200} value={input} disabled={busy} placeholder="按项目名称筛选"
         onChange={e => setInput(e.target.value)} onSearch={value => navigate({ keyword: value.trim() || null, project: null, page: '1' })} enterButton="筛选" />
       <Card title="项目列表" className="project-section">
         <List rowKey="id" loading={{ spinning: loading, tip: '正在加载…' }} dataSource={listed?.list || []}
