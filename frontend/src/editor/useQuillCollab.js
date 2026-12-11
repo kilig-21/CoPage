@@ -53,7 +53,8 @@ export default function useQuillCollab(docId) {
   const skippedDraftNoticeRef = useRef(null)
   const recoveryActionsRef = useRef(null)
   const historyReadyRef = useRef(null)
-  const exportReadyRef = useRef(null)
+  const savedRevisionRef = useRef(null)
+  const getSavedRevision = useCallback(() => savedRevisionRef.current?.(), [])
   const documentFindRef = useRef(null)
   const revealDocumentMatch = useCallback(() => documentFindRef.current?.refreshSelection(), [])
   const startDocumentFind = useCallback(query => documentFindRef.current?.start(query), [])
@@ -495,8 +496,8 @@ export default function useQuillCollab(docId) {
     client.attachSocket(socket)
     historyReadyRef.current = () => connected && synced && canEdit && !uploading
       && !composing && !client.hasUnconfirmedChanges()
-    exportReadyRef.current = () => connected && synced && !uploading
-      && !composing && !client.hasUnconfirmedChanges()
+    savedRevisionRef.current = () => connected && synced && !uploading
+      && !composing && !client.hasUnconfirmedChanges() ? client.revision : undefined
     const draftChannel = draftPrefix && typeof BroadcastChannel !== 'undefined'
       ? new BroadcastChannel(`copage-draft-owner:${draftPrefix}`) : null
     draftChannel?.addEventListener('message', (event) => {
@@ -859,7 +860,7 @@ export default function useQuillCollab(docId) {
       cursorLayer.destroy()
       recoveryActionsRef.current = null
       historyReadyRef.current = null
-      exportReadyRef.current = null
+      savedRevisionRef.current = null
       pendingDraftBackupRef.current = null
       documentFind?.dispose()
       documentFindRef.current = null
@@ -883,7 +884,8 @@ export default function useQuillCollab(docId) {
       recoveryActionsRef.current.discard()
     },
     canRestoreHistory: () => Boolean(historyReadyRef.current?.()),
-    canExportDocument: () => Boolean(exportReadyRef.current?.()),
+    canExportDocument: () => getSavedRevision() !== undefined,
+    getSavedRevision,
     draftWriteFailed: failedDraftDoc === docId,
     getPendingDraftBackup: () => pendingDraftBackupRef.current?.(),
     documentFindState,

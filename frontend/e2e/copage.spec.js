@@ -668,6 +668,60 @@ test('workbench distinguishes same-title recent documents and returns to the cho
   }
 })
 
+test('reopening recent work from the workbench resumes the reading position for the saved revision', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const id = await createDocument(page)
+  const title = '校刊编务交接长稿'
+  await rename(page, title)
+  const paragraphs = Array.from({ length: 40 }, (_, index) =>
+    `交接第 ${index + 1} 段。把现场记录补进校刊底稿，再把照片编号和作者姓名核对一遍。`)
+  await editor(page).click()
+  await page.keyboard.insertText(paragraphs.join('\n'))
+  await expect(editor(page).locator('p')).toHaveCount(paragraphs.length)
+  await expect(saved(page)).toHaveText('所有修改已保存')
+  const recent = page.getByRole('region', { name: '最近文档', exact: true })
+    .getByRole('link', { name: title, exact: true })
+  const back = page.getByRole('button', { name: '返回工作台' })
+  const middle = editor(page).getByText(paragraphs[23], { exact: true })
+  await page.goto('/home')
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await recent.press('Enter')
+    await expect(page).toHaveURL(new RegExp(`/docs/${id}\\?`))
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    const box = await middle.boundingBox()
+    await page.mouse.move(width / 2, height / 2)
+    await page.mouse.wheel(0, box.y - 265)
+    await expect.poll(async () => (await middle.boundingBox()).y).toBeLessThan(270)
+    await expect(middle).toBeInViewport({ ratio: 1 })
+    if (width === 320) await page.goBack()
+    else await back.press('Enter')
+    await expect(recent).toBeFocused()
+    await recent.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await expect(middle).toBeInViewport({ ratio: 1 })
+    await back.press('Enter')
+    await expect(recent).toBeFocused()
+  }
+
+  const peer = await page.context().newPage()
+  try {
+    await peer.goto(`/docs/${id}`)
+    await expect(saved(peer)).toHaveText('所有修改已保存')
+    await editor(peer).locator('p').first().click()
+    await peer.keyboard.press('Control+Home')
+    await peer.keyboard.insertText('协作者补写的卷首语。\n')
+    await expect(editor(peer).locator('p').first()).toHaveText('协作者补写的卷首语。')
+    await expect(saved(peer)).toHaveText('所有修改已保存')
+  } finally {
+    await peer.close()
+  }
+  await recent.press('Enter')
+  await expect(saved(page)).toHaveText('所有修改已保存')
+  await expect(editor(page).getByText('协作者补写的卷首语。', { exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(middle).not.toBeInViewport()
+})
+
 test('share and collaborator dialogs keep keyboard focus at desktop and narrow widths', async ({ page, request }) => {
   await login(page, await createAccount(request))
   await createDocument(page)

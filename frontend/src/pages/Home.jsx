@@ -195,7 +195,8 @@ export default function Home() {
                 const metaId = `recent-document-meta-${doc.id}`
                 return <li key={doc.id}>
                   <Link className={featured ? 'cp-recent-link cp-recent-featured' : 'cp-recent-link'}
-                    to={documentHref(doc.id, sourcePath)} data-document-id={doc.id} aria-labelledby={titleId} aria-describedby={metaId}>
+                    to={documentHref(doc.id, sourcePath)} state={{ resumeDocumentReading: doc.id }}
+                    data-document-id={doc.id} aria-labelledby={titleId} aria-describedby={metaId}>
                     {!featured && <FileTextOutlined className="cp-recent-document-icon" aria-hidden="true" />}
                     <span className="cp-recent-document-text">
                       {featured && <span className="cp-recent-resume">{doc.isOwner || doc.permission === 2 ? '继续编辑' : '继续阅读'}</span>}

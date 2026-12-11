@@ -21,6 +21,7 @@ import DocumentFindPanel from '../components/DocumentFindPanel'
 import DocumentImagesModal from '../components/DocumentImagesModal'
 import DocumentOutline from '../components/DocumentOutline'
 import { findSectionHeading, readDocumentHeadings, sectionFingerprintFromHash, uniqueSectionHeadings } from '../editor/documentHeadings'
+import useWorkbenchReadingPosition from '../editor/useWorkbenchReadingPosition'
 import EditorPresence from '../components/EditorPresence'
 import LazyUserGuide from '../components/LazyUserGuide'
 import PendingCopyHint from '../components/PendingCopyHint'
@@ -101,7 +102,7 @@ export default function Editor() {
     }
   }, [])
   const { editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, loadErrorCode, title, permission, isOwner,
-    saveStatus, titleError, refreshTitle, retryLoad, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, dismissSkippedDraftNotice, recoverDraft, discardDraft, canRestoreHistory, canExportDocument, documentFindState, startDocumentFind, closeDocumentFind, queryDocument, nextDocumentMatch, replaceDocumentMatch, focusDocumentEditor, revealDocumentMatch,
+    saveStatus, titleError, refreshTitle, retryLoad, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, dismissSkippedDraftNotice, recoverDraft, discardDraft, canRestoreHistory, canExportDocument, getSavedRevision, documentFindState, startDocumentFind, closeDocumentFind, queryDocument, nextDocumentMatch, replaceDocumentMatch, focusDocumentEditor, revealDocumentMatch,
     documentImagesState, startDocumentImages, closeDocumentImages, saveDocumentImageDescription, focusEditorAtHeading,
     draftWriteFailed, getPendingDraftBackup } = useQuillCollab(docId)
   const getHeadings = useCallback(() => readDocumentHeadings(editorHostRef.current?.querySelector('.ql-editor')), [editorHostRef])
@@ -123,6 +124,13 @@ export default function Editor() {
     if (showFind) revealDocumentMatch()
   }, [showFind, findFocusEpoch, revealDocumentMatch])
   const isConnected = connection === '已连接'
+  const rememberReadingPosition = useWorkbenchReadingPosition({
+    enabled: location.state?.resumeDocumentReading === docId && !location.hash && !passageQuery,
+    ready: isConnected && permission > 0 && !recoveryDraft &&
+      saveStatus === (permission === 1 ? '内容已同步' : '所有修改已保存'),
+    docId, routeKey: location.key, returnPath: returnTarget.path, session: pageSession,
+    editorHostRef, visibleTextTop, getSavedRevision,
+  })
   useEffect(() => {
     if (!sectionKey || handledSection.current === location.key || !isConnected || permission <= 0 || recoveryDraft) return undefined
     let active = true
@@ -300,6 +308,7 @@ export default function Editor() {
     queueMicrotask(() => trigger.current?.focus({ preventScroll: true }))
   }
   function returnToSource() {
+    rememberReadingPosition()
     navigate(returnTarget.path, {
       state: documentReturnState(docId, Boolean(passageQuery), returnTarget.path, location.state),
     })
