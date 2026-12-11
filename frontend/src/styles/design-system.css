@@ -164,6 +164,23 @@ button[data-password-toggle]:disabled { cursor: not-allowed; }
   outline: 2px solid var(--cp-accent);
   outline-offset: -2px;
 }
+@media (forced-colors: active) {
+  .cp-segments.ant-radio-group { outline: 1px solid ButtonBorder; }
+  .cp-segments::before { display: none; }
+  .cp-segments.ant-radio-group .ant-radio-button-wrapper,
+  .cp-segments.ant-radio-group .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled) {
+    transition: none;
+  }
+  .cp-segments.ant-radio-group .ant-radio-button-wrapper.ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled) {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background-color: Highlight;
+  }
+  .cp-segments .ant-radio-button-wrapper:has(.ant-radio-button-input:focus-visible) {
+    outline-color: Highlight;
+    outline-offset: 1px;
+  }
+}
 @media (max-width: 640px) {
   .cp-segments.ant-radio-group { --cp-segment-height: 44px; --cp-segment-pad: 6px; }
 }

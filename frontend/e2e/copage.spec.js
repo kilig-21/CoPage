@@ -1373,6 +1373,64 @@ test('built-in template filters and preview stay keyboard accessible on the firs
   }
 })
 
+test('forced colors keep a selected filter visible after keyboard focus leaves', async ({ page, request }, testInfo) => {
+  await login(page, await createAccount(request))
+  await createDocument(page)
+  await rename(page, '文化节手册')
+  const panels = [
+    { path: '/templates', group: '模板分类', next: '团队协作', sample: 'templates' },
+    { path: '/docs', group: '文档分类', next: '我创建', sample: 'documents' },
+  ]
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ forcedColors: 'active', reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    for (const { path, group, next, sample } of panels) {
+      await page.goto(path)
+      const filters = page.getByRole('radiogroup', { name: group })
+      const all = filters.getByRole('radio', { name: '全部' })
+      const selected = filters.getByRole('radio', { name: next })
+      await expect(all).toBeChecked()
+      await all.press('ArrowRight')
+      await expect(selected).toBeChecked()
+      await expect(selected).toBeFocused()
+      const label = selected.locator('xpath=ancestor::label')
+      await expect(label).toBeInViewport({ ratio: 1 })
+      await expect(label).toHaveCSS('outline-style', 'solid')
+      await expect(label).toHaveCSS('transition-duration', '0s')
+      if (sample === 'templates' && width === 320) {
+        await page.screenshot({ path: testInfo.outputPath('templates-focus-320.png') })
+      }
+
+      await page.keyboard.press('Tab')
+      await expect(selected).not.toBeFocused()
+      await expect(selected).toBeChecked()
+      if (sample === 'templates') {
+        await expect(page.getByRole('button', { name: '预览并使用学习笔记' })).toHaveCount(0)
+      } else {
+        await expect(page.getByRole('region', { name: '文档列表' }).getByRole('link', { name: '文化节手册' })).toBeVisible()
+      }
+      const colors = await filters.evaluate(control => {
+        const current = control.querySelector('input:checked').closest('label')
+        const previous = control.querySelector('input:not(:checked)').closest('label')
+        const selectedStyle = getComputedStyle(current)
+        return {
+          foreground: selectedStyle.color,
+          background: selectedStyle.backgroundColor,
+          inactiveBackground: getComputedStyle(previous).backgroundColor,
+          trackBackground: getComputedStyle(control).backgroundColor,
+        }
+      })
+      expect(colors.background).not.toBe(colors.inactiveBackground)
+      expect(colors.background).not.toBe(colors.trackBackground)
+      expect(colors.foreground).not.toBe(colors.background)
+      await page.screenshot({ path: testInfo.outputPath(`${sample}-selected-${width}.png`) })
+      await label.hover()
+      await expect(label).toHaveCSS('color', colors.foreground)
+      await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+    }
+  }
+})
+
 test('template preview loads on demand and its asset failure stays inside the dialog', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   await page.emulateMedia({ reducedMotion: 'reduce' })
