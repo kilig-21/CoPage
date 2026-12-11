@@ -118,8 +118,8 @@ if (process.argv.includes('--smoke') || fullSmoke) {
   if (browser) Object.assign(qaEnv, {
     PROD_FRONTEND_ORIGIN: browser.origin,
     PROD_MINIO_PUBLIC_ENDPOINT: 'http://127.0.0.1:1',
-    // 浏览器用例各自注册合成账号，共用一个来源，会超过默认的每 IP 额度。
-    AUTH_REGISTER_IP_LIMIT: '100',
+    // 完整浏览器回归会从同一来源注册百余个合成账号。为新增用例预留额度。
+    AUTH_REGISTER_IP_LIMIT: '250',
   })
   if (privateImageSmoke) qaEnv.IMAGE_UPLOAD_COUNT_LIMIT = '2'
   if (redisRetentionSmoke) qaEnv.DOCUMENT_CACHE_TTL_SECONDS = '12'
