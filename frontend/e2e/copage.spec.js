@@ -1447,7 +1447,7 @@ test('template preview loads on demand and its asset failure stays inside the di
   }
 })
 
-test('personal template actions distinguish each row and keep keyboard focus on dismissal', async ({ page, request }) => {
+test('personal template actions distinguish each row and keep keyboard focus on dismissal', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   const docId = await createDocument(page)
   await append(page, 'Reusable template fixture')
@@ -1462,11 +1462,34 @@ test('personal template actions distinguish each row and keep keyboard focus on 
   }
   await page.emulateMedia({ reducedMotion: 'reduce' })
 
-  for (const width of [1280, 320]) {
-    await page.setViewportSize({ width, height: 850 })
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
     await page.goto('/templates?source=personal')
     const preview = page.getByRole('button', { name: /^预览并使用「校刊采访记录」（模板 #\d+）$/ })
-    await expect(page.getByRole('button', { name: /^预览并使用「校园场地手记」（模板 #\d+）$/ })).toBeVisible()
+    const newestPreview = page.getByRole('button', { name: /^预览并使用「校园场地手记」（模板 #\d+）$/ })
+    await expect(newestPreview).toBeVisible()
+    const list = page.getByRole('region', { name: '个人模板列表' })
+    const refresh = page.getByRole('button', { name: '刷新个人模板' })
+    const pendingList = Promise.withResolvers()
+    await page.route(url => url.pathname === '/api/personal-templates', async route => {
+      await pendingList.promise
+      await route.fulfill({ status: 503, json: { code: 503 } })
+    }, { times: 1 })
+    try {
+      await refresh.press('Enter')
+      await expect(list).toHaveAttribute('aria-busy', 'true')
+      await expect(refresh).toBeFocused()
+      await expect(page.getByText('正在加载…')).toBeVisible()
+      await page.screenshot({ path: testInfo.outputPath(`personal-list-loading-${width}.png`), animations: 'disabled' })
+    } finally {
+      pendingList.resolve()
+    }
+    await expect(page.getByRole('alert')).toContainText('个人模板未能加载')
+    await expect(refresh).toBeFocused()
+    await page.screenshot({ path: testInfo.outputPath(`personal-list-failure-${width}.png`), animations: 'disabled' })
+    await page.getByRole('button', { name: '重试读取' }).press('Enter')
+    await expect(list).toHaveAttribute('aria-busy', 'false')
+    await expect(newestPreview).toBeInViewport({ ratio: 1 })
     await preview.press('Enter')
     const dialog = page.getByRole('dialog', { name: '使用模板：校刊采访记录' })
     await dialog.getByRole('textbox', { name: '个人模板新文档标题' }).press('Escape')

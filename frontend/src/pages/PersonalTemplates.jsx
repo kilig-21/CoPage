@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Alert, Button, Card, Input, Layout, List, Modal, Pagination, Popconfirm, Radio, Space, Tag, Typography } from 'antd'
+import { ReloadOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Input, Layout, List, Modal, Pagination, Popconfirm, Radio, Space, Tag, Tooltip, Typography } from 'antd'
 import ListEmptyState from '../components/ListEmptyState'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { documentHref } from '../navigation/documents'
@@ -180,16 +181,20 @@ export default function PersonalTemplates() {
     detailRequest.current?.abort(); detailRequest.current = null
     setDetail(null); setDetailError(''); setDetailLoading(true); setDetailRefresh(n => n + 1)
   }
+  function refreshLibrary() {
+    if (!busy && !loading) setRefresh(value => value + 1)
+  }
   return <Layout className="app-shell">
     <WorkspaceHeader title="我的模板" guideSection="templates" />
     <main id="workspace-main" tabIndex={-1} className="content-wrap template-center personal-template-page">
-      <WorkspacePageHeading title="我的模板" description="把常用文档保存为模板，下次可用它创建一篇独立文档。">
-        <Space wrap>
-          <Button onClick={() => navigate('/templates')}>内置模板</Button>
-          <Button disabled={busy || loading} onClick={() => setRefresh(n => n + 1)}>刷新</Button>
-        </Space>
+      <WorkspacePageHeading title="我的模板">
+        <Button type="text" onClick={() => navigate('/templates')}>内置模板</Button>
+        <Tooltip title="刷新个人模板">
+          <Button type="text" className="personal-template-refresh" icon={<ReloadOutlined aria-hidden="true" />}
+            aria-label="刷新个人模板" aria-disabled={busy || loading} onClick={refreshLibrary} />
+        </Tooltip>
       </WorkspacePageHeading>
-      {loadError && <Alert type="error" showIcon message={loadError} action={<Button disabled={busy || loading} onClick={() => setRefresh(n => n + 1)}>重试读取</Button>} />}
+      {loadError && <Alert type="error" showIcon message={loadError} action={<Button disabled={busy || loading} onClick={refreshLibrary}>重试读取</Button>} />}
       {error && <Alert className="creation-review-alert" type={uncertain ? 'warning' : 'error'} showIcon message={error}
         description={uncertain?.kind === 'instance' ? '待确认文档：' + uncertain.title : undefined}
         action={<Space wrap>
@@ -197,18 +202,21 @@ export default function PersonalTemplates() {
           <Button disabled={busy || loading} onClick={uncertain ? review : () => setRefresh(n => n + 1)}>{uncertain?.kind === 'instance' ? '核对我的文档' : uncertain ? '核对模板列表' : '重试读取'}</Button>
         </Space>} />}
       {notice && <Alert type="success" showIcon message={notice} />}
-      {!emptyLibrary && <>
-        {data && <Typography.Paragraph type="secondary">已保存 {data.usage.count} / {data.countLimit} 份 · 模板正文 {(data.usage.bytes / 1024 / 1024).toFixed(2)} / {(data.byteLimit / 1024 / 1024).toFixed(0)} MiB</Typography.Paragraph>}
-        <WorkspaceSegments className="template-filters" label="个人模板分类" value={category} disabled={busy}
+      {!emptyLibrary && <div className="personal-template-controls">
+        <WorkspaceSegments label="个人模板分类" value={category} disabled={busy}
           options={[{ value: 'all', label: '全部' }, ...Object.entries(categories).map(([value, label]) => ({ value, label }))]} onChange={value => filter(value, keyword)} />
-        <Input.Search className="cp-secondary-search" aria-label="筛选个人模板" value={input} maxLength={200} disabled={busy} placeholder="搜索模板名称或说明"
+        <Input.Search className="personal-template-search cp-secondary-search" aria-label="筛选个人模板" value={input} maxLength={200} disabled={busy} placeholder="搜索模板名称或说明"
           onChange={e => setInput(e.target.value)} onSearch={value => filter(category, value.trim())} enterButton="筛选" />
-        {(category !== 'all' || keyword) && <Button className="template-filters" disabled={busy} onClick={() => filter('all', '')}>清除筛选</Button>}
-      </>}
-      <Card title={emptyLibrary ? '还没有个人模板' : '个人模板'} className="template-filters">
+        <div className="personal-template-summary">
+          {data && <span role="status">已保存 {data.usage.count} / {data.countLimit} 份 · 模板正文 {(data.usage.bytes / 1024 / 1024).toFixed(2)} / {(data.byteLimit / 1024 / 1024).toFixed(0)} MiB</span>}
+          {(category !== 'all' || keyword) && <Button type="link" disabled={busy} onClick={() => filter('all', '')}>清除筛选</Button>}
+        </div>
+      </div>}
+      <Card title={emptyLibrary ? '还没有个人模板' : undefined} className="personal-template-list"
+        role="region" aria-label="个人模板列表" aria-busy={loading}>
         <List rowKey="id" loading={{ spinning: loading, tip: '正在加载…' }} dataSource={data?.list || []}
         locale={{ emptyText: !data ? '列表暂不可用' : emptyLibrary ? (
-          <ListEmptyState description="在文档的「更多」菜单中，选择「保存为模板」。">
+          <ListEmptyState description="在文档列表的「更多」中选择「保存为模板」，下次可用它创建独立文档。">
             <Button type="primary" className="personal-template-start" onClick={() => navigate('/docs')}>去我的文档</Button>
           </ListEmptyState>
         ) : <ListEmptyState description="没有匹配的个人模板" /> }}
@@ -223,9 +231,12 @@ export default function PersonalTemplates() {
               disabled={!ready} okText="删除模板" okButtonProps={{ danger: true }}
               onCancel={() => deleteTrigger.current?.focus({ preventScroll: true })}
               onConfirm={() => mutate('delete', signal => request.delete('/personal-templates/' + template.id, { signal, params: { expectedVersion: template.version } }), () => { closeTemplate(); setNotice(`${reference} 已删除，原文档保留`); setRefresh(n => n + 1) }, { name: template.name, category: template.category })}>
-              <Button aria-label={'删除模板' + target} disabled={!ready} danger
+              <Button type="text" aria-label={'删除模板' + target} disabled={!ready} danger
                 onClick={event => { deleteTrigger.current = event.currentTarget }}>删除模板</Button></Popconfirm>,
-          ]}><List.Item.Meta title={template.name} description={<Space wrap><Tag>{categories[template.category]}</Tag><span>{reference}</span><span>{template.description || '未填写说明'}</span><span>{template.updateTime}</span></Space>} /></List.Item>
+          ]}><List.Item.Meta title={template.name} description={<div className="personal-template-meta">
+            <Tag>{categories[template.category]}</Tag><span>{reference}</span><span>{template.updateTime}</span>
+            {template.description && <span>{template.description}</span>}
+          </div>} /></List.Item>
         }} />
         {data?.total > SIZE && <Pagination current={page} total={data.total} pageSize={SIZE} showSizeChanger={false} disabled={!ready} onChange={next => filter(category, keyword, next)} />}
       </Card>
