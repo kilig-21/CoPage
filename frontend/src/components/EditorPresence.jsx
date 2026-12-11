@@ -3,6 +3,14 @@ import { useEffect, useRef } from 'react'
 
 const previewSize = 2
 const displayName = user => user.nickname?.trim() || '协作者'
+const nameSegmenter = typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
+
+function avatarInitial(user) {
+  const name = displayName(user)
+  const initial = nameSegmenter?.segment(name).containing(0)?.segment ?? String.fromCodePoint(name.codePointAt(0))
+  return initial.toUpperCase()
+}
 
 export default function EditorPresence({ users }) {
   const details = useRef(null)
@@ -31,7 +39,7 @@ export default function EditorPresence({ users }) {
       <summary ref={trigger} className="editor-presence-trigger" aria-label={`查看在线协作者（${users.length} 位）`}>
         <span className="editor-presence-avatars" aria-hidden="true">
           {users.slice(0, previewSize).map(user => <Avatar key={user.userId} size={28}
-            style={{ '--cp-presence-color': user.color }}>{displayName(user).slice(0, 1).toUpperCase()}</Avatar>)}
+            style={{ '--cp-presence-color': user.color }}>{avatarInitial(user)}</Avatar>)}
           {extra > 0 && <span className="editor-presence-extra">+{extra}</span>}
         </span>
       </summary>

@@ -4429,6 +4429,47 @@ test('collaborator names stay inside the writing area at both line ends', async 
   }
 })
 
+test('collaborator avatars preserve whole Unicode initials', async ({ page, browser, request }) => {
+  await login(page, await createAccount(request, '主编'))
+  const documentId = await createDocument(page)
+  const cases = [
+    { nickname: '👩‍💻编辑', expected: '👩‍💻' },
+    { nickname: '𠮷田编辑', expected: '𠮷' },
+    { nickname: 'e\u0301diteur', expected: 'E\u0301' },
+  ]
+  for (const { nickname, expected } of cases) {
+    const member = await createAccount(request, nickname)
+    await grantEditor(page, request, documentId, member.username)
+    const peerContext = await browser.newContext({ baseURL: new URL(page.url()).origin })
+    try {
+      const peer = await peerContext.newPage()
+      await login(peer, member)
+      await peer.goto(`/docs/${documentId}`)
+      await expect(saved(peer)).toHaveText('所有修改已保存')
+      const trigger = page.getByLabel('查看在线协作者（2 位）')
+      const avatars = trigger.locator('.ant-avatar')
+      const name = avatars.filter({ hasNotText: /^主$/ }).locator('.ant-avatar-string')
+      await expect(avatars.filter({ hasText: /^主$/ })).toBeVisible()
+      for (const [width, height] of [[1280, 850], [320, 640]]) {
+        await page.setViewportSize({ width, height })
+        await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+        await expect(name).toBeVisible()
+        await expect(name).toHaveText(expected)
+        await trigger.press('Enter')
+        const roster = page.getByRole('list', { name: '在线协作者名单' })
+        await expect(roster.getByText(nickname, { exact: true })).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(roster).toBeHidden()
+        await expect(trigger).toBeFocused()
+        await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+      }
+    } finally {
+      await peerContext.close()
+    }
+    await expect(page.getByLabel('查看在线协作者（1 位）')).toBeVisible()
+  }
+})
+
 test('a collaborator can download held edits from the editor after a permission change', async ({ page, browser, request }) => {
   await login(page, await createAccount(request))
   const reader = await createAccount(request)
