@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { expect, test } from '@playwright/test'
+import { chromium, expect, test } from '@playwright/test'
 import { verifyWorkbenchLayout, workbenchSampleTitles } from './workbenchLayout.js'
 
 const backend = process.env.COPAGE_E2E_BACKEND_ORIGIN
@@ -1072,20 +1072,73 @@ test('only unresolved document creations enter the recovery panel', async ({ pag
   }
 })
 
-test('create, approximate composition in Quill, and reload the saved document', async ({ page, request }) => {
-  await login(page, await createAccount(request))
-  await createDocument(page)
-  await append(page, 'Saved text ')
-  await editor(page).evaluate(element => {
-    element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }))
-    document.execCommand('insertText', false, '中文组合输入样例')
-    element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '中文组合输入样例' }))
-  })
-  await expect(editor(page)).toContainText('中文组合输入样例')
-  await expect(saved(page)).toHaveText('所有修改已保存')
-  await page.reload()
-  await expect(saved(page)).toHaveText('所有修改已保存')
-  await expect(editor(page)).toContainText('Saved text 中文组合输入样例')
+test('browser composition preserves the text while another author edits', async ({ page, context, request }, testInfo) => {
+  await login(page, await createAccount(request, '校刊主编'))
+  const collaborator = await createAccount(request, '同伴编辑')
+  // A separate browser lets the collaborator type without taking focus from the composing page.
+  const otherBrowser = await chromium.launch({ channel: testInfo.project.use.channel })
+  const messages = []
+  page.on('websocket', socket => socket.on('framereceived', frame => {
+    if (typeof frame.payload === 'string') {
+      const message = JSON.parse(frame.payload)
+      if (message.type === 'op') messages.push(message)
+    }
+  }))
+  const wire = await context.newCDPSession(page)
+  try {
+    const peer = await otherBrowser.newPage({ baseURL: process.env.COPAGE_E2E_FRONTEND_ORIGIN })
+    await login(peer, collaborator)
+    for (const [width, height] of [[1280, 850], [320, 640]]) {
+      await page.setViewportSize({ width, height })
+      await peer.setViewportSize({ width, height })
+      await page.goto('/home')
+      const id = await createDocument(page)
+      const original = '校刊交接先核对标题。'
+      const addition = ' 同伴补记' + width
+      await append(page, original)
+      await grantEditor(page, request, id, collaborator.username)
+      await peer.goto(`/docs/${id}`)
+      await expect(editor(peer)).toHaveText(original)
+      await expect(saved(peer)).toHaveText('所有修改已保存')
+
+      const selectionEvents = await editor(page).evaluateHandle(node => {
+        const events = []
+        for (const type of ['compositionstart', 'compositionupdate', 'compositionend']) {
+          node.addEventListener(type, event => events.push({ type, data: event.data, trusted: event.isTrusted }))
+        }
+        return events
+      })
+      await editor(page).press('Control+Home')
+      await wire.send('Input.imeSetComposition', { text: 'bianji', selectionStart: 6, selectionEnd: 6 })
+      await expect(editor(page)).toHaveText('bianji' + original)
+      await expect(saved(page)).toHaveText('正在输入')
+      await expect(editor(peer)).toHaveText(original)
+      await append(peer, addition)
+      await expect.poll(() => messages.some(message => JSON.stringify(message).includes(addition))).toBe(true)
+      await expect(editor(page)).toHaveText('bianji' + original)
+      await expect(saved(page)).toHaveText('正在输入')
+      await page.screenshot({ path: testInfo.outputPath(`composing-${width}.png`) })
+
+      await wire.send('Input.imeSetComposition', { text: 'bianjibu', selectionStart: 8, selectionEnd: 8 })
+      await expect(editor(page)).toHaveText('bianjibu' + original)
+      await wire.send('Input.insertText', { text: '编辑部：' })
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      const savedText = '编辑部：' + original + addition
+      await expect(editor(page)).toHaveText(savedText)
+      await expect(editor(peer)).toHaveText(savedText)
+      const events = await selectionEvents.jsonValue()
+      expect(events[0]).toMatchObject({ type: 'compositionstart', trusted: true })
+      expect(events).toContainEqual({ type: 'compositionupdate', data: 'bianjibu', trusted: true })
+      expect(events.at(-1)).toMatchObject({ type: 'compositionend', data: '编辑部：' })
+      await page.screenshot({ path: testInfo.outputPath(`committed-${width}.png`) })
+      await page.reload()
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await expect(editor(page)).toHaveText(savedText)
+      await selectionEvents.dispose()
+    }
+  } finally {
+    await Promise.all([wire.detach(), otherBrowser.close()])
+  }
 })
 
 test('the document capacity warning stays with writing at the end of a long draft', async ({ page, request }) => {
