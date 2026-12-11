@@ -6,10 +6,19 @@ export function findDocumentMatches(content, query, caseSensitive = false) {
   if (!query || query.includes('\0')) return new Uint32Array()
   const literal = query.replace(/[\\^$*+?.()|[\]{}]/g, '\\$&')
   const pattern = new RegExp(literal, caseSensitive ? 'gu' : 'giu')
-  const result = []
+  let result = new Uint32Array(), used = 0
   let text = '', position = 0, start = 0
   const flush = () => {
-    for (const match of text.matchAll(pattern)) result.push(start + match.index, match[0].length)
+    pattern.lastIndex = 0
+    for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
+      if (used === result.length) {
+        const expanded = new Uint32Array(Math.max(64, result.length * 2))
+        expanded.set(result)
+        result = expanded
+      }
+      result[used++] = start + match.index
+      result[used++] = match[0].length
+    }
     text = ''
   }
   for (const op of content.ops) {
@@ -25,7 +34,7 @@ export function findDocumentMatches(content, query, caseSensitive = false) {
   // 正文末尾换行属于文档结构，查找/替换不选中它。
   if (text.endsWith('\n')) text = text.slice(0, -1)
   flush()
-  return Uint32Array.from(result)
+  return used === result.length ? result : result.slice(0, used)
 }
 
 export function documentReplacement(content, matches, replacement, Delta) {
