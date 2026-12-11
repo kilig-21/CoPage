@@ -310,6 +310,17 @@ body .ant-list .ant-list-empty-text { color: var(--cp-muted); }
   transition: color var(--cp-motion-feedback) ease, background-color var(--cp-motion-feedback) ease; }
 .workspace-nav-link:hover { color: var(--cp-ink); background: var(--cp-surface-hover); }
 .workspace-nav-link.is-active { color: var(--cp-accent); background: var(--cp-accent-soft); }
+@media (forced-colors: active) {
+  .workspace-nav-link.is-active { position: relative; }
+  .workspace-nav-link.is-active::after {
+    position: absolute;
+    inset-inline: 8px;
+    inset-block-end: 4px;
+    border-block-end: 2px solid currentColor;
+    pointer-events: none;
+    content: '';
+  }
+}
 .workspace-utilities { justify-self: end; white-space: nowrap; }
 .workspace-account { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; color: var(--cp-muted); border-radius: var(--cp-radius-control); }
 .workspace-account:hover, .workspace-account.is-active { color: var(--cp-accent); background: var(--cp-accent-soft); }

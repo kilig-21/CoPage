@@ -406,6 +406,59 @@ test('workspace navigation keeps keyboard access and recovers from a missing pag
   }
 })
 
+test('forced colors keep the current workspace page visible in navigation', async ({ page, request }, testInfo) => {
+  await login(page, await createAccount(request))
+  async function checkCurrent(link, name, width) {
+    await expect(link).toBeInViewport({ ratio: 1 })
+    const marker = await link.evaluate(control => {
+      const style = getComputedStyle(control, '::after')
+      return { content: style.content, width: style.borderBottomWidth, line: style.borderBottomStyle }
+    })
+    expect(marker).toEqual({ content: '""', width: '2px', line: 'solid' })
+    await page.screenshot({ path: testInfo.outputPath(`${name}-${width}.png`), animations: 'disabled' })
+  }
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ forcedColors: 'active', reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    await page.goto('/home')
+    const navigation = page.getByRole('navigation', { name: '应用导航' })
+    const library = navigation.getByRole('link', { name: '我的文档', exact: true })
+    const template = navigation.getByRole('link', { name: '模板中心', exact: true })
+    await library.press('Enter')
+    await expect(page).toHaveURL(/\/docs$/)
+    await expect(library).toHaveAttribute('aria-current', 'page')
+    await page.locator('#workspace-main').focus()
+    await expect(library).not.toBeFocused()
+    await checkCurrent(library, 'library', width)
+
+    if (width === 320) await navigation.getByRole('button', { name: '更多页面', exact: true }).press('Enter')
+    await template.press('Enter')
+    await expect(page).toHaveURL(/\/templates$/)
+    await page.locator('#workspace-main').focus()
+    if (width === 320) {
+      const more = navigation.getByRole('button', { name: '更多页面，当前是模板中心' })
+      await expect(more).toHaveAttribute('aria-expanded', 'false')
+      await checkCurrent(more, 'more', width)
+      await more.press('Enter')
+      await expect(template).toHaveAttribute('aria-current', 'page')
+      await checkCurrent(template, 'menu', width)
+      await template.press('Escape')
+      await expect(template).toBeHidden()
+      await expect(more).toBeFocused()
+    } else {
+      await expect(template).toHaveAttribute('aria-current', 'page')
+      await checkCurrent(template, 'templates', width)
+    }
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+    const searchLink = navigation.getByRole('link', { name: '搜索', exact: true })
+    await expect.poll(() => searchLink.evaluate(link => getComputedStyle(link, '::after').content)).toBe('none')
+    await page.emulateMedia({ forcedColors: 'none' })
+    const current = width === 320 ? navigation.getByRole('button', { name: '更多页面，当前是模板中心' }) : template
+    await expect.poll(() => current.evaluate(link => getComputedStyle(link, '::after').content)).toBe('none')
+  }
+})
+
 test('the workbench puts recent documents first even when ancillary reads fail', async ({ page, request }, testInfo) => {
   const nickname = '林舟'
   const account = await createAccount(request, nickname)
