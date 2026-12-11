@@ -85,6 +85,20 @@ test('文档返回只携带同一搜索来源中的有效输入草稿，保留�
   }
 })
 
+test('文档列表历史返回保留同一筛选页的标题草稿，限制草稿长度', () => {
+  const origin = 'https://example.test'
+  const source = '/docs?' + new URLSearchParams({ scope: 'owned', keyword: '选题会', page: '2' })
+  const opened = new URL(documentHref(26, source), origin)
+  const destination = new URL(source, origin)
+  for (const draft of ['', '海报交接 ', '字'.repeat(200), '字'.repeat(201), 123]) {
+    opened.state = { documentTitleFilterDraft: draft, searchInputDraft: '不属于文档列表' }
+    const expectedDraft = typeof draft === 'string' && draft.length <= 200 ? { documentTitleFilterDraft: draft } : {}
+    assert.deepEqual(documentHistoryReturn(opened, destination),
+      { returnDocumentId: 26, returnDocumentPassage: false, ...expectedDraft })
+    assert.equal(documentHistoryReturn(opened, new URL('/docs?scope=owned', origin)), null)
+  }
+})
+
 test('章节链接只解析固定长度的指纹并返回唯一标题', async () => {
   const first = { label: '会场安排' }
   const end = { label: '收尾 & [核对]😀' }

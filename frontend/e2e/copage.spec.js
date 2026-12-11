@@ -3666,11 +3666,14 @@ test('clearing a document title filter keeps the keyboard ready for another sear
   await login(page, await createAccount(request))
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
   const name = '十二月选题会纪要'
-  const response = await request.post(`${backend}/api/doc`, {
-    headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() }, data: { title: name },
-  })
-  expect(response.ok()).toBe(true)
-  expect((await response.json()).code).toBe(0)
+  const nextTitle = '海报交接清单'
+  for (const title of [nextTitle, name]) {
+    const response = await request.post(`${backend}/api/doc`, {
+      headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() }, data: { title },
+    })
+    expect(response.ok()).toBe(true)
+    expect((await response.json()).code).toBe(0)
+  }
   const list = page.getByRole('region', { name: '文档列表' })
   const filter = page.getByRole('textbox', { name: '按文档标题筛选' })
   const clear = page.getByRole('button', { name: '清除筛选' })
@@ -3705,6 +3708,30 @@ test('clearing a document title filter keeps the keyboard ready for another sear
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(url => url.searchParams.get('keyword') === '选题会')
     await expect(documentLink).toBeVisible()
+
+    await filter.fill('海报交接')
+    await expect(page.getByRole('status').filter({ hasText: '输入尚未提交' })).toBeVisible()
+    await documentLink.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await page.getByRole('button', { name: '返回文档列表' }).press('Enter')
+    await expect(documentLink).toBeFocused()
+    await expect(filter).toHaveValue('海报交接')
+    await expect(page).toHaveURL(url => url.searchParams.get('keyword') === '选题会')
+    await filter.press('Enter')
+    await expect(list.getByRole('link', { name: nextTitle })).toBeVisible()
+    await expect(documentLink).toHaveCount(0)
+    await expect(page.getByRole('status').filter({ hasText: '输入尚未提交' })).toHaveCount(0)
+
+    await filter.fill('选题会')
+    await filter.press('Enter')
+    await expect(documentLink).toBeVisible()
+    await filter.fill('')
+    await documentLink.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await page.goBack()
+    await expect(documentLink).toBeFocused()
+    await expect(filter).toHaveValue('')
+    await expect(page).toHaveURL(url => url.searchParams.get('keyword') === '选题会')
 
     await page.route(unfilteredRequest, route => route.fulfill({ status: 503,
       json: { code: 503, message: '文档列表暂时无法加载' } }), { times: 1 })

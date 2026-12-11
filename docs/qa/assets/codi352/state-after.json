@@ -1,0 +1,50 @@
+[
+  {
+    "width": 1280,
+    "height": 850,
+    "returnMethod": "editor",
+    "draft": "海报交接",
+    "returned": "海报交接",
+    "noHorizontalOverflow": true
+  },
+  {
+    "width": 1280,
+    "height": 850,
+    "returnMethod": "browser",
+    "draft": "海报交接",
+    "returned": "海报交接",
+    "noHorizontalOverflow": true
+  },
+  {
+    "width": 1280,
+    "height": 850,
+    "returnMethod": "empty-draft",
+    "draft": "",
+    "returned": "",
+    "noHorizontalOverflow": true
+  },
+  {
+    "width": 320,
+    "height": 640,
+    "returnMethod": "editor",
+    "draft": "海报交接",
+    "returned": "海报交接",
+    "noHorizontalOverflow": true
+  },
+  {
+    "width": 320,
+    "height": 640,
+    "returnMethod": "browser",
+    "draft": "海报交接",
+    "returned": "海报交接",
+    "noHorizontalOverflow": true
+  },
+  {
+    "width": 320,
+    "height": 640,
+    "returnMethod": "empty-draft",
+    "draft": "",
+    "returned": "",
+    "noHorizontalOverflow": true
+  }
+]

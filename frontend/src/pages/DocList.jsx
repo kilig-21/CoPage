@@ -5,7 +5,7 @@ import ListEmptyState from '../components/ListEmptyState'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { documentHref } from '../navigation/documents'
 import { focusWorkspaceRegion } from '../navigation/focusWorkspaceRegion'
-import useDocumentReturnFocus from '../navigation/useDocumentReturnFocus'
+import useDocumentReturnFocus, { useDocumentReturnTarget } from '../navigation/useDocumentReturnFocus'
 import { usePageRequest } from '../auth/PageSessionContext'
 import useBlankDocumentCreation from '../api/useBlankDocumentCreation'
 import { requestFailureMessage } from '../api/requestError'
@@ -34,6 +34,7 @@ export default function DocList() {
   const [copying, setCopying] = useState(null)
   const navigate = useNavigate()
   const location = useLocation()
+  const returnTarget = useDocumentReturnTarget(location)
   const sourcePath = location.pathname + location.search + location.hash
   const [docs, setDocs] = useState([])
   const [total, setTotal] = useState(0)
@@ -43,13 +44,24 @@ export default function DocList() {
   const scope = ['owned', 'shared'].includes(rawScope) ? rawScope : 'all'
   const rawPage = Number(searchParams.get('page') || 1)
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 && rawPage <= 1_000_000 ? rawPage : 1
-  const [filter, setFilter] = useState(keyword)
+  const returnedFilter = returnTarget?.documentTitleFilterDraft ?? keyword
+  const [filterFieldState, setFilterFieldState] = useState(() => ({ keyword, value: returnedFilter }))
+  if (filterFieldState.keyword !== keyword) setFilterFieldState({ keyword, value: returnedFilter })
+  const filter = filterFieldState.value
+  const hasFilterDraft = filter !== keyword
+  const documentState = hasFilterDraft ? { documentTitleFilterDraft: filter } : undefined
   const filterField = useRef(null)
   const scopeParams = scope === 'all' ? {} : { scope }
   const setPage = useCallback((next, replace = false) => setSearchParams({ ...(scope === 'all' ? {} : { scope }),
     ...(keyword ? { keyword } : {}), page: String(next) }, { replace }), [scope, keyword, setSearchParams])
-  useEffect(() => setFilter(keyword), [keyword])
-  const applyFilter = value => setSearchParams({ ...scopeParams, ...(value.trim() ? { keyword: value.trim() } : {}) })
+  function setFilter(value) {
+    setFilterFieldState({ keyword, value })
+  }
+  function applyFilter(value) {
+    const next = value.trim()
+    setFilter(next)
+    setSearchParams({ ...scopeParams, ...(next ? { keyword: next } : {}) })
+  }
   const applyScope = next => setSearchParams({ ...(next === 'all' ? {} : { scope: next }), ...(keyword ? { keyword } : {}) })
   const [refresh, setRefresh] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -159,8 +171,11 @@ export default function DocList() {
         <Input.Search ref={filterField} className="search-box cp-secondary-search" aria-label="按文档标题筛选" placeholder="按标题筛选当前分类"
           maxLength={200} value={filter} disabled={deletion.busy} allowClear={{ clearIcon: <CloseCircleOutlined aria-label="清除标题输入" /> }} enterButton="筛选"
           onChange={event => setFilter(event.target.value)} onSearch={applyFilter} />
-        {keyword && <div className="filter-summary"><span>标题包含“{keyword}”</span>
-          <Button type="link" disabled={deletion.busy} onClick={clearFilter}>清除筛选</Button></div>}
+        {(keyword || hasFilterDraft) && <div className="filter-summary">
+          <span>{keyword ? `标题包含“${keyword}”` : '当前未按标题筛选'}</span>
+          {keyword && <Button type="link" disabled={deletion.busy} onClick={clearFilter}>清除筛选</Button>}
+          {hasFilterDraft && <span role="status" className="document-library-filter-draft">输入尚未提交</span>}
+        </div>}
         {templatePendingName && <Alert type="warning" showIcon message="模板保存结果未确认，请先核对我的模板，再决定是否重试。"
           action={<Button onClick={() => navigate('/templates?' + new URLSearchParams({ source: 'personal', keyword: templatePendingName }).toString())}>核对我的模板</Button>} />}
         <div ref={deleteFeedback} tabIndex={-1} className="document-delete-feedback">
@@ -197,7 +212,7 @@ export default function DocList() {
                 </Dropdown>,
               ]}>
                 <List.Item.Meta avatar={<FileTextOutlined className="doc-icon" aria-hidden="true" />}
-                  title={<Link to={documentHref(doc.id, sourcePath)} data-document-id={doc.id} aria-describedby={contextId}>
+                  title={<Link to={documentHref(doc.id, sourcePath)} state={documentState} data-document-id={doc.id} aria-describedby={contextId}>
                     <span>{doc.title}</span><ArrowRightOutlined aria-hidden="true" /></Link>}
                   description={<div id={contextId} className="doc-list-metadata"><Tag>{doc.isOwner ? '我创建的' : doc.permission === 2 ? '可编辑' : '只读'}</Tag>
                     <span className="doc-list-document-id">文档 #{doc.id}</span>

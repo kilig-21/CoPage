@@ -45,7 +45,13 @@ export function documentReturn(search) {
 
 export function documentReturnState(documentId, passage, returnPath, openedState) {
   const state = { returnDocumentId: documentId, returnDocumentPassage: passage }
-  if (returnPath.split(/[?#]/, 1)[0] !== '/search') return state
+  const route = returnPath.split(/[?#]/, 1)[0]
+  if (route === '/docs') {
+    const draft = openedState?.documentTitleFilterDraft
+    if (typeof draft === 'string' && draft.length <= 200) state.documentTitleFilterDraft = draft
+    return state
+  }
+  if (route !== '/search') return state
   const expanded = openedState?.expandedSearchExcerptIds
   if (Array.isArray(expanded)) {
     const ids = expanded.slice(0, 10).filter(id => Number.isSafeInteger(id) && id > 0)

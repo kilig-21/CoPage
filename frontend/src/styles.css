@@ -217,6 +217,7 @@ body { margin: 0; min-width: 0; }
 .document-library-tools .ant-btn:disabled { color: var(--cp-muted); }
 .document-library-tools .ant-btn:not(:disabled):hover { color: var(--cp-ink); }
 .document-library .search-box { margin-bottom: 16px; }
+.document-library-filter-draft { color: var(--cp-muted); font-size: var(--cp-type-meta); }
 .document-library .ant-btn:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 2px; }
 .document-library .doc-list-card > .ant-card-body { padding-block: 0; }
 .document-library .doc-list-card .ant-list-item {
