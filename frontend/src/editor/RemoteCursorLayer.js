@@ -33,7 +33,7 @@ export default class RemoteCursorLayer {
     entry.receivedIndex = cursor.index
     entry.selectionLength = cursor.length
     entry.seenAt = Date.now()
-    entry.node.style.setProperty('--remote-cursor-color', cursor.color)
+    entry.node.style.setProperty('--cp-presence-color', cursor.color)
     entry.label.textContent = cursor.nickname
     // A keepalive refreshes expiry without bringing an idle name back over the text.
     if (activity) {

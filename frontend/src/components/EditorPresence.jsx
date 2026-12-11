@@ -31,7 +31,7 @@ export default function EditorPresence({ users }) {
       <summary ref={trigger} className="editor-presence-trigger" aria-label={`查看在线协作者（${users.length} 位）`}>
         <span className="editor-presence-avatars" aria-hidden="true">
           {users.slice(0, previewSize).map(user => <Avatar key={user.userId} size={28}
-            style={{ backgroundColor: user.color }}>{displayName(user).slice(0, 1).toUpperCase()}</Avatar>)}
+            style={{ '--cp-presence-color': user.color }}>{displayName(user).slice(0, 1).toUpperCase()}</Avatar>)}
           {extra > 0 && <span className="editor-presence-extra">+{extra}</span>}
         </span>
       </summary>
