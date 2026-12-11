@@ -38,7 +38,7 @@ export default function SearchExcerpt({ snippet, title, documentId, descriptionI
 
   return <div className="search-excerpt">
     <div ref={content} id={contentId} className={'search-result-snippet' + (expanded ? '' : ' is-collapsed')}>
-      {visibleParts.map((part, index) => part.highlighted ? <strong key={index}>{part.text}</strong> : part.text)}
+      {visibleParts.map((part, index) => part.highlighted ? <mark key={index}>{part.text}</mark> : part.text)}
     </div>
     {(hasPassage || canToggle) && <div className="search-excerpt-actions">
       {hasPassage && <Link className="search-passage-link" to={passageHref} state={documentState} data-document-passage-id={documentId}

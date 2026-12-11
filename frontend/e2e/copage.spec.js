@@ -4873,6 +4873,55 @@ test('history preview restores the old text as a new revision', async ({ page, r
   await expect(editor(page)).toHaveText('First revision')
 })
 
+test('search excerpts keep their match highlight in forced colors', async ({ page, request }, testInfo) => {
+  await login(page, await createAccount(request))
+  await createDocument(page)
+  const documentTitle = '校刊｜Shiori 交接'
+  await rename(page, documentTitle)
+  await append(page, '请核对 Shiori 报名点。再次复查 Shiori 的交接便签。')
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ forcedColors: 'active', reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    await page.goto('/search')
+    const input = page.getByRole('textbox', { name: '搜索标题和正文' })
+    const result = page.locator('.search-result-item').filter({ has: page.getByRole('link', { name: documentTitle, exact: true }) })
+    const titleMatch = result.locator('.search-result-title mark')
+    const bodyMatch = result.locator('.search-result-snippet mark').first()
+    await input.fill('Shiori')
+    await expect(async () => {
+      await input.press('Enter')
+      await expect(titleMatch).toHaveText('Shiori', { timeout: 1500 })
+      await expect(bodyMatch).toHaveText('Shiori', { timeout: 1500 })
+    }).toPass({ timeout: 30_000, intervals: [500, 1000, 2000] })
+
+    async function readPaint(target) {
+      return target.evaluate(element => {
+        const style = getComputedStyle(element)
+        return { color: style.color, background: style.backgroundColor }
+      })
+    }
+    const titlePaint = await readPaint(titleMatch)
+    expect(await readPaint(bodyMatch)).toEqual(titlePaint)
+    expect(titlePaint.color).not.toBe(titlePaint.background)
+    await page.screenshot({ path: testInfo.outputPath(`search-${width}.png`), animations: 'disabled' })
+    await page.emulateMedia({ forcedColors: 'none' })
+    await expect(bodyMatch).toHaveCSS('font-weight', '700')
+    await page.emulateMedia({ forcedColors: 'active' })
+
+    await result.getByRole('link', { name: '在正文中定位：' + documentTitle }).press('Enter')
+    const find = page.getByRole('region', { name: '文档内查找与替换' })
+    await expect(find.getByRole('status')).toHaveText('1 / 2')
+    const body = editor(page)
+    await expect(body).toContainText('请核对 Shiori 报名点。')
+    await expect.poll(() => body.evaluate(() => CSS.highlights.get('copage-document-find-current')?.values().next().value?.toString())).toBe('Shiori')
+    await page.screenshot({ path: testInfo.outputPath(`editor-${width}.png`), animations: 'disabled' })
+    await find.getByRole('textbox', { name: '查找本文文字' }).press('Enter')
+    await expect(find.getByRole('status')).toHaveText('2 / 2')
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+  }
+})
+
 test('search returns a saved document from a body-only keyword', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   await createDocument(page)
@@ -4958,10 +5007,10 @@ test('search locates a deep body passage and returns to the invoking result', as
     await page.setViewportSize({ width, height: width === 320 ? 480 : 850 })
     await page.goto(searchPath)
     const snippet = page.locator('.search-result-snippet')
-    await expect(snippet.locator('strong')).toHaveText(marker)
+    await expect(snippet.locator('mark')).toHaveText(marker)
     await expect.poll(() => snippet.evaluate(element => {
       const bounds = element.getBoundingClientRect()
-      const marks = [...element.querySelector('strong').getClientRects()]
+      const marks = [...element.querySelector('mark').getClientRects()]
       return marks.length > 0 && marks.every(rect => rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1)
     })).toBe(true)
     if (width === 320) {
@@ -5062,13 +5111,13 @@ test('search drafts and expanded excerpts survive both document return paths', a
   await input.fill(marker)
   await expect(async () => {
     await input.press('Enter')
-    for (const snippet of snippets) await expect(snippet.locator('strong')).toHaveText(marker, { timeout: 1500 })
+    for (const snippet of snippets) await expect(snippet.locator('mark')).toHaveText(marker, { timeout: 1500 })
   }).toPass({ timeout: 30_000, intervals: [500, 1000, 2000] })
 
   for (const [width, height] of [[1280, 850], [320, 640]]) {
     await page.setViewportSize({ width, height })
     await page.goto(query)
-    for (const snippet of snippets) await expect(snippet.locator('strong')).toHaveText(marker)
+    for (const snippet of snippets) await expect(snippet.locator('mark')).toHaveText(marker)
     await input.fill(alternate)
     await input.blur()
     await expectOriginalQuery()
@@ -5153,7 +5202,7 @@ test('search drafts and expanded excerpts survive both document return paths', a
       await input.fill(alternate)
       await input.press('Enter')
       for (const [index, snippet] of snippets.entries()) {
-        await expect(snippet.locator('strong')).toHaveText(alternate)
+        await expect(snippet.locator('mark')).toHaveText(alternate)
         await expect(toggles[index]).toHaveAttribute('aria-expanded', 'false')
       }
       await expect(appliedQuery).toHaveCount(0)

@@ -137,7 +137,7 @@ body { margin: 0; min-width: 0; }
 .document-search .ant-btn:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 2px; }
 .search-excerpt { display: grid; gap: 4px; min-width: 0; }
 .search-result-snippet { line-height: 1.7; color: var(--cp-ink); overflow-wrap: anywhere; }
-.search-result-snippet strong { color: var(--cp-accent); background: var(--cp-accent-soft); }
+.search-result-snippet mark { color: var(--cp-accent); background: var(--cp-accent-soft); font-weight: bolder; }
 .search-result-snippet.is-collapsed { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; max-height: 5.1em; overflow: hidden; }
 .search-excerpt-actions { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--cp-space-4); }
 .search-excerpt-toggle.ant-btn, .search-passage-link { min-height: 32px; height: auto; padding: 0; color: var(--cp-accent); }
