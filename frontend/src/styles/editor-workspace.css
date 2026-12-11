@@ -200,10 +200,9 @@
   .editor-workspace .editor-writing-column[data-format-expanded="false"] .ql-toolbar.ql-snow { display: none; }
   .editor-workspace .document-find-panel { padding: 8px 12px; }
   .editor-workspace .document-find-panel .ant-btn, .editor-workspace .document-find-panel .ant-input { min-height: 44px; }
+  .editor-workspace .document-find-navigation { gap: 4px; }
   .editor-workspace .document-find-navigation .ant-btn { width: 44px; padding-inline: 0; }
-  .document-find-main { grid-template-areas: "query actions" "navigation navigation"; }
   .document-find-actions .ant-btn { min-width: 44px; padding-inline: 8px; }
-  .editor-workspace .document-find-title,
   .editor-workspace .document-find-step .document-find-step-label { display: none; }
   .editor-workspace .editor-writing-column[data-format-available="true"][data-format-expanded="true"] .ql-toolbar.ql-snow { display: grid; }
   .editor-workspace .editor-canvas .ql-toolbar.ql-snow { grid-template-columns: repeat(6, minmax(44px, 1fr)); gap: 2px; padding: 4px 0 12px; }

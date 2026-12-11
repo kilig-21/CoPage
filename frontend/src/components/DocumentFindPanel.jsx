@@ -65,33 +65,36 @@ export default function DocumentFindPanel({ state, permission, focusEpoch, onQue
       onClose()
     }}>
     <div className="document-find-main">
-      <Typography.Text strong className="document-find-title">文档内查找</Typography.Text>
-      <Input ref={queryRef} className="document-find-query" aria-label="查找本文文字" placeholder="查找本文文字"
-        value={state.query} maxLength={200} aria-keyshortcuts="Enter Shift+Enter"
-        onCompositionStart={event => { queryComposing.current = true; onQuery(event.currentTarget.value, state.caseSensitive, false) }}
-        onCompositionEnd={event => { queryComposing.current = false; onQuery(event.currentTarget.value, state.caseSensitive, !replacementComposing.current) }}
-        onChange={event => onQuery(event.target.value, state.caseSensitive,
-          !queryComposing.current && !replacementComposing.current && !event.nativeEvent.isComposing)}
-        onKeyDown={event => {
-          if (queryComposing.current || event.isComposing || event.nativeEvent.isComposing) { event.stopPropagation(); return }
-          if (event.key === 'Enter') { event.preventDefault(); onNext(event.shiftKey ? -1 : 1) }
-        }} />
-      <div className="document-find-navigation">
-        <Button className="document-find-step" icon={<UpOutlined aria-hidden="true" />} disabled={!state.count}
-          aria-label="上一处" title="上一处（Shift+Enter）" onClick={() => onNext(-1)}><span className="document-find-step-label">上一处</span></Button>
-        <Button className="document-find-step" icon={<DownOutlined aria-hidden="true" />} disabled={!state.count}
-          aria-label="下一处" title="下一处（Enter）" onClick={() => onNext(1)}><span className="document-find-step-label">下一处</span></Button>
+      <div className="document-find-query-group">
+        <Input ref={queryRef} className="document-find-query" aria-label="查找本文文字" placeholder="查找本文文字"
+          value={state.query} maxLength={200} aria-keyshortcuts="Enter Shift+Enter"
+          onCompositionStart={event => { queryComposing.current = true; onQuery(event.currentTarget.value, state.caseSensitive, false) }}
+          onCompositionEnd={event => { queryComposing.current = false; onQuery(event.currentTarget.value, state.caseSensitive, !replacementComposing.current) }}
+          onChange={event => onQuery(event.target.value, state.caseSensitive,
+            !queryComposing.current && !replacementComposing.current && !event.nativeEvent.isComposing)}
+          onKeyDown={event => {
+            if (queryComposing.current || event.isComposing || event.nativeEvent.isComposing) { event.stopPropagation(); return }
+            if (event.key === 'Enter') { event.preventDefault(); onNext(event.shiftKey ? -1 : 1) }
+          }} />
         <Typography.Text className="document-find-count" role="status">{state.query
           ? state.count ? (state.current ? state.current + ' / ' + state.count : '请选择匹配 · 共 ' + state.count + ' 处')
             : '没有匹配的文字' : '输入文字后查找'}</Typography.Text>
-        <Button type={state.caseSensitive ? 'primary' : 'default'} aria-pressed={state.caseSensitive} aria-label="区分大小写"
-          title="区分大小写" onClick={() => onQuery(state.query, !state.caseSensitive)}>Aa</Button>
       </div>
-      <Space size={4} className="document-find-actions">
-        {permission === 2 && <Button type="text" aria-expanded={replaceVisible} aria-controls="document-find-replacement"
-          onClick={() => setReplaceOpen(open => !open)}>{replaceVisible ? '收起替换' : '替换'}</Button>}
-        <Button type="text" onClick={onClose} aria-label="关闭查找">关闭</Button>
-      </Space>
+      <div className="document-find-controls">
+        <div className="document-find-navigation">
+          <Button className="document-find-step" icon={<UpOutlined aria-hidden="true" />} disabled={!state.count}
+            aria-label="上一处" title="上一处（Shift+Enter）" onClick={() => onNext(-1)}><span className="document-find-step-label">上一处</span></Button>
+          <Button className="document-find-step" icon={<DownOutlined aria-hidden="true" />} disabled={!state.count}
+            aria-label="下一处" title="下一处（Enter）" onClick={() => onNext(1)}><span className="document-find-step-label">下一处</span></Button>
+          <Button type={state.caseSensitive ? 'primary' : 'default'} aria-pressed={state.caseSensitive} aria-label="区分大小写"
+            title="区分大小写" onClick={() => onQuery(state.query, !state.caseSensitive)}>Aa</Button>
+        </div>
+        <Space size={4} className="document-find-actions">
+          {permission === 2 && <Button type="text" aria-expanded={replaceVisible} aria-controls="document-find-replacement"
+            onClick={() => setReplaceOpen(open => !open)}>{replaceVisible ? '收起替换' : '替换'}</Button>}
+          <Button type="text" onClick={onClose} aria-label="关闭查找">关闭</Button>
+        </Space>
+      </div>
     </div>
     {permission === 2 && <div id="document-find-replacement" className="document-find-replacement" hidden={!replaceVisible}>
       {replaceVisible && <>
