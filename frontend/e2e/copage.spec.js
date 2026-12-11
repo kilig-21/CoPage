@@ -4372,6 +4372,63 @@ test('the online collaborator roster stays accessible and follows live membershi
   }
 })
 
+test('collaborator names stay inside the writing area at both line ends', async ({ page, browser, request }) => {
+  const nickname = '远端校对员拼版前请核对所有页面'
+  await login(page, await createAccount(request))
+  const documentId = await createDocument(page)
+  await append(page, '阅'.repeat(96))
+  const member = await createAccount(request, nickname)
+  await grantEditor(page, request, documentId, member.username)
+  const peerContext = await browser.newContext({ baseURL: new URL(page.url()).origin })
+  try {
+    const peer = await peerContext.newPage()
+    await login(peer, member)
+    await peer.goto(`/docs/${documentId}`)
+    await expect(saved(peer)).toHaveText('所有修改已保存')
+    const presence = page.getByRole('group', { name: '在线协作者' })
+    await expect(presence.getByLabel('查看在线协作者（2 位）')).toBeVisible()
+    const layer = page.locator('.remote-cursor-layer')
+    const label = layer.locator('.remote-cursor-label').filter({ hasText: nickname })
+    const caret = label.locator('..')
+    const html = page.locator('html')
+
+    for (const [width, height] of [[1280, 850], [320, 640]]) {
+      await page.setViewportSize({ width, height })
+      await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+      await peer.setViewportSize({ width, height })
+      await editor(peer).locator('p').first().click({ position: { x: 16, y: 10 } })
+      await peer.keyboard.press('Home')
+      await peer.keyboard.press('ArrowRight')
+      await expect(label).toHaveCSS('opacity', '1')
+      const writingArea = await layer.boundingBox()
+      const firstCaret = await caret.boundingBox()
+      expect((await label.boundingBox()).x).toBeCloseTo(firstCaret.x, 0)
+
+      await peer.keyboard.press('End')
+      await peer.keyboard.press('ArrowLeft')
+      await expect.poll(async () => (await caret.boundingBox()).x).toBeGreaterThan(writingArea.x + writingArea.width * 0.8)
+      await expect(label).toHaveCSS('opacity', '1')
+      const endCaret = await caret.boundingBox()
+      const endLabel = await label.boundingBox()
+      expect(endLabel.x + endLabel.width).toBeLessThanOrEqual(writingArea.x + writingArea.width)
+      expect(endLabel.x).toBeGreaterThanOrEqual(writingArea.x)
+      expect(endLabel.x + endLabel.width).toBeCloseTo(endCaret.x, 0)
+      await expect(html).toHaveJSProperty('scrollWidth', width)
+
+      await expect(label).toHaveCSS('opacity', '0')
+      await expect(caret).toBeVisible()
+      await expect(html).toHaveJSProperty('scrollWidth', width)
+    }
+
+    await peer.keyboard.press('End')
+    await peer.keyboard.insertText('同伴的校订')
+    await expect(editor(page)).toContainText('同伴的校订')
+    await expect(saved(peer)).toHaveText('所有修改已保存')
+  } finally {
+    await peerContext.close()
+  }
+})
+
 test('a collaborator can download held edits from the editor after a permission change', async ({ page, browser, request }) => {
   await login(page, await createAccount(request))
   const reader = await createAccount(request)

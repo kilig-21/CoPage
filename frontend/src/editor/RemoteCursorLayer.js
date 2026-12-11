@@ -1,4 +1,5 @@
 const LABEL_DWELL_MS = 2400
+const LABEL_MAX_WIDTH = 120
 
 /** Quill 编辑区内的远端光标覆盖层；不修改正文，也不参与 OT 版本。 */
 export default class RemoteCursorLayer {
@@ -40,7 +41,7 @@ export default class RemoteCursorLayer {
       entry.label.dataset.idle = 'false'
       entry.hideLabelTimer = setTimeout(() => { entry.label.dataset.idle = 'true' }, LABEL_DWELL_MS)
     }
-    this.renderOne(entry)
+    this.renderOne(entry, this.element.clientWidth)
   }
 
   transform(delta) {
@@ -51,13 +52,20 @@ export default class RemoteCursorLayer {
   }
 
   render() {
-    for (const entry of this.cursors.values()) this.renderOne(entry)
+    if (!this.cursors.size) return
+    const width = this.element.clientWidth
+    for (const entry of this.cursors.values()) this.renderOne(entry, width)
   }
 
-  renderOne(entry) {
+  renderOne(entry, width) {
     try {
       const index = Math.min(entry.index, Math.max(0, this.quill.getLength() - 1))
       const bounds = this.quill.getBounds(index)
+      const spaceBefore = Math.max(0, bounds.left)
+      const spaceAfter = Math.max(0, width - bounds.left)
+      const alignBefore = spaceAfter < LABEL_MAX_WIDTH && spaceBefore > spaceAfter
+      entry.label.dataset.align = alignBefore ? 'before' : 'after'
+      entry.label.style.maxInlineSize = `${Math.min(LABEL_MAX_WIDTH, alignBefore ? spaceBefore : spaceAfter)}px`
       entry.node.style.display = ''
       entry.node.style.transform = `translate(${bounds.left}px, ${bounds.top}px)`
       entry.node.style.height = `${Math.max(16, bounds.height || 0)}px`

@@ -6,6 +6,7 @@ class FakeElement {
   constructor() {
     this.children = []
     this.dataset = {}
+    this.clientWidth = 200
     this.style = { setProperty: (name, value) => { this.style[name] = value } }
   }
   appendChild(child) {
@@ -31,7 +32,13 @@ test('远端光标用纯文本名字绘制，跟随 Delta 位移并可隐藏/过
     const entry = layer.cursors.get('peer')
     assert.equal(entry.label.textContent, '<img src=x onerror=alert(1)>')
     assert.equal(entry.node.style.transform, 'translate(10px, 20px)')
+    assert.equal(entry.label.dataset.align, 'after')
     layer.transform({ transformPosition: (index) => index + 2 })
+    assert.equal(entry.node.style.transform, 'translate(30px, 20px)')
+    layer.element.clientWidth = 52
+    layer.render()
+    assert.equal(entry.label.dataset.align, 'before')
+    assert.equal(entry.label.style.maxInlineSize, '30px')
     assert.equal(entry.node.style.transform, 'translate(30px, 20px)')
     layer.expire(entry.seenAt + 60_001)
     assert.equal(layer.cursors.size, 0)
