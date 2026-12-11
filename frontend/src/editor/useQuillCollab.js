@@ -461,6 +461,7 @@ export default function useQuillCollab(docId) {
         abortImageUpload()
         flushComposition()
         composing = false
+        cursorLayer.setWriting(false)
         compositionBase = null
         compositionInbox.clear()
         connected = false
@@ -586,6 +587,7 @@ export default function useQuillCollab(docId) {
     const editCapacityGuard = createEditCapacityGuard(quill, showCapacityNotice, updateToolbar)
     const onTextChange = (delta, old, source) => {
       if (!editCapacityGuard.accept(delta, old, source)) { updateToolbar(); return }
+      if (source === 'user' && !composing) cursorLayer.noteLocalEdit()
       updateToolbar()
       linkEditor.transform(delta)
       if (pendingImage) {
@@ -611,6 +613,7 @@ export default function useQuillCollab(docId) {
     const onCompositionStart = () => {
       compositionBase = quill.getContents()
       composing = true
+      cursorLayer.setWriting(true)
       if (pendingImage) pendingImage.followCaret = false
       updateSaveStatus()
     }
@@ -635,6 +638,7 @@ export default function useQuillCollab(docId) {
       queueMicrotask(() => {
         if (!active) return
         flushComposition()
+        if (composing) cursorLayer.noteLocalEdit()
         composing = false
         compositionBase = null
         compositionInbox.drain()
@@ -659,6 +663,7 @@ export default function useQuillCollab(docId) {
       synced = false
       client.disconnect()
       composing = false
+      cursorLayer.setWriting(false)
       compositionBase = null
       compositionInbox.clear()
       updateEditable()

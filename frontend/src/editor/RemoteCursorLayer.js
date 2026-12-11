@@ -1,5 +1,6 @@
 const LABEL_DWELL_MS = 2400
 const LABEL_MAX_WIDTH = 120
+const WRITING_PAUSE_MS = 1000
 
 /** Quill 编辑区内的远端光标覆盖层；不修改正文，也不参与 OT 版本。 */
 export default class RemoteCursorLayer {
@@ -24,6 +25,7 @@ export default class RemoteCursorLayer {
       node.className = 'remote-cursor'
       const label = document.createElement('span')
       label.className = 'remote-cursor-label'
+      label.dataset.idle = 'true'
       node.appendChild(label)
       this.element.appendChild(node)
       entry = { node, label }
@@ -36,12 +38,29 @@ export default class RemoteCursorLayer {
     entry.node.style.setProperty('--cp-presence-color', cursor.color)
     entry.label.textContent = cursor.nickname
     // A keepalive refreshes expiry without bringing an idle name back over the text.
-    if (activity) {
+    if (activity && !this.element.dataset.writing) {
       clearTimeout(entry.hideLabelTimer)
       entry.label.dataset.idle = 'false'
       entry.hideLabelTimer = setTimeout(() => { entry.label.dataset.idle = 'true' }, LABEL_DWELL_MS)
     }
     this.renderOne(entry, this.element.clientWidth)
+  }
+
+  setWriting(writing) {
+    clearTimeout(this.writingTimer)
+    if (!writing) {
+      delete this.element.dataset.writing
+      return
+    }
+    if (this.element.dataset.writing) return
+    this.element.dataset.writing = 'true'
+    // A name hidden by local input needs fresh remote activity before it can reappear.
+    for (const { label } of this.cursors.values()) label.dataset.idle = 'true'
+  }
+
+  noteLocalEdit() {
+    this.setWriting(true)
+    this.writingTimer = setTimeout(() => this.setWriting(false), WRITING_PAUSE_MS)
   }
 
   transform(delta) {
@@ -93,6 +112,7 @@ export default class RemoteCursorLayer {
   }
 
   destroy() {
+    this.setWriting(false)
     this.clear()
     this.element.remove()
   }

@@ -4536,6 +4536,83 @@ test('the online collaborator roster stays accessible and follows live membershi
   }
 })
 
+test('local writing keeps collaborator names from covering the text', async ({ page, context, request }, testInfo) => {
+  await login(page, await createAccount(request, '主编'))
+  const member = await createAccount(request, '同伴编辑')
+  const wire = await context.newCDPSession(page)
+  const otherBrowser = await chromium.launch({ channel: testInfo.project.use.channel })
+  const paragraph = '校刊初稿请核对标题和时间。'
+  const label = page.locator('.remote-cursor-label').filter({ hasText: '同伴编辑' })
+  const caret = label.locator('..')
+  const presence = page.getByRole('group', { name: '在线协作者' }).getByLabel('查看在线协作者（2 位）')
+  try {
+    const peer = await otherBrowser.newPage({ baseURL: process.env.COPAGE_E2E_FRONTEND_ORIGIN })
+    await login(peer, member)
+    for (const [width, height] of [[1280, 850], [320, 640]]) {
+      await page.setViewportSize({ width, height })
+      await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+      await peer.setViewportSize({ width, height })
+      await page.goto('/home')
+      const id = await createDocument(page)
+      await append(page, paragraph)
+      await editor(page).press('End')
+      await page.keyboard.press('Enter')
+      await page.keyboard.insertText('根据会上记录补充。')
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await grantEditor(page, request, id, member.username)
+      await peer.goto(`/docs/${id}`)
+      await expect(saved(peer)).toHaveText('所有修改已保存')
+      await expect(presence).toBeVisible()
+      const layer = page.locator('.remote-cursor-layer')
+      await expect(layer).not.toHaveAttribute('data-writing', 'true')
+      await editor(peer).locator('p').nth(1).click({ position: { x: 8, y: 10 } })
+      await peer.keyboard.press('Home')
+      await peer.keyboard.press('ArrowRight')
+      await expect(label).toHaveCSS('opacity', '1')
+
+      await editor(page).press('Control+Home')
+      await page.keyboard.insertText('校对：')
+      const first = editor(page).locator('p').first()
+      await expect(first).toHaveText('校对：' + paragraph)
+      const paintedOverlap = await label.evaluate(element => {
+        const name = element.getBoundingClientRect()
+        const range = document.createRange()
+        range.selectNodeContents(document.querySelector('.ql-editor p'))
+        const opacity = Number(getComputedStyle(element).opacity)
+        return [...range.getClientRects()].reduce((overlap, text) => overlap + opacity *
+          Math.max(0, Math.min(name.right, text.right) - Math.max(name.left, text.left)) *
+          Math.max(0, Math.min(name.bottom, text.bottom) - Math.max(name.top, text.top)), 0)
+      })
+      await page.screenshot({ path: testInfo.outputPath(`typing-${width}.png`) })
+      expect(paintedOverlap).toBe(0)
+      await expect(caret).toBeVisible()
+      await expect(presence).toBeVisible()
+
+      await expect(layer).not.toHaveAttribute('data-writing', 'true')
+      await expect(label).toHaveCSS('opacity', '0')
+      await peer.keyboard.press('ArrowRight')
+      await expect(label).toHaveCSS('opacity', '1')
+      await editor(page).press('Control+Home')
+      await wire.send('Input.imeSetComposition', { text: 'bianji', selectionStart: 6, selectionEnd: 6 })
+      await expect(first).toHaveText('bianji校对：' + paragraph)
+      await expect(saved(page)).toHaveText('正在输入')
+      await expect(label).toHaveCSS('opacity', '0')
+      await expect(caret).toBeVisible()
+      await page.screenshot({ path: testInfo.outputPath(`composition-${width}.png`) })
+      await wire.send('Input.insertText', { text: '编者：' })
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await expect(editor(peer).locator('p').first()).toHaveText('编者：校对：' + paragraph)
+      await expect(layer).not.toHaveAttribute('data-writing', 'true')
+      await expect(label).toHaveCSS('opacity', '0')
+      await peer.keyboard.press('ArrowRight')
+      await expect(label).toHaveCSS('opacity', '1')
+      await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+    }
+  } finally {
+    await Promise.all([wire.detach(), otherBrowser.close()])
+  }
+})
+
 test('collaborator names stay inside the writing area at both line ends', async ({ page, browser, request }) => {
   const nickname = '远端校对员拼版前请核对所有页面'
   await login(page, await createAccount(request))
@@ -4560,6 +4637,7 @@ test('collaborator names stay inside the writing area at both line ends', async 
       await page.setViewportSize({ width, height })
       await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
       await peer.setViewportSize({ width, height })
+      await expect(layer).not.toHaveAttribute('data-writing', 'true')
       await editor(peer).locator('p').first().click({ position: { x: 16, y: 10 } })
       await peer.keyboard.press('Home')
       await peer.keyboard.press('ArrowRight')

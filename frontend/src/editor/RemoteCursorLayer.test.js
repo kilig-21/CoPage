@@ -86,3 +86,44 @@ test('姓名随光标活动显示，原位置保活和本地位移不会重新�
     globalThis.document = oldDocument
   }
 })
+
+test('本地组字和连续编辑收起姓名，停笔后只响应同伴的新位置', ({ mock }) => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  const oldDocument = globalThis.document
+  globalThis.document = { createElement: () => new FakeElement() }
+  try {
+    const container = new FakeElement()
+    const layer = new RemoteCursorLayer({ container, getLength: () => 10,
+      getBounds: index => ({ left: index * 10, top: 20, height: 18 }) })
+    const update = index => layer.update({ clientId: 'peer', index, visible: true,
+      color: '#2563eb', nickname: '校对员' })
+
+    update(1)
+    const entry = layer.cursors.get('peer')
+    layer.setWriting(true)
+    mock.timers.tick(5000)
+    update(2)
+    assert.equal(layer.element.dataset.writing, 'true')
+    assert.equal(entry.label.dataset.idle, 'true')
+    assert.equal(entry.node.style.transform, 'translate(20px, 20px)')
+
+    layer.noteLocalEdit()
+    mock.timers.tick(700)
+    layer.noteLocalEdit()
+    mock.timers.tick(999)
+    assert.equal(layer.element.dataset.writing, 'true')
+    mock.timers.tick(1)
+    assert.equal(layer.element.dataset.writing, undefined)
+    update(2)
+    assert.equal(entry.label.dataset.idle, 'true')
+    update(3)
+    assert.equal(entry.label.dataset.idle, 'false')
+
+    layer.noteLocalEdit()
+    layer.destroy()
+    assert.equal(layer.element.dataset.writing, undefined)
+    assert.equal(container.children.length, 0)
+  } finally {
+    globalThis.document = oldDocument
+  }
+})
