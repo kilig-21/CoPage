@@ -3724,6 +3724,18 @@ test('a shared chapter opens after login and permission checks and handles an ol
   const receiver = await browser.newContext({ viewport: { width: 320, height: 640 }, reducedMotion: 'reduce' })
   try {
     const guestPage = await receiver.newPage()
+    let syncHold = { arrived: Promise.withResolvers(), release: Promise.withResolvers() }
+    await guestPage.routeWebSocket('**/ws/collab', socket => {
+      const server = socket.connectToServer()
+      server.onMessage(async frame => {
+        if (syncHold && JSON.parse(frame).type === 'sync') {
+          const hold = syncHold
+          hold.arrived.resolve()
+          await hold.release.promise
+        }
+        socket.send(frame)
+      })
+    })
     await guestPage.goto(address)
     await guestPage.getByLabel('用户名').fill(guest.username)
     await guestPage.getByLabel('密码', { exact: true }).fill(guest.password)
@@ -3748,15 +3760,29 @@ test('a shared chapter opens after login and permission checks and handles an ol
     }
     for (const width of [320, 1280]) {
       await guestPage.setViewportSize({ width, height: width === 320 ? 640 : 850 })
-      if (width === 1280) await guestPage.reload()
+      if (width === 1280) {
+        syncHold = { arrived: Promise.withResolvers(), release: Promise.withResolvers() }
+        await guestPage.reload()
+      }
       const heading = guestPage.getByRole('heading', { name: chapter, exact: true })
       const checklist = guestPage.getByRole('link', { name: '收尾清单' })
+      const hold = syncHold
+      try {
+        await hold.arrived.promise
+        await expect(heading).toBeInViewport({ ratio: 1 })
+        await expect(heading).toBeFocused()
+        await expect(editor(guestPage)).toHaveAttribute('aria-readonly', 'true')
+        await guestPage.screenshot({ path: testInfo.outputPath(`shared-chapter-before-sync-${width}.png`) })
+        await guestPage.keyboard.press('Tab')
+        await expect(checklist).toBeFocused()
+        await expect(checklist).toBeInViewport({ ratio: 1 })
+      } finally {
+        syncHold = null
+        hold.release.resolve()
+      }
       await expect(saved(guestPage)).toHaveText('只读 · 内容已同步')
       await expect(heading).toBeInViewport({ ratio: 1 })
-      await expect(heading).toBeFocused()
       await expect(editor(guestPage)).toHaveAttribute('aria-readonly', 'true')
-      await guestPage.screenshot({ path: testInfo.outputPath(`shared-chapter-heading-${width}.png`) })
-      await guestPage.keyboard.press('Tab')
       await expect(checklist).toBeFocused()
       await expect(checklist).toBeInViewport({ ratio: 1 })
       await expect(checklist).toHaveCSS('outline-width', '2px')
@@ -3780,16 +3806,29 @@ test('a shared chapter opens after login and permission checks and handles an ol
         await route.continue()
       }, { times: 1 })
       const titleControl = guestPage.locator('.editor-title-reveal')
+      const openingHeading = guestPage.getByRole('heading', { name: '活动目标', exact: true })
+      const readerSync = { arrived: Promise.withResolvers(), release: Promise.withResolvers() }
+      syncHold = readerSync
       try {
         await guestPage.reload()
         await expect(guestPage.getByText('正在读取正文…')).toBeVisible()
         await guestPage.getByRole('button', { name: '返回文档列表' }).press('Tab')
         await expect(titleControl).toBeFocused()
+        heldRead.resolve()
+        await readerSync.arrived.promise
+        await expect(guestPage.getByText(`已定位到章节：${chapter}`)).toHaveCount(1)
+        await expect(heading).toBeInViewport({ ratio: 1 })
+        await expect(titleControl).toBeFocused()
+        await guestPage.mouse.move(width / 2, 300)
+        await guestPage.mouse.wheel(0, -(await guestPage.evaluate(() => window.scrollY)))
+        await expect(openingHeading).toBeInViewport({ ratio: 1 })
       } finally {
         heldRead.resolve()
+        syncHold = null
+        readerSync.release.resolve()
       }
-      await expect(guestPage.getByText(`已定位到章节：${chapter}`)).toHaveCount(1)
-      await expect(heading).toBeInViewport({ ratio: 1 })
+      await expect(saved(guestPage)).toHaveText('只读 · 内容已同步')
+      await expect(openingHeading).toBeInViewport({ ratio: 1 })
       await expect(titleControl).toBeFocused()
     }
 
@@ -3800,8 +3839,19 @@ test('a shared chapter opens after login and permission checks and handles an ol
     await page.keyboard.insertText('成果交接')
     await expect(page.getByRole('heading', { name: '成果交接', exact: true })).toBeVisible()
     await expect(saved(page)).toHaveText('所有修改已保存')
-    await guestPage.reload()
-    await expect(guestPage.getByText('找不到原章节，已打开文档')).toBeVisible()
+    const staleSync = { arrived: Promise.withResolvers(), release: Promise.withResolvers() }
+    syncHold = staleSync
+    const missing = guestPage.getByText('找不到原章节，已打开文档')
+    try {
+      await guestPage.reload()
+      await staleSync.arrived.promise
+      await expect(guestPage.getByRole('heading', { name: '成果交接', exact: true })).toBeVisible()
+      await expect(missing).toHaveCount(0)
+    } finally {
+      syncHold = null
+      staleSync.release.resolve()
+    }
+    await expect(missing).toBeVisible()
     await expect(guestPage.getByRole('heading', { name: '活动目标', exact: true })).toBeInViewport()
   } finally {
     await receiver.close()

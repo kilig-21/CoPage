@@ -124,6 +124,8 @@ export default function Editor() {
     if (showFind) revealDocumentMatch()
   }, [showFind, findFocusEpoch, revealDocumentMatch])
   const isConnected = connection === '已连接'
+  const loadFailed = connection === '加载失败'
+  const canLocateSharedSection = isConnected || (permission === 1 && connection !== '加载中' && !loadFailed)
   const rememberReadingPosition = useWorkbenchReadingPosition({
     enabled: location.state?.resumeDocumentReading === docId && !location.hash && !passageQuery,
     ready: isConnected && permission > 0 && !recoveryDraft &&
@@ -132,29 +134,36 @@ export default function Editor() {
     editorHostRef, visibleTextTop, getSavedRevision,
   })
   useEffect(() => {
-    if (!sectionKey || handledSection.current === location.key || !isConnected || permission <= 0 || recoveryDraft) return undefined
+    if (!sectionKey || !canLocateSharedSection || permission <= 0 || recoveryDraft) return undefined
+    const previous = handledSection.current?.locationKey === location.key ? handledSection.current : null
+    if (previous && (previous.synced || !isConnected)) return undefined
     let active = true
     async function locate() {
       const target = await findSectionHeading(getHeadings(), sectionKey).catch(() => null)
       if (!active || !pageSession.current()) return
-      handledSection.current = location.key
       const current = target && uniqueSectionHeadings(getHeadings()).find(heading =>
         heading.element === target.element && heading.label === target.label)
-      const label = current && scrollHeadingIntoView(current.element) ? current.label : ''
-      const activeElement = document.activeElement
-      if (label && permission === 1 && (activeElement === document.body || activeElement === documentMain.current)) {
-        focusReadingHeading(current.element)
+      if (!current && !isConnected) return
+
+      let label = current?.label ?? ''
+      // After an early arrival, recheck the synchronized document without moving the reader again.
+      if (current && !previous) {
+        if (!scrollHeadingIntoView(current.element)) label = ''
+        const activeElement = document.activeElement
+        if (label && permission === 1 && (activeElement === document.body || activeElement === documentMain.current)) {
+          focusReadingHeading(current.element)
+        }
       }
+      handledSection.current = { locationKey: location.key, synced: isConnected }
       setSectionResult({ locationKey: location.key, label })
     }
     locate()
     return () => { active = false }
-  }, [getHeadings, isConnected, location.key, pageSession, permission, recoveryDraft, scrollHeadingIntoView, sectionKey])
+  }, [canLocateSharedSection, getHeadings, isConnected, location.key, pageSession, permission, recoveryDraft, scrollHeadingIntoView, sectionKey])
   const visibleSectionResult = permission > 0 && sectionResult?.locationKey === location.key ? sectionResult : null
   const connectionText = browserOffline && ['正在连接', '正在重连', '同步中', '正在恢复编辑'].includes(connection)
     ? '已离线' : connection
   const visibleSaveStatus = permission === 1 ? '只读 · ' + saveStatus : saveStatus
-  const loadFailed = connection === '加载失败'
   const awaitingDocument = permission === 0 && ['未连接', '加载中'].includes(connection)
   const writingFocusRequested = navigationType === 'PUSH' && location.state?.focusNewDocument === docId
   useEffect(() => {
