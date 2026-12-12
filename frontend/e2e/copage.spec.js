@@ -1123,6 +1123,65 @@ test('document creation replaces its failure toast and dismisses it on success',
   await expect(saved(page)).toHaveText('所有修改已保存')
 })
 
+test('renaming a document from filtered results leaves a direct way to open the confirmed document', async ({ page, request }, testInfo) => {
+  await login(page, await createAccount(request))
+  const filter = page.getByRole('textbox', { name: '按文档标题筛选' })
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/home')
+    const id = await createDocument(page)
+    const previousTitle = `校刊草稿 ${width}`
+    const nextTitle = `正式交接稿 ${width}`
+    await rename(page, previousTitle)
+    await page.goto('/docs?scope=owned')
+    await filter.fill(previousTitle)
+    await filter.press('Enter')
+    const list = page.getByRole('region', { name: '文档列表' })
+    await expect(list.getByRole('link', { name: previousTitle, exact: true })).toBeVisible()
+    const actions = list.getByRole('button', { name: `更多操作：${previousTitle}` })
+    const editTitle = page.getByRole('menuitem', { name: '重命名', exact: true })
+    await actions.press('Enter')
+    await editTitle.press('Enter')
+    const result = page.getByRole('region', { name: '重命名结果' })
+    const open = result.getByRole('link', { name: '打开文档' })
+    const dialog = page.getByRole('dialog', { name: '重命名文档' })
+    const input = dialog.getByRole('textbox', { name: '文档标题' })
+    await expect(input).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(actions).toBeFocused()
+    await expect(result).toBeHidden()
+    await actions.press('Enter')
+    await editTitle.press('Enter')
+    await input.fill(nextTitle)
+    await input.press('Enter')
+    await expect(dialog).toBeHidden()
+    await expect(list.getByText('没有匹配的标题，试试其他关键词')).toBeVisible()
+    await expect(filter).toHaveValue(previousTitle)
+    await expect(result).toHaveText(new RegExp(`已重命名为 ${nextTitle}`))
+    await expect(open).toBeFocused()
+    await expect(open).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+    const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+    const savedTitle = await request.get(`${backend}/api/doc/${id}/metadata`, { headers: { Authorization: `Bearer ${token}` } })
+    expect((await savedTitle.json()).data.title).toBe(nextTitle)
+    await page.screenshot({ path: testInfo.outputPath(`rename-filtered-${width}.png`) })
+    if (width === 320) {
+      await page.route(url => url.pathname === '/api/doc/list' && url.searchParams.get('keyword') === previousTitle,
+        route => route.fulfill({ status: 503, json: { code: 503, message: '文档列表暂时不可用' } }), { times: 1 })
+      await page.getByRole('button', { name: '刷新文档列表' }).press('Enter')
+      await expect(list.getByRole('button', { name: '重试文档列表' })).toBeVisible()
+      await expect(result).toContainText(nextTitle)
+    }
+    await open.press('Enter')
+    await expect(page).toHaveURL(new RegExp(`/docs/${id}\\?`))
+    await expect(title(page)).toHaveText(nextTitle)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await page.getByRole('button', { name: '返回文档列表' }).press('Enter')
+    await expect(filter).toHaveValue(previousTitle)
+  }
+})
+
 test('only unresolved document creations enter the recovery panel', async ({ page, request }, testInfo) => {
   const endpoint = `${backend}/api/doc`
   await page.emulateMedia({ reducedMotion: 'reduce' })

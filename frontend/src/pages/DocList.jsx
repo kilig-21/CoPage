@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRightOutlined, CloseCircleOutlined, DeleteOutlined, FileTextOutlined, MoreOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowRightOutlined, CheckCircleOutlined, CloseCircleOutlined, CloseOutlined, DeleteOutlined, FileTextOutlined, MoreOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Alert, App, Button, Card, Dropdown, Input, Layout, List, Modal, Pagination, Tag, Tooltip } from 'antd'
 import ListEmptyState from '../components/ListEmptyState'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -66,6 +66,7 @@ export default function DocList() {
   const [refresh, setRefresh] = useState(0)
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState(null)
+  const [renameResult, setRenameResult] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [importing, setImporting] = useState(false)
   const [activeImportKey, setActiveImportKey] = useState(null)
@@ -74,6 +75,9 @@ export default function DocList() {
   const [loadedFrom, setLoadedFrom] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const rowMenuTriggers = useRef(new Map())
+  const renameOrigin = useRef(null)
+  const renameFeedback = useRef(null)
+  const openRenamedDocument = useRef(null)
   const deleteOrigin = useRef(null)
   const cancelDelete = useRef(null)
   const deleteFeedback = useRef(null)
@@ -100,6 +104,41 @@ export default function DocList() {
     filterField.current?.focus()
   }
 
+  function startRename(doc) {
+    renameOrigin.current = rowMenuTriggers.current.get(doc.id)
+    setRenameResult(null)
+    setEditing(doc)
+  }
+
+  function closeRename() {
+    setEditing(null)
+    const origin = renameOrigin.current
+    renameOrigin.current = null
+    if (!origin) return
+    requestAnimationFrame(() => {
+      if (origin.isConnected) origin.focus({ preventScroll: true })
+      else focusWorkspaceRegion(listRegion.current)
+    })
+  }
+
+  function confirmRename(data) {
+    renameOrigin.current = null
+    setRenameResult(data)
+    setRefresh(value => value + 1)
+  }
+
+  useLayoutEffect(() => {
+    const feedback = renameFeedback.current
+    const link = openRenamedDocument.current
+    if (!renameResult || !feedback || !link) return
+    const { top, bottom } = feedback.getBoundingClientRect()
+    const headerBottom = document.querySelector('.workspace-header')?.getBoundingClientRect().bottom ?? 0
+    if (top < headerBottom + 4 || bottom > window.innerHeight - 4) focusWorkspaceRegion(link, feedback)
+    else link.focus({ preventScroll: true })
+  }, [renameResult])
+
+  useEffect(() => { setRenameResult(null) }, [keyword, scope])
+
   function onDeleteDialogChange(open) {
     if (open) {
       focusDialogControl(cancelDelete.current)
@@ -122,7 +161,8 @@ export default function DocList() {
   }
 
   useEffect(() => {
-    setCopying(null); setImporting(false); setSavingTemplate(null); setDeleteTarget(null)
+    setCopying(null); setImporting(false); setSavingTemplate(null); setDeleteTarget(null); setEditing(null)
+    renameOrigin.current = null
   }, [location.key])
 
   useEffect(() => {
@@ -178,6 +218,16 @@ export default function DocList() {
         </div>}
         {templatePendingName && <Alert type="warning" showIcon message="模板保存结果未确认，请先核对我的模板，再决定是否重试。"
           action={<Button onClick={() => navigate('/templates?' + new URLSearchParams({ source: 'personal', keyword: templatePendingName }).toString())}>核对我的模板</Button>} />}
+        {renameResult && <section ref={renameFeedback} className="document-rename-feedback" aria-label="重命名结果">
+          <div id="renamed-document-title" className="document-rename-message" role="status">
+            <CheckCircleOutlined aria-hidden="true" />
+            <span>已重命名为 <strong>{renameResult.title}</strong></span>
+          </div>
+          <Link ref={openRenamedDocument} className="document-rename-open" to={documentHref(renameResult.id, sourcePath)}
+            state={documentState} aria-describedby="renamed-document-title">打开文档</Link>
+          <Button type="text" className="document-rename-dismiss" aria-label="关闭重命名提示" icon={<CloseOutlined aria-hidden="true" />}
+            onClick={() => { setRenameResult(null); focusWorkspaceRegion(listRegion.current) }} />
+        </section>}
         <div ref={deleteFeedback} tabIndex={-1} className="document-delete-feedback">
           <DocumentLifecycleFeedback lifecycle={deletion} returnTo={sourcePath} />
         </div>
@@ -195,7 +245,7 @@ export default function DocList() {
                 <Dropdown key="more" trigger={['click']} autoFocus menu={{ items: [
                   { key: 'copy', label: '创建副本', onClick: () => setCopying(doc) },
                   { key: 'template', label: '保存为模板', disabled: Boolean(templatePendingName), onClick: () => setSavingTemplate(doc) },
-                  ...(doc.permission === 2 ? [{ key: 'rename', label: '重命名', onClick: () => setEditing(doc) }] : []),
+                  ...(doc.permission === 2 ? [{ key: 'rename', label: '重命名', onClick: () => startRename(doc) }] : []),
                   ...(doc.isOwner ? [
                     { key: 'members', label: '协作者管理', onClick: () => setManaging(doc) },
                     { type: 'divider' },
@@ -247,8 +297,7 @@ export default function DocList() {
       {importing && <ImportModal scopeKey={location.key} expectedIdentity={creationIdentity} onActiveCreationChange={setActiveImportKey}
         onClose={() => setImporting(false)} onCreated={id => navigate(documentHref(id, sourcePath))}
         onReview={title => { setImporting(false); setSearchParams({ scope: 'owned', ...(title ? { keyword: title } : {}) }); setRefresh(value => value + 1) }} />}
-      {editing && <RenameModal doc={editing} onClose={() => setEditing(null)}
-        onSaved={() => setRefresh(value => value + 1)} />}
+      {editing && <RenameModal doc={editing} onClose={closeRename} onSaved={confirmRename} />}
     </Layout>
   )
 }

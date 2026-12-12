@@ -51,8 +51,7 @@ export default function RenameModal({ doc, onClose, onSaved, selectInitialTitle 
       const submittedTitle = title.trim()
       const reply = await request.put('/doc/' + doc.id, { title: submittedTitle, expectedTitle: expectedTitle.current }, { signal: controller.signal })
       if (controller.signal.aborted) return
-      parseDocumentRenameReply(reply, doc.id, submittedTitle)
-      onSaved()
+      onSaved(parseDocumentRenameReply(reply, doc.id, submittedTitle))
       onClose()
     } catch (failure) {
       if (!controller.signal.aborted) {
@@ -90,7 +89,7 @@ export default function RenameModal({ doc, onClose, onSaved, selectInitialTitle 
   }
 
   return <Modal open className="document-rename-modal" title="重命名文档" onOk={save} onCancel={onClose} confirmLoading={saving}
-    transitionName="" maskTransitionName="" afterOpenChange={focusTitle}
+    transitionName="" maskTransitionName="" afterOpenChange={focusTitle} focusTriggerAfterClose={false}
     okButtonProps={{ disabled: unconfirmed || checking }} closable={!saving} maskClosable={!pendingAction} keyboard={!saving}
     cancelButtonProps={{ disabled: saving }}>
     {error && <Alert type={checking ? 'info' : 'error'} showIcon message={checking ? '核对期间可继续编辑草稿。' : error}
