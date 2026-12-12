@@ -3,6 +3,29 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 const readingPositions = new Map()
 const MAX_POSITIONS = 24
 const READING_GAP = 10
+const READING_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' '])
+
+function keepCurrentReadingPosition(cancelRestore) {
+  function onWheel(event) {
+    if (event.deltaY && !event.ctrlKey && !event.defaultPrevented) cancelRestore()
+  }
+  function onKeyDown(event) {
+    if (event.defaultPrevented || event.isComposing || event.altKey || !READING_KEYS.has(event.key)) return
+    const target = event.target instanceof Element ? event.target : null
+    if (target?.closest('input, textarea, select, [role="combobox"]')) return
+    if (event.key === ' ' && target?.closest('button, a[href], summary')) return
+    cancelRestore()
+  }
+  // Scroll events also fire when the browser lays out the newly loaded document.
+  window.addEventListener('wheel', onWheel, { passive: true })
+  window.addEventListener('touchmove', cancelRestore, { passive: true })
+  window.addEventListener('keydown', onKeyDown)
+  return () => {
+    window.removeEventListener('wheel', onWheel)
+    window.removeEventListener('touchmove', cancelRestore)
+    window.removeEventListener('keydown', onKeyDown)
+  }
+}
 
 function firstReadableBlock(blocks, readingTop) {
   let low = 0
@@ -17,17 +40,23 @@ function firstReadableBlock(blocks, readingTop) {
 
 export default function useWorkbenchReadingPosition({ enabled, ready, docId, routeKey, returnPath,
   session, editorHostRef, visibleTextTop, getSavedRevision }) {
-  const restoredRoute = useRef(null)
+  const handledRoute = useRef(null)
   const identity = session.identity
   const key = enabled && identity ? JSON.stringify([identity.service, identity.account, docId]) : null
 
   useLayoutEffect(() => {
-    if (!key || !ready || restoredRoute.current === routeKey || !session.current()) return
-    const revision = getSavedRevision()
-    if (revision === undefined) return
-    restoredRoute.current = routeKey
+    if (!key || handledRoute.current === routeKey || !session.current()) return
     const position = readingPositions.get(key)
-    if (!position || position.revision !== revision) return
+    if (!position) return
+    const revision = ready ? getSavedRevision() : undefined
+    if (revision === undefined) {
+      return keepCurrentReadingPosition(() => {
+        handledRoute.current = routeKey
+        readingPositions.delete(key)
+      })
+    }
+    handledRoute.current = routeKey
+    if (position.revision !== revision) return
     const block = editorHostRef.current?.querySelector('.ql-editor')?.children[position.index]
     if (!block) return
     // Once the block is near the top, the sticky controls report their scrolled height.

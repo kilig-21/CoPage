@@ -668,7 +668,7 @@ test('workbench distinguishes same-title recent documents and returns to the cho
   }
 })
 
-test('reopening recent work from the workbench resumes the reading position for the saved revision', async ({ page, request }) => {
+test('reopening recent work from the workbench respects the saved revision and active reading', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const id = await createDocument(page)
   const title = '校刊编务交接长稿'
@@ -683,6 +683,31 @@ test('reopening recent work from the workbench resumes the reading position for 
     .getByRole('link', { name: title, exact: true })
   const back = page.getByRole('button', { name: '返回工作台' })
   const middle = editor(page).getByText(paragraphs[23], { exact: true })
+  const earlier = editor(page).getByText(paragraphs[10], { exact: true })
+  let pendingSync
+  await page.routeWebSocket('**/ws/collab', socket => {
+    const server = socket.connectToServer()
+    server.onMessage(async frame => {
+      if (pendingSync && JSON.parse(frame).type === 'sync') {
+        const hold = pendingSync
+        hold.arrived.resolve()
+        await hold.release.promise
+      }
+      socket.send(frame)
+    })
+  })
+  async function whileSyncIsPending(read) {
+    const hold = { arrived: Promise.withResolvers(), release: Promise.withResolvers() }
+    pendingSync = hold
+    try {
+      await recent.press('Enter')
+      await hold.arrived.promise
+      return await read()
+    } finally {
+      pendingSync = null
+      hold.release.resolve()
+    }
+  }
   await page.goto('/home')
   for (const [width, height] of [[1280, 850], [320, 640]]) {
     await page.setViewportSize({ width, height })
@@ -702,7 +727,37 @@ test('reopening recent work from the workbench resumes the reading position for 
     await expect(middle).toBeInViewport({ ratio: 1 })
     await back.press('Enter')
     await expect(recent).toBeFocused()
+
+    const positionDuringSync = await whileSyncIsPending(async () => {
+      await expect(earlier).toBeVisible()
+      await page.mouse.move(width / 2, height / 2)
+      await page.mouse.wheel(0, (await earlier.boundingBox()).y - 265)
+      await expect.poll(async () => (await earlier.boundingBox()).y).toBeLessThan(273)
+      await expect(earlier).toBeInViewport({ ratio: 1 })
+      return (await earlier.boundingBox()).y
+    })
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await expect(earlier).toBeInViewport({ ratio: 1 })
+    await expect.poll(async () => Math.abs((await earlier.boundingBox()).y - positionDuringSync)).toBeLessThanOrEqual(16)
+    await back.press('Enter')
+    await expect(recent).toBeFocused()
+    await recent.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await expect(earlier).toBeInViewport({ ratio: 1 })
+    await back.press('Enter')
+    await expect(recent).toBeFocused()
   }
+
+  const last = editor(page).getByText(paragraphs.at(-1), { exact: true })
+  await whileSyncIsPending(async () => {
+    await expect(last).toBeVisible()
+    await page.keyboard.press('Control+End')
+    await expect(last).toBeInViewport({ ratio: 1 })
+  })
+  await expect(saved(page)).toHaveText('所有修改已保存')
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await back.press('Enter')
+  await expect(recent).toBeFocused()
 
   const peer = await page.context().newPage()
   try {
