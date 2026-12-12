@@ -1,9 +1,10 @@
 import { isCollabServerMessage } from './protocol.js'
 
-const connectionLabels = { ready: '已连接', syncing: '正在恢复编辑', offline: '正在重连' }
+const connectionLabels = { ready: '已连接', syncing: '同步中', offline: '正在重连' }
 
 export function collabConnectionLabel(state, hasUnconfirmedChanges) {
   if (state === 'blocked') return hasUnconfirmedChanges ? '本地内容已保留' : '已暂停'
+  if (state === 'syncing' && hasUnconfirmedChanges) return '正在恢复编辑'
   return Object.hasOwn(connectionLabels, state) ? connectionLabels[state] : '协同状态待确认'
 }
 

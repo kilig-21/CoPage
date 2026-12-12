@@ -224,6 +224,33 @@ test('a denied shared document shows the active account and opens after permissi
   const readerContext = await browser.newContext({ baseURL: new URL(page.url()).origin })
   try {
     const peer = await readerContext.newPage()
+    const connection = peer.locator('.editor-save-state .ant-tag')
+    let syncHold
+    await peer.routeWebSocket('**/ws/collab', socket => {
+      const server = socket.connectToServer()
+      server.onMessage(async frame => {
+        if (syncHold && JSON.parse(frame).type === 'sync') {
+          const hold = syncHold
+          hold.arrived.resolve()
+          await hold.release.promise
+        }
+        socket.send(frame)
+      })
+    })
+    async function verifyReadOnlySync(trigger) {
+      const hold = { arrived: Promise.withResolvers(), release: Promise.withResolvers() }
+      syncHold = hold
+      try {
+        await trigger()
+        await hold.arrived.promise
+        await expect(saved(peer)).toHaveText('只读 · 等待同步')
+        await expect(editor(peer)).toHaveAttribute('aria-readonly', 'true')
+        await expect(connection).toHaveText('同步中')
+      } finally {
+        syncHold = null
+        hold.release.resolve()
+      }
+    }
     await login(peer, reader)
     const token = await page.evaluate(() => localStorage.getItem('collab-token'))
     for (const width of [1280, 320]) {
@@ -242,18 +269,18 @@ test('a denied shared document shows the active account and opens after permissi
         headers: { Authorization: `Bearer ${token}` }, data: { username: reader.username, permission: 1 },
       })
       expect((await grant.json()).code).toBe(0)
-      await retry.press('Enter')
+      await verifyReadOnlySync(() => retry.press('Enter'))
       await expect(recovery).toBeHidden()
       await expect(editor(peer)).toHaveText('Shared document content')
       await expect(editor(peer)).toHaveAttribute('aria-readonly', 'true')
       await expect(saved(peer)).toHaveText('只读 · 内容已同步')
       await readerContext.setOffline(true)
       await expect(saved(peer)).toHaveText('只读 · 等待同步')
-      await expect(peer.locator('.editor-save-state .ant-tag')).toHaveText('已离线')
+      await expect(connection).toHaveText('已离线')
       await expect(peer.locator('.editor-save-copy')).toHaveText('只读 · 等待同步')
       await expect(editor(peer)).toHaveAttribute('aria-readonly', 'true')
       await expect(editor(peer)).toHaveAttribute('aria-placeholder', '正文当前只读')
-      await readerContext.setOffline(false)
+      await verifyReadOnlySync(() => readerContext.setOffline(false))
       await expect(saved(peer)).toHaveText('只读 · 内容已同步')
       const openFind = peer.getByRole('button', { name: '文档内查找', exact: true })
       await openFind.press('Enter')
@@ -4309,6 +4336,7 @@ test('two accounts converge and recover a draft after losing the connection', as
     const join = await firstJoin.promise
     expect(join.reuseSnapshot).toBe(true)
     expect(join.lastRevision).toBeGreaterThan(0)
+    await expect(peer.locator('.editor-save-state .ant-tag')).toHaveText('同步中')
     await append(page, 'Join edit ')
     heldJoin.resolve()
     const sync = await firstSync.promise
@@ -4342,6 +4370,17 @@ test('two accounts converge and recover a draft after losing the connection', as
 
     const recovered = await context.newPage()
     await recovered.setViewportSize({ width: 320, height: 850 })
+    const recoverySync = { arrived: Promise.withResolvers(), release: Promise.withResolvers() }
+    await recovered.routeWebSocket('**/ws/collab', socket => {
+      const server = socket.connectToServer()
+      server.onMessage(async frame => {
+        if (JSON.parse(frame).type === 'sync') {
+          recoverySync.arrived.resolve()
+          await recoverySync.release.promise
+        }
+        socket.send(frame)
+      })
+    })
     await recovered.goto('/home')
     const draftReminder = recovered.getByRole('region', { name: '本地草稿提醒' })
     const openDrafts = draftReminder.getByRole('button', { name: '查看本地草稿' })
@@ -4359,7 +4398,14 @@ test('two accounts converge and recover a draft after losing the connection', as
     await expect(confirmation.getByRole('button', { name: '保留草稿' })).toBeFocused()
     await recovered.keyboard.press('Escape')
     await expect(discard).toBeFocused()
-    await choice.getByRole('button', { name: '恢复草稿并同步' }).click()
+    try {
+      await choice.getByRole('button', { name: '恢复草稿并同步' }).click()
+      await recoverySync.arrived.promise
+      await expect(recovered.locator('.editor-save-state .ant-tag')).toHaveText('正在恢复编辑')
+      await expect(saved(recovered)).toHaveText('有修改尚未同步')
+    } finally {
+      recoverySync.release.resolve()
+    }
     await expect(saved(recovered)).toHaveText('所有修改已保存')
     const expected = 'Owner draft Join edit Owner edit Member edit Recovered edit'
     await expect(editor(recovered)).toHaveText(expected)

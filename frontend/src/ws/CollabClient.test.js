@@ -5,6 +5,8 @@ import CollabClient, { collabConnectionLabel } from './CollabClient.js'
 
 test('协同状态在已知和扩展值下都显示中文标签', () => {
   assert.equal(collabConnectionLabel('ready'), '已连接')
+  assert.equal(collabConnectionLabel('syncing', false), '同步中')
+  assert.equal(collabConnectionLabel('syncing', true), '正在恢复编辑')
   assert.equal(collabConnectionLabel('blocked', true), '本地内容已保留')
   assert.equal(collabConnectionLabel('blocked', false), '已暂停')
   for (const unknown of ['revalidating', 'constructor', null, undefined]) {
