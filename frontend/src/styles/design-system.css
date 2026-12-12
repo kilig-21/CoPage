@@ -197,12 +197,23 @@ body .ant-list .ant-list-empty-text { color: var(--cp-muted); }
 .doc-list-card .ant-list-item { padding-block: 22px; }
 .doc-list-card .ant-list-item-meta-title a { color: var(--cp-ink); font-weight: 600; }
 .doc-list-card .ant-list-item-meta-title a:hover { color: var(--cp-accent); }
+.cp-list-title { display: block; min-width: 0; position: relative; }
+.cp-list-title-full { display: block; }
+.cp-list-title-ending { display: none; }
 @media (max-width: 640px) {
-  .workbench .cp-recent-document-text > strong,
-  .document-library .doc-list-card .ant-list-item-meta-title a > span:first-child {
+  .cp-list-title-full {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
-    min-width: 0; overflow: hidden;
+    overflow: hidden;
   }
+  /* Keep the original first line and accessible name. Only replace the clipped second line. */
+  .cp-list-title-full.is-clipped { clip-path: inset(0 0 50%); }
+  .cp-list-title-ending {
+    display: block; position: absolute; inset: 50% 0 auto; pointer-events: none;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    direction: rtl; text-align: left;
+  }
+  /* The container puts the ellipsis on the left. Keep version numbers and punctuation in reading order. */
+  .cp-list-title-ending::before { content: attr(data-title); direction: ltr; unicode-bidi: isolate; }
 }
 .trash-list-card .ant-pagination { display: flex; flex-wrap: wrap; row-gap: 8px; }
 .trash-list-card .ant-list-item-meta { min-width: 0; }

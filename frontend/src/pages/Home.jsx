@@ -12,6 +12,7 @@ import WorkspaceOverview from '../components/WorkspaceOverview'
 import WorkspaceHeader from '../components/WorkspaceHeader'
 import DocumentLifecycleFeedback from '../components/DocumentLifecycleFeedback'
 import DocumentUpdatedAt from '../components/DocumentUpdatedAt'
+import DocumentListTitle from '../components/DocumentListTitle'
 import PendingDocumentCreations from '../components/PendingDocumentCreations'
 import useBlankDocumentCreation from '../api/useBlankDocumentCreation'
 import useDocumentLifecycle from '../api/useDocumentLifecycle'
@@ -200,7 +201,7 @@ export default function Home() {
                     {!featured && <FileTextOutlined className="cp-recent-document-icon" aria-hidden="true" />}
                     <span className="cp-recent-document-text">
                       {featured && <span className="cp-recent-resume">{doc.isOwner || doc.permission === 2 ? '继续编辑' : '继续阅读'}</span>}
-                      <strong id={titleId}>{doc.title}</strong>
+                      <strong id={titleId}><DocumentListTitle title={doc.title} /></strong>
                       <span id={metaId} className="cp-recent-document-meta">
                         <span>{doc.isOwner ? '我创建的' : doc.permission === 2 ? '可编辑' : '只读'}</span>
                         {titleCounts.get(doc.title) > 1 && <span className="cp-recent-document-id">文档 #{doc.id}</span>}

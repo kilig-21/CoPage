@@ -12,6 +12,7 @@ import { requestFailureMessage } from '../api/requestError'
 import useDocumentLifecycle from '../api/useDocumentLifecycle'
 import DocumentLifecycleFeedback from '../components/DocumentLifecycleFeedback'
 import DocumentUpdatedAt from '../components/DocumentUpdatedAt'
+import DocumentListTitle from '../components/DocumentListTitle'
 import WorkspaceHeader from '../components/WorkspaceHeader'
 import WorkspacePageHeading from '../components/WorkspacePageHeading'
 import WorkspaceSegments from '../components/WorkspaceSegments'
@@ -263,7 +264,7 @@ export default function DocList() {
               ]}>
                 <List.Item.Meta avatar={<FileTextOutlined className="doc-icon" aria-hidden="true" />}
                   title={<Link to={documentHref(doc.id, sourcePath)} state={documentState} data-document-id={doc.id} aria-describedby={contextId}>
-                    <span>{doc.title}</span><ArrowRightOutlined aria-hidden="true" /></Link>}
+                    <DocumentListTitle title={doc.title} /><ArrowRightOutlined aria-hidden="true" /></Link>}
                   description={<div id={contextId} className="doc-list-metadata"><Tag>{doc.isOwner ? '我创建的' : doc.permission === 2 ? '可编辑' : '只读'}</Tag>
                     <span className="doc-list-document-id">文档 #{doc.id}</span>
                     {!doc.isOwner && <span>{typeof doc.ownerName === 'string' && doc.ownerName.trim() ? doc.ownerName

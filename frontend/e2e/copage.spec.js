@@ -695,6 +695,51 @@ test('workbench distinguishes same-title recent documents and returns to the cho
   }
 })
 
+test('long document titles keep their version endings in both narrow lists', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const prefix = '校园阅读节｜图书馆与学生社团联合策划的春季校园阅读推广周活动执行方案及现场分工安排｜'
+  const documents = new Map()
+  for (const title of ['现场清单', prefix + '主持人版', prefix + '摄影组版']) {
+    const response = await request.post(`${backend}/api/doc`, {
+      headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() }, data: { title },
+    })
+    const result = await response.json()
+    expect(result.code).toBe(0)
+    documents.set(title, result.data.id)
+  }
+  for (const path of ['/home', '/docs']) {
+    await page.goto(path)
+    const target = page.getByRole('link', { name: prefix + '主持人版', exact: true })
+    for (const width of [1280, 320, 1280, 320]) {
+      await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+      for (const [title, id] of documents) {
+        const link = page.getByRole('link', { name: title, exact: true })
+        await expect(link).toHaveAttribute('data-document-id', String(id))
+        const ending = link.locator('.cp-list-title-ending')
+        if (width === 320 && title.startsWith(prefix)) {
+          await expect(ending).toBeVisible()
+          await expect(ending).toHaveAttribute('data-title', title)
+          await expect(ending).toHaveCSS('direction', 'rtl')
+          await expect(ending).toHaveCSS('text-overflow', 'ellipsis')
+          const lines = await link.locator('.cp-list-title').evaluate(el =>
+            el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))
+          expect(lines).toBeCloseTo(2, 1)
+        } else {
+          await expect(ending).toHaveCount(0)
+        }
+      }
+      await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+    }
+    await target.press('Enter')
+    await expect(page).toHaveURL(url => url.pathname === '/docs/' + documents.get(prefix + '主持人版'))
+    await expect(title(page)).toHaveText(prefix + '主持人版')
+    await page.goBack()
+    await expect(target).toBeFocused()
+    await expect(target).toBeInViewport({ ratio: 1 })
+  }
+})
+
 test('reopening recent work from the workbench respects the saved revision and active reading', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const id = await createDocument(page)
