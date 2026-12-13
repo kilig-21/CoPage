@@ -2863,6 +2863,68 @@ test('project reads keep the keyboard in the relevant section at desktop and nar
   }
 })
 
+test('project document titles submit on Enter and confirm the same creation after a lost response', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const dialog = page.getByRole('dialog', { name: '新建文档并加入项目' })
+  const field = dialog.getByRole('textbox', { name: '新文档标题' })
+  const confirm = dialog.getByRole('button', { name: '确认原创建' })
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    const project = await createProject(page, request, '校刊 ' + width)
+    const endpoint = '**/api/projects/' + project + '/documents/new'
+    const release = Promise.withResolvers()
+    const attempts = []
+    let originalId
+    await page.route(endpoint, async route => {
+      const req = route.request()
+      attempts.push({ key: req.headers()['idempotency-key'], data: req.postDataJSON() })
+      if (attempts.length > 1) return route.continue()
+      const created = await route.fetch()
+      originalId = (await created.json()).data.id
+      await release.promise
+      await route.fulfill({ status: 503, json: { code: 503, message: '回复未送达' } })
+    })
+    const name = '本周选题会 ' + width
+    try {
+      await page.goto('/projects?project=' + project)
+      await page.getByRole('button', { name: '新建文档', exact: true }).press('Enter')
+      await expect(field).toBeFocused()
+      await page.keyboard.insertText('   ')
+      await expect(dialog.getByRole('button', { name: '新建并开始编辑' })).toBeDisabled()
+      await field.press('Enter')
+      if (width === 320) {
+        await dialog.getByRole('combobox', { name: '起始内容' }).press('ArrowDown')
+        await page.locator('.ant-select-dropdown').getByText('会议纪要', { exact: true }).click()
+      }
+      await field.fill(name)
+      await field.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+      expect(attempts).toHaveLength(0)
+      await field.press('Enter')
+      await expect(dialog.getByRole('button', { name: '正在提交…' })).toHaveAttribute('aria-busy', 'true')
+      await expect(field).toBeFocused()
+      await expect(field).toHaveAttribute('readonly', '')
+      await page.keyboard.press('Enter')
+      await expect.poll(() => originalId).toBeGreaterThan(0)
+      expect(attempts).toHaveLength(1)
+    } finally { release.resolve() }
+    await expect(dialog.getByRole('alert')).toContainText('结果未确认')
+    await expect(field).toHaveValue(name)
+    await expect(field).toBeDisabled()
+    await expect(confirm).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    expect(new URL(page.url()).pathname).toBe('/docs/' + originalId)
+    await expect(page.locator('.editor-title')).toHaveText(name)
+    if (width === 320) await expect(editor(page)).toContainText('议题与讨论')
+    else await expect(editor(page)).toHaveText('')
+    expect(attempts[0].key).toBeTruthy()
+    expect(attempts).toEqual([attempts[0], attempts[0]])
+    await page.getByRole('button', { name: '返回项目' }).press('Enter')
+    await expect(page.getByRole('link', { name, exact: true })).toHaveCount(1)
+  }
+})
+
 test('project document preview waits for a template choice and preserves the draft through a load failure', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   await page.emulateMedia({ reducedMotion: 'reduce' })
