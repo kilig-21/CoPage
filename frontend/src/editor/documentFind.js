@@ -1,6 +1,6 @@
 import { clipboardPasteError } from './clipboardImages.js'
 
-export const EMPTY_DOCUMENT_FIND = { query: '', caseSensitive: false, count: 0, current: 0, contentVersion: 0, canReplace: false, notice: '' }
+export const EMPTY_DOCUMENT_FIND = { query: '', caseSensitive: false, count: 0, current: 0, contentVersion: 0, canReplace: false, matchLost: false, notice: '' }
 
 export function findDocumentMatches(content, query, caseSensitive = false) {
   if (!query || query.includes('\0')) return new Uint32Array()
@@ -94,6 +94,7 @@ export function documentReplacement(content, matches, replacement, Delta) {
 export function createDocumentFind(quill, { Delta, canReplace, onState }) {
   let query = '', caseSensitive = false, matches = new Uint32Array(), current = -1, notice = '', lastState = null, opened = false, selectionSuspended = false
   let contentVersion = 0
+  let lostAnchor = null
   let keepWritingSelection = false, applyingMatchSelection = false
   const rememberWritingFocus = () => {
     if (opened && !applyingMatchSelection) keepWritingSelection = true
@@ -112,14 +113,13 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
   }
   const publish = () => {
     const next = { query, caseSensitive, count: matches.length / 2, current: current + 1, contentVersion,
-      canReplace: opened && canReplace() && !selectionSuspended, notice }
+      canReplace: opened && canReplace() && !selectionSuspended, matchLost: lostAnchor !== null, notice }
     if (!lastState || Object.keys(next).some(key => next[key] !== lastState[key])) {
       lastState = next
       onState(next)
     }
   }
-  const recompute = anchor => {
-    matches = findDocumentMatches(quill.getContents(), query, caseSensitive)
+  const matchAtOrAfter = anchor => {
     const count = matches.length / 2
     let left = 0, right = count
     while (left < right) {
@@ -127,7 +127,18 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
       if (matches[middle * 2] < anchor) left = middle + 1
       else right = middle
     }
-    current = count ? (left < count ? left : 0) : -1
+    return count ? (left < count ? left : 0) : -1
+  }
+  const recompute = (anchor, expectedEnd) => {
+    matches = findDocumentMatches(quill.getContents(), query, caseSensitive)
+    current = matchAtOrAfter(anchor)
+    lostAnchor = null
+    if (expectedEnd !== undefined && (matches[current * 2] !== anchor || matches[current * 2 + 1] !== expectedEnd - anchor)) {
+      // 原命中消失时只记住查找位置，等作者主动选定上一处或下一处。
+      current = -1
+      lostAnchor = anchor
+      notice = ''
+    }
   }
   const highlightName = 'copage-document-find-current'
   const clearHighlight = () => quill.root.ownerDocument.defaultView?.CSS?.highlights?.delete(highlightName)
@@ -182,6 +193,13 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
     if (focus && focus !== quill.root && focus !== document.body && focus.isConnected) focus.focus({ preventScroll: true })
   }
   const setQuery = (value, sensitive = caseSensitive, selectMatches = true) => {
+    // 替换框的组合输入只暂停操作，不改变查找条件或已选择的命中。
+    if (value === query && sensitive === caseSensitive && (matches.length || lostAnchor !== null)) {
+      selectionSuspended = !selectMatches
+      if (!selectionSuspended && !keepWritingSelection) select()
+      publish()
+      return
+    }
     keepWritingSelection = false
     selectionSuspended = !selectMatches
     query = value
@@ -211,16 +229,20 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
         recompute(selection.index)
         // Overlapping occurrences are omitted. Require the user to choose a match in that case.
         if (matches[current * 2] !== selection.index) current = -1
-      } else if (current >= 0 || !matches.length) {
+      } else if (current >= 0 || (!matches.length && lostAnchor === null)) {
         recompute(current >= 0 ? matches[current * 2] : 0)
       }
       select()
       publish()
     },
     pause() {
-      if (current >= 0 && !selectionSuspended && !keepWritingSelection) setMatchSelection()
+      if (!keepWritingSelection) {
+        // 查找框聚焦时 Quill 仍记得旧选区。回到正文不能让它选中删除位置后的邻字。
+        if (lostAnchor !== null) quill.setSelection(lostAnchor, 0, 'silent')
+        else if (current >= 0 && !selectionSuspended) setMatchSelection()
+      }
       clearHighlight()
-      opened = false; selectionSuspended = false; matches = new Uint32Array(); current = -1; notice = ''
+      opened = false; selectionSuspended = false; matches = new Uint32Array(); current = -1; lostAnchor = null; notice = ''
       publish()
     },
     dispose() {
@@ -232,7 +254,10 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
       const count = matches.length / 2
       if (count) {
         keepWritingSelection = false
-        if (current < 0) current = step < 0 ? count - 1 : 0
+        if (lostAnchor !== null) {
+          current = (matchAtOrAfter(lostAnchor) + (step < 0 ? count - 1 : 0)) % count
+          lostAnchor = null
+        } else if (current < 0) current = step < 0 ? count - 1 : 0
         else current = (current + step + count) % count
         select()
       }
@@ -241,10 +266,16 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
     changed(delta) {
       if (!opened) { publish(); return }
       contentVersion++
-      const awaitingChoice = current < 0 && matches.length > 0
-      const anchor = current >= 0 ? delta.transformPosition(matches[current * 2], true) : 0
-      recompute(anchor)
-      if (awaitingChoice) current = -1
+      if (current >= 0) {
+        // 两端紧邻的插入都留在命中之外。仅当整段仍是同一处匹配时才允许单处替换。
+        const start = matches[current * 2], end = start + matches[current * 2 + 1]
+        recompute(delta.transformPosition(start), delta.transformPosition(end, true))
+      } else {
+        const awaitingChoice = matches.length > 0 || lostAnchor !== null
+        if (lostAnchor !== null) lostAnchor = delta.transformPosition(lostAnchor, true)
+        matches = findDocumentMatches(quill.getContents(), query, caseSensitive)
+        if (!awaitingChoice && matches.length) current = 0
+      }
       if (!selectionSuspended) paint()
       publish()
     },
@@ -260,9 +291,13 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
       if (!all && current < 0) { notice = matches.length ? '请选择一处匹配再替换' : '没有匹配的文字'; publish(); return }
       try {
         const anchor = current >= 0 ? matches[current * 2] : 0
-        recompute(anchor)
-        if (current < 0) { notice = '没有匹配的文字'; publish(); return }
-        const selected = all ? matches : matches.slice(current * 2, current * 2 + 2)
+        if (!all) {
+          recompute(anchor, anchor + matches[current * 2 + 1])
+          if (current < 0) { clearHighlight(); publish(); return }
+        }
+        const selected = all ? findDocumentMatches(quill.getContents(), query, caseSensitive)
+          : matches.slice(current * 2, current * 2 + 2)
+        if (!selected.length) { notice = '没有匹配的文字'; publish(); return }
         const { operation, changed } = documentReplacement(quill.getContents(), selected, replacement, Delta)
         const failure = clipboardPasteError(operation, quill.getContents())
         if (failure) throw new Error(failure.replaceAll('粘贴', '替换').replace('；原选区已保留', '；正文未修改'))

@@ -139,6 +139,92 @@ test('首开查找保留第二处选中的文字，替换当前只修改这一�
   assert.equal(quill.getContents().ops[0].insert, '目标 已核对\n')
 })
 
+test('替换框组合输入、前文和两端插入以及格式变化不切换原命中', () => {
+  const { quill, finder, state } = findFixture()
+  finder.start('目标'); finder.next()
+  finder.setQuery('目标', false, false)
+  assert.equal(state().canReplace, false)
+  const remote = new Delta().insert('序言').retain(3).insert('目标').retain(2, { bold: true }).insert('目标')
+  quill.updateContents(remote, 'api')
+  finder.changed(remote)
+  finder.setQuery('目标', false, true)
+  assert.equal(state().current, 3)
+  finder.replace('新')
+  assert.equal(quill.getText(0, 20), '序言目标 目标新目标\n')
+})
+
+test('同伴删掉当前项后不自动选择相邻匹配，前后导航从原位置继续', () => {
+  for (const step of [-1, 1]) {
+    const { quill, finder, state, applied } = findFixture(() => true, '甲目标乙目标丙目标丁目标\n')
+    finder.start('目标'); finder.next()
+    const remote = new Delta().retain(4).delete(2)
+    quill.updateContents(remote, 'api')
+    finder.changed(remote)
+    assert.equal(state().matchLost, true)
+    assert.equal(state().current, 0)
+    finder.setQuery('目标', false, false); finder.setQuery('目标', false, true)
+    finder.replace('新')
+    assert.equal(applied.length, 1)
+    finder.next(step)
+    assert.equal(state().current, step < 0 ? 1 : 2)
+    assert.equal(state().matchLost, false)
+  }
+})
+
+test('原命中消失且暂时无匹配时，后续新增的相同文字也需主动选定', () => {
+  const { quill, finder, state } = findFixture(() => true, '目标\n')
+  finder.start('目标')
+  for (const operation of [new Delta().delete(2), new Delta().insert('目标')]) {
+    quill.updateContents(operation, 'api')
+    finder.changed(operation)
+    assert.equal(state().current, 0)
+    assert.equal(state().matchLost, true)
+  }
+  finder.next()
+  assert.equal(state().current, 1)
+})
+
+test('关闭查找时收拢已删除命中的选区，同时尊重后来的写作位置', () => {
+  for (const moved of [false, true]) {
+    const { quill, finder } = findFixture(() => true, '目标 目标 邻字\n')
+    quill.setSelection(3, 2)
+    finder.start()
+    const remote = new Delta().insert('新').retain(3).delete(2)
+    quill.updateContents(remote, 'api')
+    finder.changed(remote)
+    if (moved) {
+      quill.root.dispatchEvent(new Event('focusin'))
+      quill.setSelection(1, 0)
+    }
+    finder.pause()
+    assert.deepEqual(quill.getSelection(), { index: moved ? 1 : 4, length: 0 })
+  }
+})
+
+test('全部替换未写入时仍需重新选择失效的单处目标', () => {
+  const { quill, finder, state, applied } = findFixture()
+  finder.start('目标'); finder.next()
+  const remote = new Delta().retain(3).delete(2)
+  quill.updateContents(remote, 'api')
+  finder.changed(remote)
+  for (const replacement of ['目标', '\0']) {
+    finder.replace(replacement, true, state())
+    assert.equal(state().matchLost, true)
+    assert.equal(state().current, 0)
+    finder.replace('新')
+    assert.equal(applied.length, 1)
+  }
+})
+
+test('提交前重新核对原范围时不跳到其他命中', () => {
+  const { quill, finder, state } = findFixture()
+  finder.start('目标')
+  quill.updateContents(new Delta().delete(2), 'api')
+  finder.replace('新')
+  assert.equal(state().current, 0)
+  assert.equal(quill.getText(0, 20), ' 目标\n')
+})
+
 test('选区属于被省略的重叠匹配时，明确选中匹配之前不能替换当前', () => {
   const { quill, finder, applied, state } = findFixture(() => true, '哈哈哈哈\n')
   quill.setSelection(1, 2)

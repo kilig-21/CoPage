@@ -432,7 +432,7 @@ body { margin: 0; min-width: 0; }
 .document-find-controls, .document-find-navigation { display: flex; align-items: center; gap: 8px; }
 .document-find-controls { flex-wrap: wrap; justify-content: space-between; }
 .document-find-navigation .ant-btn { flex: none; }
-.document-find-count { color: var(--cp-muted); text-align: end; font-variant-numeric: tabular-nums; }
+.document-find-count { color: var(--cp-muted); text-align: end; text-wrap: balance; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {
   .document-find-main { grid-template-columns: minmax(0, 1fr); }
 }

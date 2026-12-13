@@ -77,7 +77,8 @@ export default function DocumentFindPanel({ state, permission, focusEpoch, onQue
             if (event.key === 'Enter') { event.preventDefault(); onNext(event.shiftKey ? -1 : 1) }
           }} />
         <Typography.Text className="document-find-count" role="status">{state.query
-          ? state.count ? (state.current ? state.current + ' / ' + state.count : '请选择匹配 · 共 ' + state.count + ' 处')
+          ? state.count ? (state.current ? state.current + ' / ' + state.count
+            : state.matchLost ? '原文已变，请重选' : '请选择匹配 · 共 ' + state.count + ' 处')
             : '没有匹配的文字' : '输入文字后查找'}</Typography.Text>
       </div>
       <div className="document-find-controls">
