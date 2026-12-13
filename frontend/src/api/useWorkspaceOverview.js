@@ -14,7 +14,7 @@ export default function useWorkspaceOverview() {
     request.get('/workspace/overview', { signal: controller.signal })
       .then(({ data }) => { if (!controller.signal.aborted) setData(data) })
       .catch(failure => { if (!controller.signal.aborted) setError([400, 403, 404].includes(failure?.code)
-        ? failure.message : '小组与项目概览暂时无法加载，请重试。') })
+        ? failure.message : '小组与项目概览暂时无法加载。') })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [refresh, request])

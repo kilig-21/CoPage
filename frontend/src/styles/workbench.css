@@ -177,6 +177,9 @@
   color: var(--cp-muted);
   font-size: var(--cp-type-meta);
 }
+.cp-workbench-index-heading .ant-btn[aria-describedby] { color: var(--cp-accent); }
+.cp-workbench-index-heading .ant-btn:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 1px; }
+.cp-workbench-secondary .cp-workbench-index-error { margin: 8px 0 0; min-height: 44px; }
 .cp-workbench-index-links a {
   display: flex;
   align-items: center;
@@ -188,7 +191,7 @@
 }
 .cp-workbench-index-links a:hover { color: var(--cp-accent); text-decoration: underline; text-underline-offset: 4px; }
 .cp-workbench-index-links strong { color: var(--cp-ink); font-weight: 550; font-variant-numeric: tabular-nums; }
-.cp-workbench-index-status { margin: 8px 0; color: var(--cp-muted); font-size: var(--cp-type-meta); }
+.cp-workbench-index-status { display: flex; align-items: center; min-height: 44px; margin: 8px 0 0; color: var(--cp-muted); font-size: var(--cp-type-meta); }
 .cp-workbench-tools .ant-btn { min-height: 44px; }
 .cp-workbench-profile-error { margin-top: 12px; overflow-wrap: anywhere; }
 .cp-workbench-profile-error .ant-btn { min-height: 44px; }

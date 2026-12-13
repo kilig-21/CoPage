@@ -83,8 +83,56 @@ export async function verifyWorkbenchLayout({ page, request, token, testInfo }) 
     await expect(index.getByRole('alert')).toContainText('小组与项目概览暂时无法加载')
     await expect(newest).toBeInViewport({ ratio: 1 })
     await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
-    await index.getByRole('button', { name: '重试组织概览' }).press('Enter')
-    await expect(index.getByRole('link', { name: '查看我加入的小组，共0个' })).toBeVisible()
+    const overview = index.getByRole('region', { name: '小组与项目' })
+    const action = overview.getByRole('button')
+    await expect(action).toHaveCount(1)
+    await expect(action).toHaveAccessibleName('重试概览')
+    await expect(action).toHaveAccessibleDescription(/小组与项目概览暂时无法加载/)
+    const retry = Promise.withResolvers()
+    let reads = 0
+    await page.route(overviewPath, async route => {
+      if (++reads === 1) {
+        await retry.promise
+        await route.fulfill({ status: 503, json: { code: 503 } })
+      } else await route.continue()
+    })
+    try {
+      await action.press('Enter')
+      await expect(action).toBeFocused()
+      await expect(action).toHaveAttribute('aria-busy', 'true')
+      await expect(overview.getByRole('link')).toHaveCount(0)
+      await page.keyboard.press('Enter')
+      await expect.poll(() => reads).toBe(1)
+    } finally {
+      retry.resolve()
+    }
+    await expect(action).toHaveAccessibleName('重试概览')
+    await expect(action).toBeFocused()
+    await page.keyboard.press('Enter')
+    const groups = overview.getByRole('link', { name: '查看我加入的小组，共0个' })
+    await expect(groups).toBeVisible()
+    await expect(action).toHaveAccessibleName('刷新概览')
+    await expect(action).toBeFocused()
+    await expect(overview.getByRole('status')).toHaveText('小组与项目概览已加载')
+    await page.keyboard.press('Tab')
+    await expect(groups).toBeFocused()
+    expect(reads).toBe(2)
+    await page.unroute(overviewPath)
+
+    const refresh = Promise.withResolvers()
+    await page.route(overviewPath, async route => {
+      await refresh.promise
+      await route.continue()
+    }, { times: 1 })
+    try {
+      await action.press('Enter')
+      await expect(action).toHaveAttribute('aria-busy', 'true')
+      await templates.focus()
+    } finally {
+      refresh.resolve()
+    }
+    await expect(groups).toBeVisible()
+    await expect(templates).toBeFocused()
   }
   await create.press('Enter')
   await expect(page).toHaveURL(/\/docs\/\d+\?/)
