@@ -3,7 +3,7 @@ import { ArrowLeftOutlined, ArrowRightOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Input, Layout, List, Modal, Pagination, Popconfirm, Radio, Space, Tag, Typography } from 'antd'
 import ListEmptyState from '../components/ListEmptyState'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { documentHref } from '../navigation/documents'
+import { documentHref, groupDirectoryState } from '../navigation/documents'
 import { focusWorkspaceRegion } from '../navigation/focusWorkspaceRegion'
 import { useDocumentReturnTarget } from '../navigation/useDocumentReturnFocus'
 import { usePageRequest } from '../auth/PageSessionContext'
@@ -63,6 +63,10 @@ export default function Projects() {
   const returnedDocumentId = detailArrival ? null : returnTarget?.returnDocumentId
   const returnedDocumentLink = useRef(null)
   const groupId = idValue(params.get('groupId'))
+  const directoryState = groupDirectoryState(location.state, groupId)
+  const directory = directoryState?.groupDirectory
+  const groupQuery = new URLSearchParams({ ...(directory?.keyword ? { keyword: directory.keyword } : {}),
+    ...(directory ? { page: String(directory.page) } : {}), group: String(groupId) })
   const page = Math.min(idValue(params.get('page')) || 1, 1000000)
   const scope = ['personal', 'group'].includes(params.get('scope')) ? params.get('scope') : 'all'
   const archived = params.get('archived') === 'true'
@@ -120,7 +124,7 @@ export default function Projects() {
   const detailKey = JSON.stringify([selected, archived, docPage, docKeyword, refresh, detailRefresh])
   const routeTargetKey = JSON.stringify([scope, groupId, archived, keyword, selected, docKeyword])
   const currentRoute = useRef(null)
-  currentRoute.current = { params, setParams, pathname: location.pathname, sourcePath, routeTargetKey }
+  currentRoute.current = { params, setParams, pathname: location.pathname, sourcePath, routeTargetKey, directoryState }
   useEffect(() => {
     const keepWork = automaticPageChange.current?.path === sourcePath && automaticPageChange.current?.target === routeTargetKey
     automaticPageChange.current = null
@@ -141,17 +145,17 @@ export default function Projects() {
       delete next.docPage; delete next.docKeyword
     }
     for (const key of Object.keys(next)) if (next[key] === null || next[key] === '') delete next[key]
-    setParams(next)
+    setParams(next, { state: next.groupId ? directoryState : undefined })
   }
   const correctPage = useCallback((name, value) => {
-    const { params, setParams, pathname, sourcePath, routeTargetKey } = currentRoute.current
+    const { params, setParams, pathname, sourcePath, routeTargetKey, directoryState } = currentRoute.current
     const previous = automaticPageChange.current
     // 两个请求可能在同一次路由提交前都返回越界分页，此时合并这两个更正。
     const next = new URLSearchParams(previous?.source === sourcePath ? previous.params : params)
     next.set(name, String(value))
     // setSearchParams 的实际跳转只含查询参数，会清除原 hash。
     automaticPageChange.current = { path: pathname + '?' + next.toString(), source: sourcePath, target: routeTargetKey, params: next }
-    setParams(next, { replace: true })
+    setParams(next, { replace: true, state: directoryState })
   }, [])
   useEffect(() => {
     const controller = new AbortController()
@@ -234,11 +238,12 @@ export default function Projects() {
   const openCreated = result => {
     setDetailArrival({ target: 'heading' })
     setFields(null)
-    setParams({ project: String(result.id), ...(result.groupId ? { groupId: String(result.groupId), scope: 'group' } : { scope: 'personal' }) })
+    setParams({ project: String(result.id), ...(result.groupId ? { groupId: String(result.groupId), scope: 'group' } : { scope: 'personal' }) },
+      { state: result.groupId === groupId ? directoryState : undefined })
   }
   const openProjectDocument = result => {
     const origin = selected === result.projectId && !archived ? sourcePath : '/projects?project=' + result.projectId
-    goTo(documentHref(result.id, origin))
+    goTo(documentHref(result.id, origin), { state: origin === sourcePath ? directoryState : undefined })
     setNewDocument(null)
   }
   const confirmCreation = record => operation.run({ kind: 'create', name: record.name, groupId: record.groupId, requestId: record.requestId },
@@ -268,7 +273,7 @@ export default function Projects() {
   return <Layout className="app-shell">
     <WorkspaceHeader title="我的项目" guideSection="projects" />
     <main id="workspace-main" tabIndex={-1} className="content-wrap project-page">
-      <WorkspacePageHeading title={context ? context.name + '的项目' : '我的项目'} description="整理个人或小组工作，关联保留同一份原文档。项目内只显示你有权限访问的资料。">
+      <WorkspacePageHeading title={hasGroupContext ? context.name + '的项目' : '我的项目'} description="整理个人或小组工作，关联保留同一份原文档。项目内只显示你有权限访问的资料。">
         <Space wrap>
           <Button disabled={loading || busy} onClick={() => { setRefresh(n => n + 1); setContextRefresh(n => n + 1) }}>刷新</Button>
           {chooseGroup ? <Button type="primary" onClick={() => goTo('/groups')}>选择小组创建项目</Button>
@@ -280,7 +285,12 @@ export default function Projects() {
       <PendingProjectDocuments contextKey={location.key} onBusyChange={setDocumentBusy} onCreated={openProjectDocument}
         disabled={operation.busy || uncertain || Boolean(fields) || adding || Boolean(newDocument)} />
       {chooseGroup && <Typography.Paragraph>先选择需要整理资料的小组，再由创建者或管理员创建小组项目。</Typography.Paragraph>}
-      {groupId > 0 && <Button onClick={() => setParams({})}>查看全部项目</Button>}
+      {groupId > 0 && <div className="project-group-links">
+        <Button onClick={() => setParams({})}>查看全部项目</Button>
+        {hasGroupContext && !contextLoading && <Link to={'/groups?' + groupQuery}>
+          <ArrowLeftOutlined aria-hidden="true" />查看小组成员
+        </Link>}
+      </div>}
       {contextLoading && <Typography.Paragraph role="status">正在读取小组资料；项目列表和已打开资料可分别查看。</Typography.Paragraph>}
       {contextError && <Alert className="project-read-alert" type="warning" showIcon message={contextError}
         action={<Button disabled={contextLoading || busy} onClick={() => setContextRefresh(n => n + 1)}>重试小组资料</Button>} />}
@@ -307,7 +317,8 @@ export default function Projects() {
           const wasArchived = result.archived ?? result.projectArchived
           const originalGroup = result.groupId ?? target.groupId
           setParams(wasArchived ? { archived: 'true', ...(originalGroup ? { scope: 'group', groupId: String(originalGroup) } :
-            originalGroup === 0 ? { scope: 'personal' } : {}), ...(result.name ? { keyword: result.name } : {}) } : { project: String(target.projectId) })
+            originalGroup === 0 ? { scope: 'personal' } : {}), ...(result.name ? { keyword: result.name } : {}) } : { project: String(target.projectId) },
+          { state: wasArchived && originalGroup === groupId ? directoryState : undefined })
         }}>{(operation.notice.data.archived ?? operation.notice.data.projectArchived) ? '查看归档列表' : '查看核对项目'}</Button>} />}
       {(creations.loading || creations.error || creations.records?.length > 0) && <Card title="待确认的创建" className="project-section"
         extra={<Button disabled={busy || creations.loading} onClick={creations.reload}>重新读取</Button>}>
@@ -381,7 +392,7 @@ export default function Projects() {
           {additionNotice && <div ref={addResult} className="project-add-feedback" tabIndex={-1} role="region" aria-label="加入文档结果">
             <Alert className="project-read-alert" type={additionNotice.type} showIcon message={additionNotice.message}
               description={<>{latestAddition.title} · 文档 #{latestAddition.docId}</>}
-              action={<Link className="document-open-link" to={documentHref(latestAddition.docId, sourcePath)}
+              action={<Link className="document-open-link" state={directoryState} to={documentHref(latestAddition.docId, sourcePath)}
                 aria-label={`打开文档「${latestAddition.title}」（文档 #${latestAddition.docId}）`}>打开文档</Link>} />
           </div>}
           {additionNotice && detailPending && !summary && <Typography.Paragraph role="status">正在刷新项目资料…</Typography.Paragraph>}
@@ -419,7 +430,7 @@ export default function Projects() {
                         request.delete('/projects/' + current.id + '/documents/' + doc.id, { ...config, params: { associationId: doc.associationId } }))}>
                       <Button disabled={!detailReady} danger aria-describedby={contextId}>移出项目</Button></Popconfirm>,
                   ] : undefined}><List.Item.Meta title={<Link className="project-document-link" aria-describedby={contextId}
-                    ref={doc.id === returnedDocumentId ? returnedDocumentLink : undefined} to={documentHref(doc.id, sourcePath)}>
+                    ref={doc.id === returnedDocumentId ? returnedDocumentLink : undefined} state={directoryState} to={documentHref(doc.id, sourcePath)}>
                     <span>{doc.title}</span><ArrowRightOutlined aria-hidden="true" />
                   </Link>}
                     description={<div id={contextId} className="project-document-meta">

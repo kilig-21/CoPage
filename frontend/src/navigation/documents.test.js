@@ -99,6 +99,22 @@ test('文档列表历史返回保留同一筛选页的标题草稿，限制草�
   }
 })
 
+test('项目文档往返只保留同组的合法筛选和分页', () => {
+  const origin = 'https://example.test'
+  const source = '/projects?scope=group&groupId=7&project=9'
+  const directory = { groupId: 7, keyword: '校刊 & 采访', page: 2 }
+  for (const [path, changes, keep] of [
+    [source, { extra: true }, true], [source, { groupId: 8 }, false],
+    [source, { keyword: '字'.repeat(201) }, false], [source, { page: 0 }, false],
+    [source, { page: 1.5 }, false], ['/projects', {}, false], ['/home', {}, false],
+  ]) {
+    const opened = new URL(documentHref(26, path), origin)
+    opened.state = { groupDirectory: { ...directory, ...changes } }
+    assert.deepEqual(documentHistoryReturn(opened, new URL(path, origin)),
+      { returnDocumentId: 26, returnDocumentPassage: false, ...(keep ? { groupDirectory: directory } : {}) })
+  }
+})
+
 test('章节链接只解析固定长度的指纹并返回唯一标题', async () => {
   const first = { label: '会场安排' }
   const end = { label: '收尾 & [核对]😀' }

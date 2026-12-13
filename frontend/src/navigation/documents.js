@@ -43,9 +43,22 @@ export function documentReturn(search) {
   return requestedDocumentSource(search) || { path: '/docs', label: sources['/docs'] }
 }
 
+// 小组筛选只跟随同一组的站内导航，不写入可分享的项目或文档地址。
+export function groupDirectoryState(state, groupId) {
+  const directory = state?.groupDirectory
+  if (!Number.isSafeInteger(groupId) || groupId <= 0 || directory?.groupId !== groupId) return
+  const { keyword, page } = directory
+  if (typeof keyword !== 'string' || keyword.length > 200 || !Number.isSafeInteger(page) || page < 1 || page > 1000000) return
+  return { groupDirectory: { groupId, keyword, page } }
+}
+
 export function documentReturnState(documentId, passage, returnPath, openedState) {
   const state = { returnDocumentId: documentId, returnDocumentPassage: passage }
   const route = returnPath.split(/[?#]/, 1)[0]
+  if (route === '/projects') {
+    const groupId = Number(new URLSearchParams(returnPath.split('#')[0].slice(route.length)).get('groupId'))
+    return { ...state, ...groupDirectoryState(openedState, groupId) }
+  }
   if (route === '/docs') {
     const draft = openedState?.documentTitleFilterDraft
     if (typeof draft === 'string' && draft.length <= 200) state.documentTitleFilterDraft = draft

@@ -492,7 +492,8 @@ export default function Groups() {
             {detail.description && <Typography.Paragraph>{detail.description}</Typography.Paragraph>}
             <Space wrap className="group-detail-summary">
               <Typography.Text type="secondary">我的角色：{roles[detail.role]}</Typography.Text>
-              <Link to={'/projects?scope=group&groupId=' + detail.id}>查看小组项目</Link>
+              <Link to={'/projects?scope=group&groupId=' + detail.id}
+                state={{ groupDirectory: { groupId: detail.id, keyword, page } }}>查看小组项目</Link>
             </Space>
             <section aria-labelledby="group-members-title" className="group-detail-section group-members">
               <h4 id="group-members-title">成员名单</h4>

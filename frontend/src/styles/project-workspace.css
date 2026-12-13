@@ -1,4 +1,6 @@
 .project-read-alert { margin-bottom: 16px; overflow-wrap: anywhere; }
+.project-group-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cp-space-4); }
+.project-group-links a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
 .project-filter-segments { display: flex; flex-wrap: wrap; gap: var(--cp-space-2); }
 .workspace-directory-navigation .project-read-alert { flex-wrap: wrap; gap: var(--cp-space-2); }
 .workspace-directory-navigation .project-read-alert .ant-alert-content { min-width: 0; }

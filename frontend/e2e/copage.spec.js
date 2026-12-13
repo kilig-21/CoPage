@@ -2636,6 +2636,73 @@ test('accepting a group invitation shows progress and respects later keyboard na
   }
 })
 
+test('group projects return to the filtered member list after editing and verify direct entry', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const post = async (path, data) => {
+    const response = await request.post(backend + '/api/' + path, {
+      headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() }, data,
+    })
+    const result = await response.json()
+    expect(result.code).toBe(0)
+    return result.data
+  }
+  const group = await post('groups', { name: '校刊编辑部' })
+  const empty = await post('groups', { name: '阅读节策划组' })
+  const project = await post('projects', { name: '十二月号', groupId: group.id })
+  const title = '封面访谈｜社区书店'
+  const doc = await post('doc', { title })
+  await post('projects/' + project.id + '/documents', { docId: doc.id })
+  const filter = page.getByRole('textbox', { name: '筛选小组名称或简介' })
+  const members = page.getByRole('link', { name: '查看小组成员' })
+  const all = page.getByRole('button', { name: '查看全部项目' })
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    await page.goto('/groups')
+    await filter.fill('校刊')
+    await filter.press('Enter')
+    await page.waitForURL(url => url.searchParams.get('keyword') === '校刊')
+    await page.getByRole('button', { name: '查看成员「校刊编辑部」' }).press('Enter')
+    const source = page.url()
+    await page.getByRole('link', { name: '查看小组项目' }).press('Enter')
+    await expect(members).toBeVisible()
+    const box = await members.boundingBox()
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+    expect(Math.abs(box.y - (await all.boundingBox()).y)).toBeLessThan(5)
+    await page.getByRole('button', { name: '查看项目「十二月号」' }).press('Enter')
+    await page.getByRole('link', { name: title, exact: true }).press('Enter')
+    await expect(page.locator('.editor-save-status')).toHaveText('所有修改已保存')
+    expect(decodeURIComponent(page.url())).not.toContain('校刊')
+    await page.getByRole('button', { name: '返回项目' }).press('Enter')
+    await members.press('Enter')
+    await expect(page).toHaveURL(source)
+    await expect(page.locator('#group-detail-title')).toBeFocused()
+    await expect(page.locator('#group-detail-title')).toHaveText('校刊编辑部')
+    await expect(filter).toHaveValue('校刊')
+
+    let release
+    const held = new Promise(resolve => { release = resolve })
+    await page.route('**/api/groups/' + empty.id, async route => {
+      await held
+      await route.fulfill({ status: 503, json: { code: 503, message: '小组读取失败' } })
+    }, { times: 1 })
+    try {
+      await page.goto('/projects?scope=group&groupId=' + empty.id)
+      await expect(page.getByText(/正在读取小组资料/)).toBeVisible()
+      await expect(members).toHaveCount(0)
+    } finally { release() }
+    const retry = page.getByRole('button', { name: '重试小组资料' })
+    await expect(retry).toBeVisible()
+    await expect(members).toHaveCount(0)
+    await retry.press('Enter')
+    await expect(members).toHaveAttribute('href', '/groups?group=' + empty.id)
+    await all.press('Enter')
+    await expect(page).toHaveURL(/\/projects$/)
+    await expect(members).toHaveCount(0)
+  }
+})
+
 test('project reads keep the keyboard in the relevant section at desktop and narrow widths', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   const name = '校园写作项目'
