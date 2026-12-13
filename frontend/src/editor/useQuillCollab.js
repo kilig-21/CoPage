@@ -348,7 +348,7 @@ export default function useQuillCollab(docId) {
         const selection = quill.root.ownerDocument.getSelection()
         if (selection?.rangeCount && quill.root.contains(selection.getRangeAt(0).startContainer)) selection.removeAllRanges()
       }
-      update(Boolean(inFind))
+      update()
       if (preserve && control?.isConnected) {
         if (quill.root.ownerDocument.activeElement !== control) control.focus({ preventScroll: true })
         if (inFind) documentFind?.refreshSelection()
@@ -369,14 +369,8 @@ export default function useQuillCollab(docId) {
       },
       onRemote: (operation) => {
         if (!active) return
-        const selection = quill.getSelection()
-        updatePreservingControlFocus(inFind => {
-          quill.updateContents(operation, 'api')
-          if (selection && !inFind) {
-            const nextIndex = operation.transformPosition(selection.index, true)
-            quill.setSelection(nextIndex, selection.length, 'silent')
-          }
-        })
+        // Quill 会按实际应用的改动移动选区两端，沿用旧长度会误选相邻正文。
+        updatePreservingControlFocus(() => quill.updateContents(operation, 'api'))
         if (composing) compositionBase = quill.getContents()
       },
       onUsers: (onlineUsers) => {

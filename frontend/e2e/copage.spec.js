@@ -1323,6 +1323,58 @@ test('only unresolved document creations enter the recovery panel', async ({ pag
   }
 })
 
+test('remote edits adjust both ends of a local selection before formatting or typing', async ({ page, request }, testInfo) => {
+  await login(page, await createAccount(request, '校刊主编'))
+  const collaborator = await createAccount(request, '同伴编辑')
+  const otherBrowser = await chromium.launch({ channel: testInfo.project.use.channel })
+  const selected = () => page.evaluate(() => window.getSelection().toString())
+  try {
+    const peer = await otherBrowser.newPage({ baseURL: process.env.COPAGE_E2E_FRONTEND_ORIGIN })
+    await login(peer, collaborator)
+    for (const [width, height] of [[1280, 850], [320, 640]]) {
+      for (const tab of [page, peer]) await tab.setViewportSize({ width, height })
+      await page.goto('/home')
+      const id = await createDocument(page)
+      await append(page, '会议安排请确认。')
+      await grantEditor(page, request, id, collaborator.username)
+      await peer.goto(`/docs/${id}`)
+      await expect(saved(peer)).toHaveText('所有修改已保存')
+      await editor(page).press('Control+Home')
+      for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowRight')
+      expect(await selected()).toBe('会议安排')
+
+      await editor(peer).press('Control+Home')
+      await peer.keyboard.press('ArrowRight')
+      await peer.keyboard.press('Delete')
+      await expect(editor(page)).toHaveText('会安排请确认。')
+      expect(await selected()).toBe('会安排')
+      await peer.keyboard.insertText('场')
+      await expect(editor(page)).toHaveText('会场安排请确认。')
+      expect(await selected()).toBe('会场安排')
+      await peer.keyboard.press('Backspace')
+      await expect(editor(page)).toHaveText('会安排请确认。')
+      await page.keyboard.press('Control+b')
+      for (const tab of [page, peer]) await expect(editor(tab).locator('strong')).toHaveText('会安排')
+      await page.reload()
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await expect(editor(page).locator('strong')).toHaveText('会安排')
+
+      for (const tab of [page, peer]) {
+        await editor(tab).press('Control+Home')
+        for (let i = 0; i < 3; i++) await tab.keyboard.press('Shift+ArrowRight')
+      }
+      expect(await selected()).toBe('会安排')
+      await peer.keyboard.press('Delete')
+      await expect(editor(page)).toHaveText('请确认。')
+      expect(await selected()).toBe('')
+      await page.keyboard.insertText('时间')
+      await expect(editor(peer)).toHaveText('时间请确认。')
+    }
+  } finally {
+    await otherBrowser.close()
+  }
+})
+
 test('browser composition preserves the text while another author edits', async ({ page, context, request }, testInfo) => {
   await login(page, await createAccount(request, '校刊主编'))
   const collaborator = await createAccount(request, '同伴编辑')
