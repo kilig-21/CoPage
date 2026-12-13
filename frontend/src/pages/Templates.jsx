@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Alert, Button, Card, Input, Layout, List, Modal, Space, Typography } from 'antd'
 import { ArrowRightOutlined } from '@ant-design/icons'
 import ListEmptyState from '../components/ListEmptyState'
@@ -11,6 +11,7 @@ import WorkspaceHeader from '../components/WorkspaceHeader'
 import WorkspacePageHeading from '../components/WorkspacePageHeading'
 import WorkspaceSegments from '../components/WorkspaceSegments'
 import LazyTemplatePreview from '../components/LazyTemplatePreview'
+import TemplateDocumentTitle from '../components/TemplateDocumentTitle'
 import { focusDialogControl, useDialogEscapeFallback } from '../components/dialogFocus'
 
 import { templateCategories as categories } from '../templates/categories'
@@ -43,6 +44,7 @@ export default function Templates() {
   const attempted = useRef(null)
   const previewTrigger = useRef(null)
   const titleField = useRef(null)
+  const createForm = useId()
   function closePreview() {
     if (creating || createController.current) return
     setSelected(null)
@@ -144,12 +146,14 @@ export default function Templates() {
       onCancel={closePreview} afterOpenChange={open => { if (open) focusDialogControl(titleField.current?.input) }}
       closable={!creating} maskClosable={!creating} keyboard={!creating} footer={[
         <Button key="close" disabled={creating} onClick={closePreview}>关闭</Button>,
-        uncertain && <Button key="review" onClick={review}>核对我的文档</Button>,
-        <Button key="create" type="primary" loading={creating} disabled={!title.trim() || !templates || loading} onClick={create}>{uncertain ? '重试本次创建' : '创建文档'}</Button>,
+        uncertain && <Button key="review" disabled={creating} onClick={review}>核对我的文档</Button>,
+        <Button key="create" type="primary" htmlType="submit" form={createForm} loading={creating} aria-busy={creating}
+          disabled={!title.trim() || !templates || loading}>{creating ? '正在创建…' : uncertain ? '重试本次创建' : '创建文档'}</Button>,
       ]}>
       {createError && selected && <Alert type={uncertain ? 'warning' : 'error'} showIcon message={createError} />}
       <Typography.Paragraph>创建后可自由编辑；模板内容会作为文档的初始版本保留。</Typography.Paragraph>
-      <Input ref={titleField} aria-label="新文档标题" maxLength={200} value={title} disabled={creating || uncertain} onChange={e => setTitle(e.target.value)} />
+      <TemplateDocumentTitle formId={createForm} inputRef={titleField} label="新文档标题" title={title} onChange={setTitle}
+        busy={creating} uncertain={uncertain} onCreate={create} />
       {selected && <LazyTemplatePreview content={selected.content} label="模板内容预览" />}
     </Modal>
   </Layout>

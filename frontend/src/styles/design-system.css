@@ -471,6 +471,7 @@ body .ant-list .ant-list-empty-text { color: var(--cp-muted); }
   .trash-list-card .ant-pagination .ant-pagination-item, .trash-list-card .ant-pagination .ant-pagination-prev,
   .trash-list-card .ant-pagination .ant-pagination-next { min-width: 44px; height: 44px; line-height: 42px; }
 }
+.template-document-title { margin-bottom: var(--cp-space-3); }
 .personal-template-modal .ant-modal-title { padding-inline-end: 40px; }
 .personal-template-modal .template-detail-notice { margin-block: 12px; }
 .personal-template-modal .ant-input-textarea-show-count { margin-bottom: 20px; }

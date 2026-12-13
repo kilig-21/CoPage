@@ -1840,6 +1840,66 @@ test('forced colors keep a selected filter visible after keyboard focus leaves',
   }
 })
 
+test('template titles submit once on Enter and stay editable after rejection', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const docId = await createDocument(page)
+  const content = '本周的采访安排。'
+  await append(page, content)
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const source = await request.post(backend + '/api/personal-templates', {
+    headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() },
+    data: { docId, name: '选题会记录', category: 'collaboration', description: '' },
+  })
+  expect((await source.json()).code).toBe(0)
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    for (const personal of [false, true]) {
+      await page.goto(personal ? '/templates?source=personal' : '/templates')
+      await page.getByRole('button', { name: personal ? /预览并使用「选题会记录」/ : '预览并使用会议纪要' }).press('Enter')
+      const dialog = page.getByRole('dialog')
+      const field = dialog.getByRole('textbox', { name: personal ? '个人模板新文档标题' : '新文档标题', exact: true })
+      const create = dialog.getByRole('button', { name: '创建文档', exact: true })
+      const endpoint = personal ? /\/api\/personal-templates\/\d+\/documents$/ : /\/api\/doc$/
+      const pending = Promise.withResolvers()
+      let attempts = 0
+      await page.route(endpoint, async route => {
+        if (++attempts === 1) {
+          await pending.promise
+          await route.fulfill({ status: 400, json: { code: 400, message: '请检查标题' } })
+        } else await route.continue()
+      })
+      const name = '周五选题会 ' + width
+      try {
+        await field.fill('   ')
+        await expect(create).toBeDisabled()
+        await field.press('Enter')
+        await field.fill(name)
+        await field.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+        await expect(create).toBeEnabled()
+        expect(attempts).toBe(0)
+        await field.press('Enter')
+        await expect(dialog.getByRole('button', { name: '正在创建…' })).toHaveAttribute('aria-busy', 'true')
+        await expect(field).toBeFocused()
+        await expect(field).toHaveAttribute('readonly', '')
+        await page.keyboard.press('Enter')
+        await expect.poll(() => attempts).toBe(1)
+      } finally {
+        pending.resolve()
+      }
+      await expect(dialog.getByRole('alert')).toBeVisible()
+      await expect(field).toBeFocused()
+      await expect(field).toHaveValue(name)
+      await field.fill(name + '修订')
+      await field.press('Enter')
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await expect(page.locator('.editor-title')).toHaveText(name + '修订')
+      await expect(editor(page)).toContainText(personal ? content : '会议纪要')
+      expect(attempts).toBe(2)
+      await page.unroute(endpoint)
+    }
+  }
+})
+
 test('template preview loads on demand and its asset failure stays inside the dialog', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   await page.emulateMedia({ reducedMotion: 'reduce' })

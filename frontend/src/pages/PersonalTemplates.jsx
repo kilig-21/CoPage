@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Input, Layout, List, Modal, Pagination, Popconfirm, Radio, Space, Tag, Tooltip, Typography } from 'antd'
 import ListEmptyState from '../components/ListEmptyState'
@@ -11,6 +11,7 @@ import WorkspaceHeader from '../components/WorkspaceHeader'
 import WorkspacePageHeading from '../components/WorkspacePageHeading'
 import WorkspaceSegments from '../components/WorkspaceSegments'
 import LazyTemplatePreview from '../components/LazyTemplatePreview'
+import TemplateDocumentTitle from '../components/TemplateDocumentTitle'
 import { useDialogEscapeFallback } from '../components/dialogFocus'
 import { templateCategories as categories } from '../templates/categories'
 
@@ -49,6 +50,7 @@ export default function PersonalTemplates() {
   const [detailRefresh, setDetailRefresh] = useState(0)
   const [editing, setEditing] = useState(null)
   const [title, setTitle] = useState('')
+  const createForm = useId()
   const [busy, setBusy] = useState(false)
   const [uncertain, setUncertain] = useState(null)
   const mutation = useRef(null)
@@ -162,12 +164,17 @@ export default function PersonalTemplates() {
     if (uncertain?.kind === 'instance') navigate('/docs?' + new URLSearchParams({ scope: 'owned', keyword: uncertain.title }).toString())
     else { closeTemplate(); filter(uncertain?.category || 'all', uncertain?.name || ''); setRefresh(n => n + 1) }
   }
-  const retryInstance = () => {
-    const target = instance.current
+  const createInstance = target => {
     if (!target) return
     mutate('instance', signal => createDocument('/personal-templates/' + target.templateId + '/documents',
       { title: target.title, expectedVersion: target.expectedVersion }, { signal, expectedIdentity: creationIdentity.current }),
       result => navigate(documentHref(result.id, sourcePath)), target)
+  }
+  const retryInstance = () => createInstance(instance.current)
+  const canCreate = Boolean(detailReady && data && !loading && (!uncertain || uncertain.kind === 'instance') && title.trim())
+  function submitInstance() {
+    if (!canCreate || selection.current !== selected.session) return
+    createInstance(instance.current || { templateId: currentDetail.id, title: title.trim(), expectedVersion: currentDetail.version })
   }
   const open = (template, trigger) => {
     previewTrigger.current = trigger
@@ -251,13 +258,8 @@ export default function PersonalTemplates() {
           setEditing({ templateId: currentDetail.id, session: selected.session, name: currentDetail.name,
             description: currentDetail.description, category: currentDetail.category, version: currentDetail.version })
         }}>修改资料</Button>,
-        currentDetail && !currentEditing && <Button key="create" type="primary" loading={busy} disabled={!detailReady || !data || loading || busy || (uncertain && uncertain.kind !== 'instance') || !title.trim()}
-          onClick={() => {
-            if (!detailReady || selection.current !== selected.session) return
-            const target = instance.current || { templateId: currentDetail.id, title: title.trim(), expectedVersion: currentDetail.version }
-            mutate('instance', signal => createDocument('/personal-templates/' + target.templateId + '/documents',
-              { title: target.title, expectedVersion: target.expectedVersion }, { signal, expectedIdentity: creationIdentity.current }), data => navigate(documentHref(data.id, sourcePath)), target)
-          }}>{uncertain?.kind === 'instance' ? '重试本次创建' : '创建文档'}</Button>,
+        currentDetail && !currentEditing && <Button key="create" type="primary" htmlType="submit" form={createForm}
+          loading={busy} aria-busy={busy} disabled={!canCreate}>{busy ? '正在创建…' : uncertain?.kind === 'instance' ? '重试本次创建' : '创建文档'}</Button>,
         currentEditing && <Button key="save" type="primary" loading={busy} disabled={!ready || !detailReady || changedVersion || !currentEditing.name.trim()}
           onClick={() => {
             if (!ready || !detailReady || changedVersion || selection.current !== currentEditing.session) return
@@ -274,7 +276,8 @@ export default function PersonalTemplates() {
       {detailLoading && <Typography.Paragraph role="status">正在读取模板内容…</Typography.Paragraph>}
       {!currentEditing && selected.session.titleInitialized && <>
         <Typography.Paragraph>模板保留保存时的正文，不会随来源文档变化；每次使用都创建独立文档，初始内容作为版本0保留。</Typography.Paragraph>
-        <Input aria-label="个人模板新文档标题" maxLength={200} value={title} disabled={busy || Boolean(uncertain)} onChange={e => setTitle(e.target.value)} />
+        <TemplateDocumentTitle formId={createForm} label="个人模板新文档标题" title={title} onChange={setTitle}
+          busy={busy} uncertain={Boolean(uncertain)} onCreate={submitInstance} />
         {currentDetail && <LazyTemplatePreview content={currentDetail.content} label="个人模板预览" />}
       </>}
       {currentEditing && <>
