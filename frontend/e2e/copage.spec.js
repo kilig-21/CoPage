@@ -4814,6 +4814,30 @@ test('returning from the editor reveals and focuses the same entry in a long doc
   await expect(more).toBeInViewport({ ratio: 1 })
   await page.keyboard.press('Tab')
   await expect(more).toBeFocused()
+
+  await test.step('explicit workbench links reveal the heading and creation actions', async () => {
+    const home = page.getByRole('link', { name: '工作台', exact: true })
+    const brand = page.getByRole('link', { name: 'CoPage 工作台' })
+    const heading = page.getByRole('heading', { name: '工作台', exact: true })
+    for (const [width, height] of [[1280, 850], [320, 640]]) {
+      await page.setViewportSize({ width, height })
+      await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+      await entry.scrollIntoViewIfNeeded()
+      expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+      await home.click()
+      await expect(heading).toBeFocused()
+      await expect(page.locator('.cp-recent-link').first()).toBeVisible()
+      expect(await page.evaluate(() => window.scrollY)).toBe(0)
+      await expect(page.getByRole('button', { name: '新建文档', exact: true })).toBeInViewport({ ratio: 1 })
+      await expect(page.getByRole('link', { name: '从模板开始' })).toBeInViewport({ ratio: 1 })
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+      await brand.press('Enter')
+      await expect(heading).toBeFocused()
+      expect(await page.evaluate(() => window.scrollY)).toBe(0)
+      await page.getByRole('link', { name: '我的文档', exact: true }).press('Enter')
+      await expect(entry).toBeVisible()
+    }
+  })
 })
 
 test('clearing a document title filter keeps the keyboard ready for another search', async ({ page, request }) => {

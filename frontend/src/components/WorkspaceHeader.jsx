@@ -10,6 +10,7 @@ const destinations = [
   ['/projects', '我的项目', true], ['/templates', '模板中心', true], ['/search', '搜索'], ['/trash', '回收站', true],
 ]
 const secondaryDestinations = destinations.filter(([, , secondary]) => secondary)
+const workbenchEntry = { showWorkbenchHeading: true }
 
 export default function WorkspaceHeader({ title, guideSection }) {
   const location = useLocation()
@@ -52,13 +53,14 @@ export default function WorkspaceHeader({ title, guideSection }) {
     <a className="workspace-skip-link" href="#workspace-main" onClick={skipNavigation}>跳到主要内容</a>
     <header className="topbar workspace-header" ref={header}>
       <div className="workspace-identity">
-        <Link className="workspace-brand" to="/home" aria-label="CoPage 工作台">
+        <Link className="workspace-brand" to="/home" state={workbenchEntry} aria-label="CoPage 工作台">
           <img src="/favicon.svg" alt="" width="30" height="30" /><span>CoPage</span>
         </Link>
         <span className="workspace-context">{title}</span>
       </div>
       <nav className="workspace-navigation" aria-label="应用导航">
         {destinations.map(([path, label, secondary]) => <NavLink key={path} to={path}
+          state={path === '/home' ? workbenchEntry : undefined}
           className={({ isActive }) => 'workspace-nav-link' + (secondary ? ' workspace-nav-secondary' : '') + (isActive ? ' is-active' : '')}>{label}</NavLink>)}
         <div ref={more} className="workspace-navigation-more" onKeyDown={closeMoreOnEscape}
           onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false) }}>
