@@ -3332,6 +3332,11 @@ test('adding a document confirms its identity in project details with the existi
   const docTitle = '校刊定稿'
   await rename(page, docTitle)
   const docKeyword = '活动日程'
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const headers = { Authorization: 'Bearer ' + token }
+  const filter = page.getByRole('textbox', { name: '筛选项目内文档' })
+  const reopened = page.getByRole('link', { name: '打开刚加入的文档 #' + docId })
+  const back = page.getByRole('button', { name: '返回项目', exact: true })
 
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
@@ -3354,6 +3359,49 @@ test('adding a document confirms its identity in project details with the existi
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(new RegExp(`/docs/${docId}(\\?|$)`))
     await expect(title(page)).toHaveText(docTitle)
+    if (width === 320) await page.goBack()
+    else await back.press('Enter')
+    await expect(reopened).toBeFocused()
+    await expect(reopened).toBeInViewport({ ratio: 1 })
+    await expect(reopened).toContainText(docTitle)
+    await expect(filter).toHaveValue(docKeyword)
+    await reopened.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+
+    const statePath = '/api/projects/' + projectId + '/documents/' + docId + '/state'
+    const hold = Promise.withResolvers()
+    await page.route(url => url.pathname === statePath, async route => {
+      await hold.promise
+      await route.fulfill({ status: 503, json: { code: 503, message: '关联读取失败' } })
+    }, { times: 1 })
+    try {
+      await back.press('Enter')
+      await expect(page.getByText('正在核对文档关联…')).toBeVisible()
+      await expect(reopened).toHaveCount(0)
+      await filter.fill('定稿')
+    } finally { hold.resolve() }
+    await expect(page.getByRole('alert').filter({ hasText: '暂时无法核对文档关联' })).toBeVisible()
+    await expect(filter).toBeFocused()
+    await page.getByRole('button', { name: '刷新项目资料' }).press('Enter')
+    await expect(reopened).toBeVisible()
+    await expect(filter).toHaveValue('定稿')
+    await filter.press('Enter')
+    const row = page.getByRole('link', { name: docTitle, exact: true })
+    await expect(row).toBeVisible()
+    await expect(reopened).toHaveCount(0)
+    await page.goBack()
+    await expect(reopened).toBeVisible()
+    await reopened.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+
+    const relation = await request.get(backend + statePath, { headers })
+    const { associationId } = (await relation.json()).data
+    const removed = await request.delete(backend + statePath.replace('/state', ''), { headers, params: { associationId } })
+    expect((await removed.json()).code).toBe(0)
+    await page.goBack()
+    await expect(page.getByText('刚打开的文档已不在项目中或无法访问。')).toBeVisible()
+    await expect(reopened).toHaveCount(0)
+    await expect(page.locator('#project-detail')).not.toContainText(docTitle)
   }
 })
 

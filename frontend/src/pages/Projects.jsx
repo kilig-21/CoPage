@@ -11,8 +11,10 @@ import WorkspaceHeader from '../components/WorkspaceHeader'
 import WorkspacePageHeading from '../components/WorkspacePageHeading'
 import WorkspaceSegments from '../components/WorkspaceSegments'
 import DocumentUpdatedAt from '../components/DocumentUpdatedAt'
+import DocumentListTitle from '../components/DocumentListTitle'
 import ProjectDocumentsModal from '../components/ProjectDocumentsModal'
 import useProjectOperation from '../api/useProjectOperation'
+import useReturnedProjectDocument from '../api/useReturnedProjectDocument'
 import useProjectCreations from '../api/useProjectCreations'
 import CreateProjectDocumentModal from '../components/CreateProjectDocumentModal'
 import PendingProjectDocuments from '../components/PendingProjectDocuments'
@@ -225,10 +227,11 @@ export default function Projects() {
   const summary = detail?.id === selected ? detail : null
   const detailPending = detailLoading || detailSettledFrom !== detailKey
   const current = !detailPending && detailFrom === detailKey ? summary : null
-  const created = returnTarget?.createdProjectDocument
-  const showCreatedLink = current && (docKeyword || current.total > SIZE) &&
-    created?.projectId === selected && created.documentId === returnedDocumentId &&
+  const entryField = returnTarget?.addedProjectDocument ? 'addedProjectDocument' : 'createdProjectDocument'
+  const returnedEntry = returnTarget?.[entryField]
+  const outsideResults = current && returnedEntry?.projectId === selected && returnedEntry.documentId === returnedDocumentId &&
     Number.isSafeInteger(returnedDocumentId) && returnedDocumentId > 0 && !current.list.some(doc => doc.id === returnedDocumentId)
+  const returned = useReturnedProjectDocument(outsideResults ? current : null, returnedDocumentId)
   const visibleDetailError = detailSettledFrom === detailKey ? detailError : ''
   const retryDetail = () => {
     if (docFilter.current) docFilter.current.focus()
@@ -403,7 +406,7 @@ export default function Projects() {
         </Card>}
         {selected > 0 && !archived && <WorkspaceDetailCard key={selected} id="project-detail" arrival={detailArrival} headingRef={detailHeading} preserveVisibleHeading
           arrivalTarget={arrivingAtAddition ? addResult : returnedDocumentId ? returnedDocumentLink : undefined}
-          waiting={arrivingAtAddition ? loading || (!listed && !error) : detailPending}
+          waiting={arrivingAtAddition ? loading || (!listed && !error) : detailPending || returned?.status === 'loading'}
           title={summary?.name || (additionNotice && latestAddition.projectName) || '项目资料'}
           loading={detailPending && !summary && !additionNotice} className="project-detail-pane"
           extra={summary ? <Button disabled={detailPending || busy} onClick={() => setDetailRefresh(n => n + 1)}>刷新项目资料</Button>
@@ -412,7 +415,8 @@ export default function Projects() {
           {additionNotice && <div ref={addResult} className="project-add-feedback" tabIndex={-1} role="region" aria-label="加入文档结果">
             <Alert className="project-read-alert" type={additionNotice.type} showIcon message={additionNotice.message}
               description={<>{latestAddition.title} · 文档 #{latestAddition.docId}</>}
-              action={<Link className="document-open-link" state={documentState(latestAddition.docId)} to={documentHref(latestAddition.docId, sourcePath)}
+              action={<Link className="document-open-link" to={documentHref(latestAddition.docId, sourcePath)}
+                state={{ ...documentState(latestAddition.docId), addedProjectDocument: { projectId: selected, documentId: latestAddition.docId } }}
                 aria-label={`打开文档「${latestAddition.title}」（文档 #${latestAddition.docId}）`}>打开文档</Link>} />
           </div>}
           {additionNotice && detailPending && !summary && <Typography.Paragraph role="status">正在刷新项目资料…</Typography.Paragraph>}
@@ -445,9 +449,17 @@ export default function Projects() {
             {visibleDetailError && <Alert className="project-read-alert" type="error" showIcon message={visibleDetailError}
               action={<Button disabled={detailPending || busy} onClick={retryDetail}>重试项目资料</Button>} />}
             {summary && detailPending && <Typography.Paragraph role="status" type="secondary">正在读取项目文档…</Typography.Paragraph>}
-            {showCreatedLink && <Link className="project-created-link" ref={returnedDocumentLink}
-              state={{ ...documentState(returnedDocumentId), createdProjectDocument: created }} to={documentHref(returnedDocumentId, sourcePath)}>
-              打开刚建的文档 #{returnedDocumentId}<ArrowRightOutlined aria-hidden="true" />
+            {returned?.status === 'loading' && <Typography.Paragraph role="status">正在核对文档关联…</Typography.Paragraph>}
+            {returned?.status === 'failed' && <Typography.Paragraph role="alert">暂时无法核对文档关联，请刷新项目资料。</Typography.Paragraph>}
+            {returned?.status === 'unavailable' && <Typography.Paragraph role="status">刚打开的文档已不在项目中或无法访问。</Typography.Paragraph>}
+            {returned?.status === 'visible' && <Link className="project-created-link" ref={returnedDocumentLink}
+              state={{ ...documentState(returnedDocumentId), [entryField]: returnedEntry }}
+              to={documentHref(returnedDocumentId, sourcePath)}>
+              <span className="project-returned-document">
+                <span>{returnTarget.addedProjectDocument ? '打开刚加入的文档' : '打开刚建的文档'} #{returnedDocumentId}</span>
+                <DocumentListTitle title={returned.title} />
+              </span>
+              <ArrowRightOutlined aria-hidden="true" />
             </Link>}
             {current && <>
               <List rowKey="id" dataSource={current.list} locale={{ emptyText: <ListEmptyState description={docKeyword ? '没有符合条件且可访问的文档' : '还没有你可访问的文档，可以新建一篇或加入已有文档'} /> }}

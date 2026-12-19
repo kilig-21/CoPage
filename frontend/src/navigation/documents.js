@@ -63,10 +63,12 @@ export function documentReturnState(documentId, passage, returnPath, openedState
       typeof draft.value === 'string' && draft.value.length <= 200) {
       state.projectDocumentFilterDraft = { projectId: draft.projectId, value: draft.value }
     }
-    const created = openedState?.createdProjectDocument
-    if (created?.documentId === documentId && Number.isSafeInteger(documentId) && documentId > 0 &&
-      created.projectId === Number(params.get('project')) && Number.isSafeInteger(created.projectId) && created.projectId > 0) {
-      state.createdProjectDocument = { documentId, projectId: created.projectId }
+    const projectId = Number(params.get('project'))
+    if (Number.isSafeInteger(documentId) && documentId > 0 && Number.isSafeInteger(projectId) && projectId > 0) {
+      for (const field of ['createdProjectDocument', 'addedProjectDocument']) {
+        const entry = openedState?.[field]
+        if (entry?.documentId === documentId && entry.projectId === projectId) state[field] = { documentId, projectId }
+      }
     }
     return { ...state, ...groupDirectoryState(openedState, groupId) }
   }

@@ -116,7 +116,7 @@ test('项目文档筛选草稿仅返回原项目和原页，保留空值并限�
   }
 })
 
-test('新建入口仅跟随原项目与原文档的往返，不传递自动写作焦点', () => {
+test('新建与加入入口仅跟随原项目与原文档的往返，不传递标题和自动写作焦点', () => {
   const origin = 'https://example.test'
   const source = '/projects?project=9&docKeyword=interview&docPage=2'
   const created = { projectId: 9, documentId: 26 }
@@ -125,10 +125,12 @@ test('新建入口仅跟随原项目与原文档的往返，不传递自动写�
     [source, { ...created, projectId: 8 }, false], ['/docs', created, false],
   ]) {
     const opened = new URL(documentHref(26, path), origin)
-    opened.state = { createdProjectDocument: record, focusNewDocument: 26 }
-    assert.deepEqual(documentHistoryReturn(opened, new URL(path, origin)), {
-      returnDocumentId: 26, returnDocumentPassage: false, ...(keep ? { createdProjectDocument: created } : {}),
-    })
+    for (const field of ['createdProjectDocument', 'addedProjectDocument']) {
+      opened.state = { [field]: { ...record, title: '旧标题' }, focusNewDocument: 26 }
+      assert.deepEqual(documentHistoryReturn(opened, new URL(path, origin)), {
+        returnDocumentId: 26, returnDocumentPassage: false, ...(keep ? { [field]: created } : {}),
+      })
+    }
   }
 })
 

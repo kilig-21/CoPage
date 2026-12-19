@@ -4,10 +4,14 @@ const uuid = value => typeof value === 'string' && /^[\da-f]{8}(?:-[\da-f]{4}){3
 const labels = { create: '项目已创建', rename: '项目资料已保存', archive: '项目已归档', restore: '项目已恢复', add: '文档已加入项目', remove: '已移出项目' }
 const unknownMessage = '操作结果未确认，请核对原项目或原文档关联；刷新、筛选和关闭弹窗不代替核对。'
 
+export function validateDocumentAssociation(projectId, docId, data) {
+  if (data?.projectId !== projectId || data.docId !== docId || typeof data.docTitle !== 'string' ||
+      typeof data.projectArchived !== 'boolean' || !(data.associationId === null || uuid(data.associationId))) throw new Error('关联核对响应无效')
+}
+
 export function projectStateMessage(target, data) {
   if (['add', 'remove'].includes(target.kind)) {
-    if (data?.projectId !== target.projectId || data.docId !== target.docId || typeof data.docTitle !== 'string' ||
-        typeof data.projectArchived !== 'boolean' || !(data.associationId === null || uuid(data.associationId))) throw new Error('关联核对响应无效')
+    validateDocumentAssociation(target.projectId, target.docId, data)
     const relation = data.associationId === null ? '当前未关联此项目' : target.kind === 'remove' && data.associationId !== target.associationId
       ? '当前存在新关联，原移出请求不会自动移除新关联' : '当前仍关联此项目'
     return `已核对：“${data.docTitle}”${relation}。${data.projectArchived ? '项目当前已归档。' : ''}这是当前状态，请按需重新操作。`
