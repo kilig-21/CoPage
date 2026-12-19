@@ -99,6 +99,23 @@ test('文档列表历史返回保留同一筛选页的标题草稿，限制草�
   }
 })
 
+test('项目文档筛选草稿仅返回原项目和原页，保留空值并限制长度', () => {
+  const origin = 'https://example.test'
+  const source = '/projects?project=9&docKeyword=interview&docPage=2'
+  const opened = new URL(documentHref(26, source), origin)
+  for (const [projectId, value, keep] of [
+    [9, '', true], [9, ' 校稿 ', true], [9, '字'.repeat(200), true],
+    [9, '字'.repeat(201), false], [9, 123, false], [8, '换项目', false], ['9', '非法项目', false],
+  ]) {
+    const draft = { projectId, value }
+    opened.state = { projectDocumentFilterDraft: { ...draft, extra: true } }
+    assert.deepEqual(documentHistoryReturn(opened, new URL(source, origin)), {
+      returnDocumentId: 26, returnDocumentPassage: false, ...(keep ? { projectDocumentFilterDraft: draft } : {}),
+    })
+    assert.equal(documentHistoryReturn(opened, new URL(source.replace('Page=2', 'Page=1'), origin)), null)
+  }
+})
+
 test('新建入口仅跟随原项目与原文档的往返，不传递自动写作焦点', () => {
   const origin = 'https://example.test'
   const source = '/projects?project=9&docKeyword=interview&docPage=2'

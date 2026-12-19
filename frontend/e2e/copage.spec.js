@@ -3376,6 +3376,8 @@ test('returning from the editor focuses the same project document among identica
   const source = '/projects?' + new URLSearchParams({ project: String(projectId), docKeyword: '交接' })
   const detailPath = url => url.pathname === `/api/projects/${projectId}`
   const overviewFilter = page.getByRole('textbox', { name: '筛选项目名称' })
+  const docFilter = page.getByRole('textbox', { name: '筛选项目内文档' })
+  const draftNotice = page.getByText('输入尚未提交', { exact: true })
   const projectHeading = page.locator('#project-detail-title')
 
   for (const width of [1280, 320]) {
@@ -3394,21 +3396,29 @@ test('returning from the editor focuses the same project document among identica
     await expect(originalRow.getByRole('button', { name: '移出项目' })).toHaveAccessibleDescription(originalContext)
     await expect(originalRow.locator('time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/)
     if (width === 320) expect((await original.boundingBox()).height).toBeGreaterThanOrEqual(44)
+    await docFilter.fill('校稿')
+    await expect(draftNotice).toBeVisible()
     await original.press('Enter')
     await expect(page).toHaveURL(new RegExp(`/docs/${docId}(\\?|$)`))
+    expect(decodeURIComponent(page.url())).not.toContain('校稿')
     await page.getByRole('button', { name: '返回项目', exact: true }).press('Enter')
-    await expect(page.getByRole('textbox', { name: '筛选项目内文档' })).toHaveValue('交接')
+    await expect(docFilter).toHaveValue('校稿')
+    await expect(docFilter).toHaveAccessibleDescription('输入尚未提交')
+    await expect(page).toHaveURL(url => url.searchParams.get('docKeyword') === '交接')
     await expect(original).toBeFocused()
     await expect(original).toBeInViewport({ ratio: 1 })
 
     const twin = titles.getByRole('link', { name: docTitle, exact: true })
       .and(page.locator(`a[href^="/docs/${twinId}?"]`))
     await expect(twin).toHaveAccessibleDescription(new RegExp(`我创建的.*文档 #${twinId}\\b`))
+    await docFilter.clear()
     await twin.press('Enter')
     await expect(saved(page)).toHaveText('所有修改已保存')
     await page.goBack()
     await expect(twin).toBeFocused()
     await expect(twin).toBeInViewport({ ratio: 1 })
+    await expect(docFilter).toHaveValue('')
+    await expect(draftNotice).toBeVisible()
     await expect(page).toHaveURL(url => url.searchParams.get('project') === String(projectId) &&
       url.searchParams.get('docKeyword') === '交接')
 
@@ -3447,9 +3457,16 @@ test('returning from the editor focuses the same project document among identica
     }, { times: 1 })
     await page.goBack()
     await expect(twin).toHaveCount(0)
-    if (width === 1280) await expect(results.getByRole('button', { name: '重试项目资料' })).toBeVisible()
-    else await expect(original).toBeVisible()
     await expect(projectHeading).toBeFocused()
+    if (width === 1280) {
+      await results.getByRole('button', { name: '重试项目资料' }).press('Enter')
+      await expect(twin).toBeVisible()
+    } else await expect(original).toBeVisible()
+    await expect(docFilter).toHaveValue('')
+    await docFilter.press('Enter')
+    await expect(page).toHaveURL(url => !url.searchParams.has('docKeyword'))
+    await expect(draftNotice).toHaveCount(0)
+    await expect(original).toBeVisible()
   }
 })
 

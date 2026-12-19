@@ -64,7 +64,6 @@ export default function Projects() {
   const returnedDocumentLink = useRef(null)
   const groupId = idValue(params.get('groupId'))
   const directoryState = groupDirectoryState(location.state, groupId)
-  const documentState = docId => ({ ...directoryState, resumeDocumentReading: docId })
   const directory = directoryState?.groupDirectory
   const groupQuery = new URLSearchParams({ ...(directory?.keyword ? { keyword: directory.keyword } : {}),
     ...(directory ? { page: String(directory.page) } : {}), group: String(groupId) })
@@ -85,7 +84,20 @@ export default function Projects() {
   const [detailSettledFrom, setDetailSettledFrom] = useState('')
   const docPage = Math.min(idValue(params.get('docPage')) || 1, 1000000)
   const docKeyword = (params.get('docKeyword') || '').slice(0, 200).trim()
-  const [docInput, setDocInput] = useState(docKeyword)
+  const returnedDraft = returnTarget?.projectDocumentFilterDraft
+  const [filterField, setFilterField] = useState(() => ({
+    selected, docKeyword, value: returnedDraft?.projectId === selected ? returnedDraft.value : docKeyword,
+  }))
+  if (filterField.selected !== selected || filterField.docKeyword !== docKeyword) {
+    setFilterField({ selected, docKeyword, value: docKeyword })
+  }
+  const docInput = filterField.value
+  const hasFilterDraft = docInput !== docKeyword
+  const projectReturnState = {
+    ...directoryState,
+    ...(hasFilterDraft ? { projectDocumentFilterDraft: { projectId: selected, value: docInput } } : {}),
+  }
+  const documentState = docId => ({ ...projectReturnState, resumeDocumentReading: docId })
   const docFilter = useRef(null)
   const detailHeading = useRef(null)
   const projectListHeading = useRef(null)
@@ -136,7 +148,6 @@ export default function Projects() {
     return () => { if (!automaticPageChange.current) cancelProjectOperation() }
   }, [location.key, sourcePath, routeTargetKey, cancelProjectOperation])
   useEffect(() => setInput(keyword), [keyword])
-  useEffect(() => setDocInput(docKeyword), [docKeyword, selected])
   const navigate = changes => {
     automaticPageChange.current = null
     const next = { ...(scope === 'all' ? {} : { scope }), ...(groupId ? { groupId: String(groupId) } : {}),
@@ -249,7 +260,7 @@ export default function Projects() {
   const openProjectDocument = (result, focusBody = false) => {
     const origin = selected === result.projectId && !archived ? sourcePath : '/projects?project=' + result.projectId
     goTo(documentHref(result.id, origin), { state: {
-      ...(origin === sourcePath ? directoryState : undefined),
+      ...(origin === sourcePath ? projectReturnState : undefined),
       createdProjectDocument: { projectId: result.projectId, documentId: result.id },
       ...(focusBody ? { focusNewDocument: result.id } : {}),
     } })
@@ -421,7 +432,14 @@ export default function Projects() {
                 <Button disabled={!detailReady} danger>归档项目</Button></Popconfirm>}
             </Space>
             <Input.Search ref={docFilter} className="cp-secondary-search" aria-label="筛选项目内文档" value={docInput} maxLength={200} disabled={busy} placeholder="按文档标题筛选"
-              onChange={e => setDocInput(e.target.value)} onSearch={value => navigate({ docKeyword: value.trim() || null, docPage: null })} enterButton="筛选" />
+              aria-describedby={hasFilterDraft ? 'project-filter-draft' : undefined}
+              onChange={e => setFilterField({ selected, docKeyword, value: e.target.value })}
+              onSearch={value => {
+                const term = value.trim()
+                setFilterField({ selected, docKeyword, value: term })
+                navigate({ docKeyword: term || null, docPage: null })
+              }} enterButton="筛选" />
+            {hasFilterDraft && <div role="status" className="project-filter-draft" id="project-filter-draft">输入尚未提交</div>}
           </>}
           {(summary || visibleDetailError) && <section aria-label="项目文档" className={summary ? 'project-document-results' : undefined}>
             {visibleDetailError && <Alert className="project-read-alert" type="error" showIcon message={visibleDetailError}

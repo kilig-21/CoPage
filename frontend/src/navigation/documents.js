@@ -58,6 +58,11 @@ export function documentReturnState(documentId, passage, returnPath, openedState
   if (route === '/projects') {
     const params = new URLSearchParams(returnPath.split('#')[0].slice(route.length))
     const groupId = Number(params.get('groupId'))
+    const draft = openedState?.projectDocumentFilterDraft
+    if (draft?.projectId === Number(params.get('project')) && Number.isSafeInteger(draft.projectId) && draft.projectId > 0 &&
+      typeof draft.value === 'string' && draft.value.length <= 200) {
+      state.projectDocumentFilterDraft = { projectId: draft.projectId, value: draft.value }
+    }
     const created = openedState?.createdProjectDocument
     if (created?.documentId === documentId && Number.isSafeInteger(documentId) && documentId > 0 &&
       created.projectId === Number(params.get('project')) && Number.isSafeInteger(created.projectId) && created.projectId > 0) {

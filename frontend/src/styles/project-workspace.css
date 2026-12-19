@@ -7,6 +7,7 @@
 .workspace-directory-navigation .project-read-alert .ant-alert-action { flex-basis: 100%; margin-inline-start: 0; }
 .project-detail-pane .project-detail-meta { margin: 0; font-size: var(--cp-type-meta); }
 .project-detail-actions { margin-block: var(--cp-space-4); }
+.project-filter-draft { margin-top: 4px; color: var(--cp-muted); font-size: var(--cp-type-meta); }
 .project-document-results { margin-top: 12px; }
 .project-created-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%;
   padding-inline: var(--cp-space-3); color: var(--cp-accent); background: var(--cp-accent-soft);
