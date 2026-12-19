@@ -849,7 +849,7 @@ test('reopening recent work from the workbench respects the saved revision and a
   await expect(middle).not.toBeInViewport()
 })
 
-test('the library and project lists resume the same saved passage without changing filters', async ({ page, request }) => {
+async function createReadingFixture(page, request, newerDocuments = 0) {
   await login(page, await createAccount(request))
   const id = await createDocument(page)
   const name = '河岸书店走访'
@@ -861,12 +861,52 @@ test('the library and project lists resume the same saved passage without changi
   await expect(saved(page)).toHaveText('所有修改已保存')
   const project = await createProject(page, request, '校刊编务')
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
-  const response = await request.post(backend + '/api/projects/' + project + '/documents', {
-    headers: { Authorization: 'Bearer ' + token }, data: { docId: id },
-  })
-  expect((await response.json()).code).toBe(0)
+  const headers = { Authorization: 'Bearer ' + token }
+  async function includeDocument(docId) {
+    const response = await request.post(backend + '/api/projects/' + project + '/documents', { headers, data: { docId } })
+    expect((await response.json()).code).toBe(0)
+  }
+  await includeDocument(id)
+  for (let i = 0; i < newerDocuments; i++) {
+    const response = await request.post(backend + '/api/doc', {
+      headers: { ...headers, 'Idempotency-Key': randomUUID() }, data: { title: '书店采访记录 ' + i },
+    })
+    await includeDocument((await response.json()).data.id)
+  }
+  return { project, lines, row: page.getByRole('link', { name, exact: true }) }
+}
+
+test('opening a document at its start never inherits the scroll offset of a long list', async ({ page, request }) => {
+  const { project, lines, row } = await createReadingFixture(page, request, 10)
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    for (const library of [true, false]) {
+      const source = library ? '/docs?' + new URLSearchParams({ keyword: '书店' })
+        : '/projects?' + new URLSearchParams({ project, docKeyword: '书店' })
+      await page.goto(source)
+      await expect(row).toBeVisible()
+      const back = page.getByRole('button', { name: library ? '返回文档列表' : '返回项目', exact: true })
+      await row.scrollIntoViewIfNeeded()
+      await row.press('Enter')
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      const opening = editor(page).getByText(lines[0], { exact: true })
+      await expect(opening).toBeInViewport({ ratio: 1 })
+      if (width === 320) await page.goBack()
+      else await back.press('Enter')
+      await expect(row).toBeFocused()
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+      await row.press('Enter')
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await expect(opening).toBeInViewport({ ratio: 1 })
+      expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    }
+  }
+})
+
+test('the library and project lists resume the same saved passage without changing filters', async ({ page, request }) => {
+  const { project, lines, row } = await createReadingFixture(page, request)
   const passage = editor(page).getByText(lines[26], { exact: true })
-  const row = page.getByRole('link', { name, exact: true })
   for (const [width, height] of [[1280, 850], [320, 640]]) {
     await page.setViewportSize({ width, height })
     await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
