@@ -8,10 +8,11 @@ function writingBounds(range) {
   return element?.closest('p, h1, h2, li, blockquote, .ql-code-block')?.getBoundingClientRect() ?? bounds
 }
 
-export function revealKeyboardCaret(event, visibleTextTop) {
+export function revealWritingCaret(event, visibleTextTop) {
   const editor = event.target
   if (event.defaultPrevented || event.nativeEvent.isComposing || !editor.matches('.ql-editor[contenteditable="true"]')) return
-  if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Backspace'].includes(event.key)) return
+  const paperClick = event.type === 'click'
+  if (!paperClick && !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Backspace'].includes(event.key)) return
 
   // Wait for native navigation. Only measure the moving end, even for a backward selection.
   const doc = editor.ownerDocument
@@ -20,6 +21,8 @@ export function revealKeyboardCaret(event, visibleTextTop) {
     if (doc.activeElement !== editor) return
     const selection = doc.getSelection()
     if (!selection?.rangeCount || !editor.contains(selection.focusNode)) return
+    // A click on the paper below a short draft puts the caret on its last line. Leave drag selections alone.
+    if (paperClick && !selection.isCollapsed) return
     const caret = doc.createRange()
     caret.setStart(selection.focusNode, selection.focusOffset)
     caret.collapse(true)

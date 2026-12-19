@@ -3645,6 +3645,41 @@ test('find opens on the selected occurrence and replace current saves only that 
   }
 })
 
+test('clicking the paper below a short draft reveals the writing line before typing', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const writing = editor(page)
+  const line = writing.locator('p').first()
+  const visible = () => line.evaluate(el => {
+    const rect = el.getBoundingClientRect()
+    const toolbar = document.querySelector('.editor-format-controls').getBoundingClientRect()
+    return rect.top >= toolbar.bottom && rect.bottom <= innerHeight &&
+      el.contains(document.elementFromPoint(rect.left + 4, rect.top + 8))
+  })
+  for (const [width, height, expanded] of [[1280, 850, false], [320, 640, false], [320, 640, true]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    await createDocument(page)
+    if (expanded) await page.locator('.editor-format-toggle').click()
+    let draft = ''
+    for (const text of ['沿河岸向北', '，看见书店。']) {
+      await page.mouse.move(width / 2, height - 112)
+      await page.mouse.wheel(0, 200)
+      if (width === 320) await expect.poll(visible).toBe(false)
+      await page.mouse.click(width / 2, height - 210)
+      await expect(writing).toBeFocused()
+      await expect.poll(visible).toBe(true)
+      await page.keyboard.insertText(text)
+      draft += text
+      await expect(line).toHaveText(draft)
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      expect(await visible()).toBe(true)
+    }
+    await page.reload()
+    await expect(line).toHaveText(draft)
+    await page.goto('/home')
+  }
+})
+
 test('keyboard proofreading keeps the caret and backward selection below sticky editor controls', async ({ page, request }) => {
   await login(page, await createAccount(request))
   await createDocument(page)
