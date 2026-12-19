@@ -2429,6 +2429,14 @@ test('retrying group invitations keeps the keyboard in the inbox and reaches a r
   const error = inbox.getByRole('alert')
   await login(page, invited)
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  const invitedToken = await page.evaluate(() => localStorage.getItem('collab-token'))
+  for (const title of ['书店开放时间', '校刊编务计划', '周末走访手记']) {
+    const response = await request.post(backend + '/api/doc', {
+      headers: { Authorization: 'Bearer ' + invitedToken, 'Idempotency-Key': randomUUID() }, data: { title },
+    })
+    expect((await response.json()).code).toBe(0)
+  }
+  const reminder = page.getByRole('region', { name: '小组邀请提醒' })
 
   for (const [width, height] of [[1280, 850], [320, 640]]) {
     await page.setViewportSize({ width, height })
@@ -2443,9 +2451,40 @@ test('retrying group invitations keeps the keyboard in the inbox and reaches a r
     })
     expect((await sent.json()).code).toBe(0)
 
-    await page.goto('/home')
+    await test.step('a late invitation leaves the recent document under the pointer', async () => {
+      const overview = Promise.withResolvers()
+      await page.route('**/api/workspace/overview', async route => {
+        await overview.promise
+        await route.continue()
+      }, { times: 1 })
+      try {
+        await page.goto('/home')
+        const row = page.getByRole('link', { name: '书店开放时间', exact: true })
+        const create = page.getByRole('button', { name: '新建文档', exact: true })
+        await expect(row).toBeInViewport({ ratio: 1 })
+        await row.focus()
+        const id = await row.getAttribute('data-document-id')
+        const box = await row.boundingBox()
+        const button = await create.boundingBox()
+        const x = box.x + box.width / 2, y = box.y + box.height / 2
+        await page.mouse.move(x, y)
+        await expect(reminder).toHaveCount(0)
+        overview.resolve()
+        await expect(reminder).toContainText(name)
+        await expect(reminder).toBeInViewport({ ratio: 1 })
+        await expect(row).toBeFocused()
+        expect(await row.boundingBox()).toEqual(box)
+        expect(await create.boundingBox()).toEqual(button)
+        await page.mouse.click(x, y)
+        await expect(page).toHaveURL(new RegExp('/docs/' + id + '[?]'))
+        await expect(saved(page)).toHaveText('所有修改已保存')
+        await page.goBack()
+        await expect(row).toBeFocused()
+      } finally {
+        overview.resolve()
+      }
+    })
     await page.route(path, failInbox, { times: 1 })
-    const reminder = page.getByRole('region', { name: '小组邀请提醒' })
     await expect(reminder).toContainText(name)
     await reminder.getByRole('link', { name: '查看并处理邀请' }).press('Enter')
     await expect(page).toHaveURL(/\/groups#group-invitations$/)
@@ -2492,6 +2531,8 @@ test('retrying group invitations keeps the keyboard in the inbox and reaches a r
     await expect(inbox.getByText('暂无待处理邀请')).toBeVisible()
 
     await page.goto('/home')
+    await expect(page.getByRole('button', { name: '刷新概览' })).toBeEnabled()
+    await expect(reminder).toHaveCount(0)
     await page.route(path, failInbox, { times: 1 })
     await page.goto('/groups#group-invitations')
     await retry.press('Enter')

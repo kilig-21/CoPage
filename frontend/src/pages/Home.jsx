@@ -29,6 +29,7 @@ export default function Home() {
   const sourcePath = location.pathname + location.search + location.hash
   const workspace = useWorkspaceOverview()
   const invitationCount = workspace.data?.pendingInvitationCount ?? 0
+  const invitationName = invitationCount === 1 ? workspace.data.invitations[0]?.name : null
   const { creating, activeCreationKey, createBlankDocument, openCreatedDocument, creationIdentity } = useBlankDocumentCreation()
   const [data, setData] = useState(null)
   useDocumentReturnFocus(Boolean(data))
@@ -154,9 +155,21 @@ export default function Home() {
     <WorkspaceHeader title="工作台" />
     <main ref={main} id="workspace-main" tabIndex={-1} className="content-wrap workbench">
       <header className="cp-workbench-heading">
-        <div className="cp-workbench-identity">
-          <Typography.Title level={1}>工作台</Typography.Title>
-          {displayName && <p ref={greeting} tabIndex={-1} className="cp-workbench-greeting">你好，{displayName}</p>}
+        <div className="cp-workbench-intro">
+          <div className="cp-workbench-identity">
+            <Typography.Title level={1}>工作台</Typography.Title>
+            {displayName && <p ref={greeting} tabIndex={-1} className="cp-workbench-greeting">你好，{displayName}</p>}
+          </div>
+          {invitationCount > 0 && <section className="cp-workbench-invitations" aria-label="小组邀请提醒">
+            <Link to="/groups#group-invitations">
+              <span role="status">
+                <strong>{invitationCount} 个小组邀请</strong>
+                {invitationName && <span title={invitationName}>{invitationName}</span>}
+              </span>
+              <span className="cp-workbench-sr-only">查看并处理邀请</span>
+              <ArrowRightOutlined aria-hidden="true" />
+            </Link>
+          </section>}
         </div>
         <div className="cp-workbench-actions">
           <Button size="large" type="primary" icon={<PlusOutlined aria-hidden="true" />}
@@ -167,12 +180,6 @@ export default function Home() {
       {hasLocalDrafts && <section className="cp-workbench-notice" aria-label="本地草稿提醒">
         <p role="status"><strong>有本地草稿</strong><span>可核对此浏览器保存的记录，或下载副本。</span></p>
         {draftsAction}
-      </section>}
-      {invitationCount > 0 && <section className="cp-workbench-notice" aria-label="小组邀请提醒">
-        <p role="status"><strong>有 {invitationCount} 个小组邀请待处理</strong>
-          {invitationCount === 1 && workspace.data.invitations[0] && <span>{workspace.data.invitations[0].name}</span>}
-        </p>
-        <Link to="/groups#group-invitations" className="cp-workbench-action">查看并处理邀请<ArrowRightOutlined aria-hidden="true" /></Link>
       </section>}
       <PendingDocumentCreations expectedIdentity={creationIdentity} disabled={creating} activeCreationKeys={[activeCreationKey]} onCreated={openCreatedDocument} />
       <DocumentLifecycleFeedback lifecycle={lifecycle} returnTo={sourcePath} />
