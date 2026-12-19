@@ -6753,6 +6753,84 @@ async function createImageDescriptionFixture(page, request) {
   return result.data.id
 }
 
+test('cutting an illustrated line keeps the private image, description and size after paste and reload', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const headers = { Authorization: 'Bearer ' + token }
+  const body = editor(page)
+  const images = body.locator('img')
+  const copy = type => body.evaluate((root, type) => {
+    const clipboardData = new DataTransfer()
+    root.dispatchEvent(new ClipboardEvent(type, { clipboardData, bubbles: true, cancelable: true }))
+    return { html: clipboardData.getData('text/html'), text: clipboardData.getData('text/plain') }
+  }, type)
+  const paste = data => body.evaluate((root, { html, text }) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/html', html)
+    clipboardData.setData('text/plain', text)
+    root.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  }, data)
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    const image = await uploadCheckerImage(request, headers)
+    const alt = '彩色样张「A & B」'
+    const source = { format: 'copage', version: 1, title: '校刊插图排版', content: { ops: [
+      { insert: '图一 ' }, { insert: { image }, attributes: { alt, width: '64' } }, { insert: ' 校样\n在这里放图\n' },
+    ] } }
+    const response = await request.post(backend + '/api/doc/import', {
+      headers: { ...headers, 'Idempotency-Key': randomUUID() },
+      multipart: { file: { name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(source)) } },
+    })
+    const { data } = await response.json()
+    const unexpected = []
+    const track = req => {
+      if (req.url() === image || new URL(req.url()).pathname === '/api/upload/image') unexpected.push(req.method())
+    }
+    page.on('request', track)
+    await page.goto('/docs/' + data.id)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await expect.poll(() => images.evaluate(node => node.naturalWidth)).toBe(64)
+    await body.press('Control+Home')
+    await page.keyboard.press('Shift+End')
+    const line = await copy('cut')
+    expect(line.html).toContain(image)
+    expect(line.html).not.toMatch(/blob:|data-copage-image/)
+    await expect(images).toHaveCount(0)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await body.press('Control+End')
+    await page.keyboard.press('Enter')
+    await paste(line)
+    await expect(images).toHaveCount(1)
+    await expect(images).toHaveAttribute('alt', alt)
+    await expect(images).toHaveAttribute('width', '64')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await page.reload()
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await expect(body.locator('p').last()).toContainText('图一')
+    await expect(body.locator('p').last()).toContainText('校样')
+    await expect(images).toHaveAttribute('data-copage-image', image)
+    await expect.poll(() => images.evaluate(node => node.naturalWidth)).toBe(64)
+    await body.press('Control+End')
+    await page.keyboard.press('Home')
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Shift+ArrowRight')
+    const picture = await copy('copy')
+    expect(picture.text).toBe('')
+    expect(picture.html).toContain(image)
+    await body.press('Control+End')
+    await paste(picture)
+    await expect(images).toHaveCount(2)
+    await expect(images.last()).toHaveAttribute('alt', alt)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await paste({ html: '<img src="blob:https://example.invalid/other">', text: '' })
+    await expect(body).toContainText('图片无法粘贴')
+    await expect(images).toHaveCount(2)
+    expect(unexpected).toEqual([])
+    page.off('request', track)
+  }
+})
+
 test('image descriptions keep separate drafts while switching and confirm before discarding them', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const dialog = page.getByRole('dialog', { name: '图片说明' })

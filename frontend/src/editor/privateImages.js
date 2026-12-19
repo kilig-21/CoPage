@@ -27,6 +27,20 @@ export function registerPrivateImageBlot(Quill) {
     static value(node) {
       return node.getAttribute(IMAGE_REFERENCE) ?? super.value(node)
     }
+    html() {
+      const reference = this.domNode.getAttribute(IMAGE_REFERENCE)
+      if (!reference) return this.domNode.outerHTML
+      // 剪贴板需要原图引用，不能复制随渲染节点销毁的 blob 地址。
+      // 在 template 的非活动文档中序列化，复制时不直接请求存储地址。
+      const template = this.domNode.ownerDocument.createElement('template')
+      const image = template.content.ownerDocument.createElement('img')
+      image.setAttribute('src', reference)
+      for (const name of ['alt', 'width', 'height']) {
+        const value = this.domNode.getAttribute(name)
+        if (value !== null) image.setAttribute(name, value)
+      }
+      return image.outerHTML
+    }
   }
   Quill.register('formats/image', PrivateImage, true)
   registered.add(Quill)
