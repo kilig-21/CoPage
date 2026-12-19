@@ -8,6 +8,29 @@ function writingBounds(range) {
   return element?.closest('p, h1, h2, li, blockquote, .ql-code-block')?.getBoundingClientRect() ?? bounds
 }
 
+export function revealKeyboardCaret(event, visibleTextTop) {
+  const editor = event.target
+  if (event.defaultPrevented || event.nativeEvent.isComposing || !editor.matches('.ql-editor[contenteditable="true"]')) return
+  if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Backspace'].includes(event.key)) return
+
+  // Wait for native navigation. Only measure the moving end, even for a backward selection.
+  const doc = editor.ownerDocument
+  const view = doc.defaultView
+  view.requestAnimationFrame(() => {
+    if (doc.activeElement !== editor) return
+    const selection = doc.getSelection()
+    if (!selection?.rangeCount || !editor.contains(selection.focusNode)) return
+    const caret = doc.createRange()
+    caret.setStart(selection.focusNode, selection.focusOffset)
+    caret.collapse(true)
+    const bounds = writingBounds(caret)
+    const top = visibleTextTop()
+    if (bounds.height && bounds.top < top && top + bounds.height + EDGE_GAP < view.innerHeight) {
+      view.scrollBy({ top: bounds.top - top - EDGE_GAP, behavior: 'instant' })
+    }
+  })
+}
+
 export function captureVisibleWritingRange(editor, controls) {
   if (!editor || !controls) return null
   const selection = editor.ownerDocument.getSelection()

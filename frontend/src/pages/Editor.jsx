@@ -6,7 +6,7 @@ import { documentHref, documentPassageQuery, documentReturn, documentReturnState
 import useQuillCollab from '../editor/useQuillCollab'
 import useEditorStickyOffsets from '../editor/useEditorStickyOffsets'
 import { EDITOR_FORMAT_TOOLBAR_ID } from '../editor/toolbar'
-import { captureVisibleWritingRange, revealWritingRangeAfterExpansion } from '../editor/formatViewport'
+import { captureVisibleWritingRange, revealKeyboardCaret, revealWritingRangeAfterExpansion } from '../editor/formatViewport'
 import CollaboratorModal from '../components/CollaboratorModal'
 import LazyEditorTool from '../components/LazyEditorTool'
 import RenameModal from '../components/RenameModal'
@@ -559,7 +559,8 @@ export default function Editor() {
               </Button>}
               <div ref={toolbarHostRef} />
             </div>
-            <div ref={editorHostRef} className="editor-host" aria-label="协同编辑器" />
+            <div ref={editorHostRef} className="editor-host" aria-label="协同编辑器"
+              onKeyDown={event => revealKeyboardCaret(event, visibleTextTop)} />
           </div>
         </section>
       </main>

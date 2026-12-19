@@ -3604,6 +3604,60 @@ test('find opens on the selected occurrence and replace current saves only that 
   }
 })
 
+test('keyboard proofreading keeps the caret and backward selection below sticky editor controls', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  await createDocument(page)
+  const body = editor(page)
+  const lines = Array.from({ length: 80 }, (_, i) => '走访第 ' + (i + 1) + ' 段。沿河岸向北。')
+  await body.click()
+  await body.evaluate((element, text) => document.execCommand('insertText', false, text), lines.join('\n'))
+  await expect(saved(page)).toHaveText('所有修改已保存')
+  const start = body.locator('p').nth(39)
+  const destination = body.locator('p').nth(34)
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    for (const mode of width === 320 ? ['normal', 'expanded', 'find'] : ['normal', 'find']) {
+      if (mode === 'expanded') await page.locator('.editor-format-toggle').click()
+      if (mode === 'find') await page.getByRole('button', { name: '文档内查找', exact: true }).click()
+      const selector = mode === 'find' ? '[data-document-find-panel]' : '.editor-format-controls'
+      const controls = page.locator(selector)
+      await expect(controls).toBeVisible()
+      for (const selecting of [false, true]) {
+        await start.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+        const bar = await controls.boundingBox()
+        await start.evaluate((el, top) => window.scrollBy({
+          top: el.getBoundingClientRect().top - top, behavior: 'instant',
+        }), bar.y + bar.height + 70)
+        const box = await start.boundingBox()
+        await page.mouse.click(box.x + 96, box.y + 12)
+        for (let i = 0; i < 5; i++) await page.keyboard.press(selecting ? 'Shift+ArrowUp' : 'ArrowUp')
+        await expect.poll(() => destination.evaluate((line, controlsSelector) => {
+          const sticky = document.querySelector(controlsSelector)
+          const selection = window.getSelection()
+          if (!line.contains(selection.focusNode)) return false
+          const range = document.createRange()
+          range.setStart(selection.focusNode, selection.focusOffset)
+          range.collapse(true)
+          const rect = range.getBoundingClientRect()
+          return rect.top >= sticky.getBoundingClientRect().bottom && rect.bottom <= window.innerHeight &&
+            line.contains(document.elementFromPoint(rect.x, rect.y + 5))
+        }, selector)).toBe(true)
+        if (selecting) {
+          expect(await start.evaluate(el => el.contains(window.getSelection().anchorNode))).toBe(true)
+          expect(await page.evaluate(() => String(window.getSelection()))).toContain(lines[37])
+        } else {
+          await page.keyboard.type('A')
+          await expect(destination).toContainText('A')
+          await page.keyboard.press('Backspace')
+          await expect(destination).toHaveText(lines[34])
+        }
+      }
+      if (mode === 'find') await page.getByRole('button', { name: '关闭查找' }).click()
+    }
+  }
+})
+
 test('format controls and pending image insertion preserve the current writing position', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   await createDocument(page)
