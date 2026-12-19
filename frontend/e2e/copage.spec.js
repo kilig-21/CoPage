@@ -2925,6 +2925,70 @@ test('project document titles submit on Enter and confirm the same creation afte
   }
 })
 
+test('keyboard creation in a filtered project starts writing and keeps the new document reachable', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const create = page.getByRole('button', { name: '新建文档', exact: true })
+  const field = page.getByRole('textbox', { name: '新文档标题' })
+  const filter = page.getByRole('textbox', { name: '筛选项目内文档' })
+  const back = page.getByRole('button', { name: '返回项目', exact: true })
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    const project = await createProject(page, request, '校刊编辑部 ' + width)
+    const source = '/projects?' + new URLSearchParams({ project: String(project), docKeyword: '访谈' })
+    await page.goto(source)
+    await create.press('Enter')
+    await expect(field).toBeFocused()
+    await field.fill('校刊目录')
+    await field.press('Enter')
+    await expect(editor(page)).toBeFocused()
+    await page.keyboard.insertText('春季试刊')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    const path = new URL(page.url()).pathname
+    const link = page.getByRole('link', { name: '打开刚建的文档 #' + path.split('/').pop() })
+    await back.press('Enter')
+    await expect(filter).toHaveValue('访谈')
+    await expect(page.getByText(/匹配 0 篇/)).toBeVisible()
+    await expect(link).toBeFocused()
+    await expect(link).toBeInViewport({ ratio: 1 })
+    await link.press('Enter')
+    await expect(editor(page)).toHaveText('春季试刊')
+    await expect(editor(page)).not.toBeFocused()
+    expect(new URL(page.url()).pathname).toBe(path)
+    const detail = url => url.pathname === '/api/projects/' + project
+    const held = Promise.withResolvers()
+    await page.route(detail, async route => {
+      await held.promise
+      await route.fulfill({ status: 503, json: { code: 503, message: '读取项目失败' } })
+    }, { times: 1 })
+    try {
+      await page.goBack()
+      await expect(page.locator('#project-detail-title')).toBeVisible()
+      await expect(link).toHaveCount(0)
+    } finally { held.resolve() }
+    const retry = page.getByRole('button', { name: '重试项目资料' })
+    await expect(retry).toBeVisible()
+    await expect(link).toHaveCount(0)
+    await retry.press('Enter')
+    await expect(link).toBeVisible()
+    await filter.fill('目录')
+    await filter.press('Enter')
+    await expect(page.getByRole('link', { name: '校刊目录', exact: true })).toBeVisible()
+    await expect(link).toHaveCount(0)
+    await create.press('Enter')
+    await expect(field).toBeFocused()
+    await field.fill('校刊目录')
+    await field.press('Enter')
+    await expect(editor(page)).toBeFocused()
+    const secondPath = new URL(page.url()).pathname
+    expect(secondPath).not.toBe(path)
+    await page.goBack()
+    await expect(page.getByRole('link', { name: '校刊目录', exact: true })).toHaveCount(2)
+    await expect(page.locator('a[href^="' + secondPath + '?"]')).toBeFocused()
+    await expect(page.getByRole('link', { name: /打开刚建的文档/ })).toHaveCount(0)
+  }
+})
+
 test('project document preview waits for a template choice and preserves the draft through a load failure', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   await page.emulateMedia({ reducedMotion: 'reduce' })

@@ -99,6 +99,22 @@ test('文档列表历史返回保留同一筛选页的标题草稿，限制草�
   }
 })
 
+test('新建入口仅跟随原项目与原文档的往返，不传递自动写作焦点', () => {
+  const origin = 'https://example.test'
+  const source = '/projects?project=9&docKeyword=interview&docPage=2'
+  const created = { projectId: 9, documentId: 26 }
+  for (const [path, record, keep] of [
+    [source, created, true], [source, { ...created, documentId: 27 }, false],
+    [source, { ...created, projectId: 8 }, false], ['/docs', created, false],
+  ]) {
+    const opened = new URL(documentHref(26, path), origin)
+    opened.state = { createdProjectDocument: record, focusNewDocument: 26 }
+    assert.deepEqual(documentHistoryReturn(opened, new URL(path, origin)), {
+      returnDocumentId: 26, returnDocumentPassage: false, ...(keep ? { createdProjectDocument: created } : {}),
+    })
+  }
+})
+
 test('项目文档往返只保留同组的合法筛选和分页', () => {
   const origin = 'https://example.test'
   const source = '/projects?scope=group&groupId=7&project=9'

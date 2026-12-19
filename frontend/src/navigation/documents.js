@@ -56,7 +56,13 @@ export function documentReturnState(documentId, passage, returnPath, openedState
   const state = { returnDocumentId: documentId, returnDocumentPassage: passage }
   const route = returnPath.split(/[?#]/, 1)[0]
   if (route === '/projects') {
-    const groupId = Number(new URLSearchParams(returnPath.split('#')[0].slice(route.length)).get('groupId'))
+    const params = new URLSearchParams(returnPath.split('#')[0].slice(route.length))
+    const groupId = Number(params.get('groupId'))
+    const created = openedState?.createdProjectDocument
+    if (created?.documentId === documentId && Number.isSafeInteger(documentId) && documentId > 0 &&
+      created.projectId === Number(params.get('project')) && Number.isSafeInteger(created.projectId) && created.projectId > 0) {
+      state.createdProjectDocument = { documentId, projectId: created.projectId }
+    }
     return { ...state, ...groupDirectoryState(openedState, groupId) }
   }
   if (route === '/docs') {

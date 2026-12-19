@@ -17,6 +17,7 @@ export default function CreateProjectDocumentModal({ project, contextKey, onClos
   const [pending, setPending] = useState(null), [confirmed, setConfirmed] = useState(null)
   const createForm = useId()
   const titleField = useRef(null), submitButton = useRef(null)
+  const keyboardSubmit = useRef(false)
   useLayoutEffect(() => {
     if (busy || !error) return
     const input = titleField.current?.input
@@ -58,6 +59,7 @@ export default function CreateProjectDocumentModal({ project, contextKey, onClos
     if (blocked || busy || attempt.current) return
     if (!pageSession.current()) { setError('登录状态已变化，本页旧操作未发送；请重新登录原账号继续。'); return }
     if (confirmed) { try { onCreated(confirmed) } catch { setError('文档已确认，请从我的文档打开原文档。') }; return }
+    const focusBody = keyboardSubmit.current && !templateId && !prepared.current
     const controller = new AbortController(), identity = pageSession.identity, key = contextKey
     attempt.current = controller; setBusy(true); onBusyChange(true); setError('')
     const current = () => alive.current && attempt.current === controller && !controller.signal.aborted && scope.current === key && sameProjectDocumentIdentity(identity)
@@ -72,7 +74,7 @@ export default function CreateProjectDocumentModal({ project, contextKey, onClos
       if (!current()) return
       response = response.confirmTracking(); accepted = true
       warnTracking(response)
-      prepared.current = null; setPending(null); setConfirmed(response.data); onCreated(response.data)
+      prepared.current = null; setPending(null); setConfirmed(response.data); onCreated(response.data, focusBody)
     } catch (failure) {
       if (current()) setError(accepted ? '文档已确认，请从我的文档打开原文档。' : prepared.current
         ? '结果未确认，原项目、标题和起始内容已保留。请确认原创建，或稍后继续。' : failure?.message || '创建尚未发送，请稍后重试。')
@@ -86,7 +88,8 @@ export default function CreateProjectDocumentModal({ project, contextKey, onClos
     afterOpenChange={focusTitle} confirmLoading={busy}
     okText={busy ? '正在提交…' : confirmed ? '打开已确认文档' : pending ? '确认原创建' : '新建并开始编辑'}
     cancelText={pending ? '稍后确认' : '取消'} cancelButtonProps={{ disabled: busy }}
-    okButtonProps={{ ref: submitButton, htmlType: 'submit', form: createForm, disabled: blocked, 'aria-busy': busy }}>
+    okButtonProps={{ ref: submitButton, htmlType: 'submit', form: createForm, disabled: blocked, 'aria-busy': busy,
+      onClick: event => { keyboardSubmit.current = event.detail === 0 } }}>
     <Typography.Paragraph>加入项目：<Typography.Text strong>{project.name}</Typography.Text></Typography.Paragraph>
     <Typography.Paragraph type="secondary">新文档归你所有；创建与归类一起完成。{project.groupId ? '小组其他成员仍需逐篇授权，才能阅读或编辑。' : '保留独立的正文、版本和权限。'}</Typography.Paragraph>
     {error && <Alert className="project-read-alert" type="warning" showIcon message={error} />}

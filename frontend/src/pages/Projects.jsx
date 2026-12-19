@@ -213,6 +213,10 @@ export default function Projects() {
   const summary = detail?.id === selected ? detail : null
   const detailPending = detailLoading || detailSettledFrom !== detailKey
   const current = !detailPending && detailFrom === detailKey ? summary : null
+  const created = returnTarget?.createdProjectDocument
+  const showCreatedLink = current && (docKeyword || current.total > SIZE) &&
+    created?.projectId === selected && created.documentId === returnedDocumentId &&
+    Number.isSafeInteger(returnedDocumentId) && returnedDocumentId > 0 && !current.list.some(doc => doc.id === returnedDocumentId)
   const visibleDetailError = detailSettledFrom === detailKey ? detailError : ''
   const retryDetail = () => {
     if (docFilter.current) docFilter.current.focus()
@@ -241,9 +245,13 @@ export default function Projects() {
     setParams({ project: String(result.id), ...(result.groupId ? { groupId: String(result.groupId), scope: 'group' } : { scope: 'personal' }) },
       { state: result.groupId === groupId ? directoryState : undefined })
   }
-  const openProjectDocument = result => {
+  const openProjectDocument = (result, focusBody = false) => {
     const origin = selected === result.projectId && !archived ? sourcePath : '/projects?project=' + result.projectId
-    goTo(documentHref(result.id, origin), { state: origin === sourcePath ? directoryState : undefined })
+    goTo(documentHref(result.id, origin), { state: {
+      ...(origin === sourcePath ? directoryState : undefined),
+      createdProjectDocument: { projectId: result.projectId, documentId: result.id },
+      ...(focusBody ? { focusNewDocument: result.id } : {}),
+    } })
     setNewDocument(null)
   }
   const confirmCreation = record => operation.run({ kind: 'create', name: record.name, groupId: record.groupId, requestId: record.requestId },
@@ -398,7 +406,10 @@ export default function Projects() {
           {additionNotice && detailPending && !summary && <Typography.Paragraph role="status">正在刷新项目资料…</Typography.Paragraph>}
           {summary && <>
             <Typography.Paragraph>{summary.description || '尚未填写简介'}</Typography.Paragraph>
-            <Typography.Paragraph className="project-detail-meta" type="secondary">{current && `${current.total} 篇你可访问的文档 · `}{summary.groupId ? '小组：' + summary.groupName : '个人项目'}</Typography.Paragraph>
+            <Typography.Paragraph className="project-detail-meta" type="secondary">
+              {current && (docKeyword ? `匹配 ${current.total} 篇 · ` : `${current.total} 篇你可访问的文档 · `)}
+              {summary.groupId ? '小组：' + summary.groupName : '个人项目'}
+            </Typography.Paragraph>
             <Space wrap className="project-detail-actions">
               <Button type="primary" disabled={!detailReady} onClick={() => setNewDocument({ id: summary.id, name: summary.name, groupId: summary.groupId })}>新建文档</Button>
               <Button disabled={!detailReady} onClick={event => { addDocumentTrigger.current = event.currentTarget; setAdding(true) }}>加入已有文档</Button>
@@ -415,6 +426,10 @@ export default function Projects() {
             {visibleDetailError && <Alert className="project-read-alert" type="error" showIcon message={visibleDetailError}
               action={<Button disabled={detailPending || busy} onClick={retryDetail}>重试项目资料</Button>} />}
             {summary && detailPending && <Typography.Paragraph role="status" type="secondary">正在读取项目文档…</Typography.Paragraph>}
+            {showCreatedLink && <Link className="project-created-link" ref={returnedDocumentLink}
+              state={{ ...directoryState, createdProjectDocument: created }} to={documentHref(returnedDocumentId, sourcePath)}>
+              打开刚建的文档 #{returnedDocumentId}<ArrowRightOutlined aria-hidden="true" />
+            </Link>}
             {current && <>
               <List rowKey="id" dataSource={current.list} locale={{ emptyText: <ListEmptyState description={docKeyword ? '没有符合条件且可访问的文档' : '还没有你可访问的文档，可以新建一篇或加入已有文档'} /> }}
                 renderItem={doc => {

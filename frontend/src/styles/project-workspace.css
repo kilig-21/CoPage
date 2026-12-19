@@ -8,6 +8,10 @@
 .project-detail-pane .project-detail-meta { margin: 0; font-size: var(--cp-type-meta); }
 .project-detail-actions { margin-block: var(--cp-space-4); }
 .project-document-results { margin-top: 12px; }
+.project-created-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%;
+  padding-inline: var(--cp-space-3); color: var(--cp-accent); background: var(--cp-accent-soft);
+  border-radius: var(--cp-radius-control); overflow-wrap: anywhere; }
+.project-created-link:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 2px; }
 .project-document-results .ant-list .ant-list-item { padding-block: 10px; }
 .project-document-link { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; max-width: 100%; }
 .project-document-link > span:first-child { min-width: 0; overflow-wrap: anywhere; }
