@@ -1,5 +1,26 @@
 export const EDITOR_FORMAT_TOOLBAR_ID = 'editor-format-toolbar'
 
+// Quill renders the picker as span buttons and only handles Enter and Escape.
+function enablePickerSpace(button) {
+  let pressed = false
+  button.addEventListener('keydown', event => {
+    if (event.key !== ' ' || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) {
+      pressed = false
+      return
+    }
+    event.preventDefault()
+    if (!event.repeat) pressed = true
+  })
+  button.addEventListener('blur', () => { pressed = false })
+  // Applying a style returns focus to the selection. Do it on release so key repeat cannot overwrite it.
+  button.addEventListener('keyup', event => {
+    if (!pressed || event.key !== ' ') return
+    pressed = false
+    if (event.isComposing) return
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }))
+  })
+}
+
 export function configureEditorToolbar(quill) {
   const toolbar = quill.getModule('toolbar').container
   const history = quill.getModule('history')
@@ -35,10 +56,12 @@ export function configureEditorToolbar(quill) {
   if (headerLabel) {
     headerLabel.setAttribute('aria-label', '段落样式')
     headerLabel.title = '段落样式'
+    enablePickerSpace(headerLabel)
     for (const item of headerPicker.querySelectorAll('.ql-picker-item')) {
       const label = item.dataset.value === '1' ? '一级标题' : item.dataset.value === '2' ? '二级标题' : '正文'
       item.dataset.label = label
       item.setAttribute('aria-label', label)
+      enablePickerSpace(item)
     }
     headerLabel.dataset.label = headerPicker.querySelector('.ql-selected')?.dataset.label ?? '正文'
   }

@@ -4642,6 +4642,55 @@ test('a live chapter change clears the share address and offers current headings
   }
 })
 
+test('Space opens paragraph styles and applies them once without replacing selected writing', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  await createDocument(page)
+  const writing = editor(page)
+  const picker = page.getByRole('button', { name: '段落样式' })
+  const text = '河岸的书店'
+  await append(page, text)
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    if (width === 320) await page.locator('.editor-format-toggle').click()
+    await writing.click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Shift+Home')
+    await picker.press('Space')
+    await expect(picker).toHaveAttribute('aria-expanded', 'true')
+    await page.keyboard.press('Space')
+    await expect(picker).toHaveAttribute('aria-expanded', 'false')
+    for (const [name, tag] of [['一级标题', 'h1'], ['二级标题', 'h2'], ['正文', 'p']]) {
+      await picker.focus()
+      const position = await page.evaluate(() => window.scrollY)
+      await page.keyboard.press('Space')
+      await expect(picker).toHaveAttribute('aria-expanded', 'true')
+      const option = page.getByRole('button', { name, exact: true })
+      await page.keyboard.press('Tab')
+      if (tag !== 'h1') await page.keyboard.press('Tab')
+      if (tag === 'p') await page.keyboard.press('Tab')
+      await expect(option).toBeFocused()
+      expect(await page.evaluate(() => window.scrollY)).toBe(position)
+      await page.keyboard.down('Space')
+      await page.keyboard.down('Space')
+      await expect(option).toBeFocused()
+      await page.keyboard.up('Space')
+      await expect(picker).toHaveAttribute('aria-expanded', 'false')
+      await expect(writing).toBeFocused()
+      await expect(writing.locator(tag)).toHaveText(text)
+      expect(await page.evaluate(() => String(window.getSelection()))).toBe(text)
+      await expect(saved(page)).toHaveText('所有修改已保存')
+    }
+  }
+  await page.keyboard.press('End')
+  await page.keyboard.press('Space')
+  await page.keyboard.type('A')
+  await expect(writing).toHaveText(text + ' A')
+  await expect(saved(page)).toHaveText('所有修改已保存')
+  await page.reload()
+  await expect(writing.locator('p')).toHaveText(text + ' A')
+})
+
 test('Escape closes narrow format tools without losing the selected writing', async ({ page, request }) => {
   await page.setViewportSize({ width: 320, height: 480 })
   await login(page, await createAccount(request))
