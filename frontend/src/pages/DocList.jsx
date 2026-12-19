@@ -50,7 +50,10 @@ export default function DocList() {
   if (filterFieldState.keyword !== keyword) setFilterFieldState({ keyword, value: returnedFilter })
   const filter = filterFieldState.value
   const hasFilterDraft = filter !== keyword
-  const documentState = hasFilterDraft ? { documentTitleFilterDraft: filter } : undefined
+  const documentState = docId => ({
+    resumeDocumentReading: docId,
+    ...(hasFilterDraft ? { documentTitleFilterDraft: filter } : {}),
+  })
   const filterField = useRef(null)
   const scopeParams = scope === 'all' ? {} : { scope }
   const setPage = useCallback((next, replace = false) => setSearchParams({ ...(scope === 'all' ? {} : { scope }),
@@ -225,7 +228,7 @@ export default function DocList() {
             <span>已重命名为 <strong>{renameResult.title}</strong></span>
           </div>
           <Link ref={openRenamedDocument} className="document-rename-open" to={documentHref(renameResult.id, sourcePath)}
-            state={documentState} aria-describedby="renamed-document-title">打开文档</Link>
+            state={documentState(renameResult.id)} aria-describedby="renamed-document-title">打开文档</Link>
           <Button type="text" className="document-rename-dismiss" aria-label="关闭重命名提示" icon={<CloseOutlined aria-hidden="true" />}
             onClick={() => { setRenameResult(null); focusWorkspaceRegion(listRegion.current) }} />
         </section>}
@@ -263,7 +266,7 @@ export default function DocList() {
                 </Dropdown>,
               ]}>
                 <List.Item.Meta avatar={<FileTextOutlined className="doc-icon" aria-hidden="true" />}
-                  title={<Link to={documentHref(doc.id, sourcePath)} state={documentState} data-document-id={doc.id} aria-describedby={contextId}>
+                  title={<Link to={documentHref(doc.id, sourcePath)} state={documentState(doc.id)} data-document-id={doc.id} aria-describedby={contextId}>
                     <DocumentListTitle title={doc.title} /><ArrowRightOutlined aria-hidden="true" /></Link>}
                   description={<div id={contextId} className="doc-list-metadata"><Tag>{doc.isOwner ? '我创建的' : doc.permission === 2 ? '可编辑' : '只读'}</Tag>
                     <span className="doc-list-document-id">文档 #{doc.id}</span>

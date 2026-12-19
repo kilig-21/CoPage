@@ -38,7 +38,7 @@ function firstReadableBlock(blocks, readingTop) {
   return low
 }
 
-export default function useWorkbenchReadingPosition({ enabled, ready, docId, routeKey, returnPath,
+export default function useDocumentReadingPosition({ enabled, ready, docId, routeKey, returnPath,
   session, editorHostRef, visibleTextTop, getSavedRevision }) {
   const handledRoute = useRef(null)
   const identity = session.identity

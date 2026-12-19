@@ -21,7 +21,7 @@ import DocumentFindPanel from '../components/DocumentFindPanel'
 import DocumentImagesModal from '../components/DocumentImagesModal'
 import DocumentOutline from '../components/DocumentOutline'
 import { findSectionHeading, readDocumentHeadings, sectionFingerprintFromHash, uniqueSectionHeadings } from '../editor/documentHeadings'
-import useWorkbenchReadingPosition from '../editor/useWorkbenchReadingPosition'
+import useDocumentReadingPosition from '../editor/useDocumentReadingPosition'
 import EditorPresence from '../components/EditorPresence'
 import LazyUserGuide from '../components/LazyUserGuide'
 import PendingCopyHint from '../components/PendingCopyHint'
@@ -126,7 +126,7 @@ export default function Editor() {
   const isConnected = connection === '已连接'
   const loadFailed = connection === '加载失败'
   const canLocateSharedSection = isConnected || (permission === 1 && connection !== '加载中' && !loadFailed)
-  const rememberReadingPosition = useWorkbenchReadingPosition({
+  const rememberReadingPosition = useDocumentReadingPosition({
     enabled: location.state?.resumeDocumentReading === docId && !location.hash && !passageQuery,
     ready: isConnected && permission > 0 && !recoveryDraft &&
       saveStatus === (permission === 1 ? '内容已同步' : '所有修改已保存'),

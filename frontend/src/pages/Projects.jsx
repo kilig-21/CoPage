@@ -64,6 +64,7 @@ export default function Projects() {
   const returnedDocumentLink = useRef(null)
   const groupId = idValue(params.get('groupId'))
   const directoryState = groupDirectoryState(location.state, groupId)
+  const documentState = docId => ({ ...directoryState, resumeDocumentReading: docId })
   const directory = directoryState?.groupDirectory
   const groupQuery = new URLSearchParams({ ...(directory?.keyword ? { keyword: directory.keyword } : {}),
     ...(directory ? { page: String(directory.page) } : {}), group: String(groupId) })
@@ -400,7 +401,7 @@ export default function Projects() {
           {additionNotice && <div ref={addResult} className="project-add-feedback" tabIndex={-1} role="region" aria-label="加入文档结果">
             <Alert className="project-read-alert" type={additionNotice.type} showIcon message={additionNotice.message}
               description={<>{latestAddition.title} · 文档 #{latestAddition.docId}</>}
-              action={<Link className="document-open-link" state={directoryState} to={documentHref(latestAddition.docId, sourcePath)}
+              action={<Link className="document-open-link" state={documentState(latestAddition.docId)} to={documentHref(latestAddition.docId, sourcePath)}
                 aria-label={`打开文档「${latestAddition.title}」（文档 #${latestAddition.docId}）`}>打开文档</Link>} />
           </div>}
           {additionNotice && detailPending && !summary && <Typography.Paragraph role="status">正在刷新项目资料…</Typography.Paragraph>}
@@ -427,7 +428,7 @@ export default function Projects() {
               action={<Button disabled={detailPending || busy} onClick={retryDetail}>重试项目资料</Button>} />}
             {summary && detailPending && <Typography.Paragraph role="status" type="secondary">正在读取项目文档…</Typography.Paragraph>}
             {showCreatedLink && <Link className="project-created-link" ref={returnedDocumentLink}
-              state={{ ...directoryState, createdProjectDocument: created }} to={documentHref(returnedDocumentId, sourcePath)}>
+              state={{ ...documentState(returnedDocumentId), createdProjectDocument: created }} to={documentHref(returnedDocumentId, sourcePath)}>
               打开刚建的文档 #{returnedDocumentId}<ArrowRightOutlined aria-hidden="true" />
             </Link>}
             {current && <>
@@ -445,7 +446,7 @@ export default function Projects() {
                         request.delete('/projects/' + current.id + '/documents/' + doc.id, { ...config, params: { associationId: doc.associationId } }))}>
                       <Button disabled={!detailReady} danger aria-describedby={contextId}>移出项目</Button></Popconfirm>,
                   ] : undefined}><List.Item.Meta title={<Link className="project-document-link" aria-describedby={contextId}
-                    ref={doc.id === returnedDocumentId ? returnedDocumentLink : undefined} state={directoryState} to={documentHref(doc.id, sourcePath)}>
+                    ref={doc.id === returnedDocumentId ? returnedDocumentLink : undefined} state={documentState(doc.id)} to={documentHref(doc.id, sourcePath)}>
                     <span>{doc.title}</span><ArrowRightOutlined aria-hidden="true" />
                   </Link>}
                     description={<div id={contextId} className="project-document-meta">

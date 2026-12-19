@@ -849,6 +849,60 @@ test('reopening recent work from the workbench respects the saved revision and a
   await expect(middle).not.toBeInViewport()
 })
 
+test('the library and project lists resume the same saved passage without changing filters', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const id = await createDocument(page)
+  const name = '河岸书店走访'
+  await rename(page, name)
+  const lines = Array.from({ length: 48 }, (_, i) => '走访第 ' + (i + 1) + ' 段。编辑部沿着河岸，寻找街角还亮着灯的独立书店。')
+  await editor(page).click()
+  await page.keyboard.insertText(lines.join('\n'))
+  await expect(editor(page).locator('p')).toHaveCount(lines.length)
+  await expect(saved(page)).toHaveText('所有修改已保存')
+  const project = await createProject(page, request, '校刊编务')
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const response = await request.post(backend + '/api/projects/' + project + '/documents', {
+    headers: { Authorization: 'Bearer ' + token }, data: { docId: id },
+  })
+  expect((await response.json()).code).toBe(0)
+  const passage = editor(page).getByText(lines[26], { exact: true })
+  const row = page.getByRole('link', { name, exact: true })
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    for (const library of [true, false]) {
+      const source = library ? '/docs?' + new URLSearchParams({ keyword: '书店' })
+        : '/projects?' + new URLSearchParams({ project, docKeyword: '书店' })
+      await page.goto(source)
+      const filter = page.getByRole('textbox', { name: library ? '按文档标题筛选' : '筛选项目内文档' })
+      await expect(row).toBeVisible()
+      if (library) await filter.fill('下次选题')
+      await row.press('Enter')
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await page.mouse.move(width / 2, height / 2)
+      await page.mouse.wheel(0, (await passage.boundingBox()).y - 260)
+      await expect.poll(async () => (await passage.boundingBox()).y).toBeLessThan(270)
+      const back = page.getByRole('button', { name: library ? '返回文档列表' : '返回项目', exact: true })
+      if (width === 320) await page.goBack()
+      else await back.press('Enter')
+      await expect(row).toBeFocused()
+      await expect(filter).toHaveValue(library ? '下次选题' : '书店')
+      await row.press('Enter')
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await expect(passage).toBeInViewport({ ratio: 1 })
+      await back.press('Enter')
+      await expect(row).toBeFocused()
+      await page.getByRole('link', { name: '工作台', exact: true }).press('Enter')
+      await row.press('Enter')
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await expect(passage).toBeInViewport({ ratio: 1 })
+      await page.reload()
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await expect(passage).not.toBeInViewport()
+    }
+  }
+})
+
 test('share and collaborator dialogs keep keyboard focus at desktop and narrow widths', async ({ page, request }) => {
   await login(page, await createAccount(request))
   await createDocument(page)
