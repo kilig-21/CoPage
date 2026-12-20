@@ -4098,6 +4098,7 @@ test('a changed link needs review before a collaborator can save over it', async
       await expect(editor(page)).toBeFocused()
       await expect(tooltip).toBeHidden()
       await page.keyboard.press('ArrowRight')
+      await expect(tooltip.getByRole('button', { name: '编辑链接' })).toBeVisible()
       await page.keyboard.press('Tab')
       await expect(tooltip.getByRole('button', { name: '编辑链接' })).toBeFocused()
       await change(first)
@@ -4462,6 +4463,7 @@ test('replace current follows the selected match through composition and waits a
       await expect(editor(peer).locator('p')).toHaveText(result)
       await page.reload()
       await expect(editor(page).locator('p')).toHaveText(result)
+      await expect(editor(page)).toHaveAttribute('contenteditable', 'true')
 
       await editor(page).locator('p').nth(1).click()
       await page.keyboard.press('End')
