@@ -7217,6 +7217,70 @@ async function createImageDescriptionFixture(page, request) {
   return result.data.id
 }
 
+test('retrying a failed body image preserves writing and restores every reference without reloading', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const body = editor(page)
+  const retry = page.getByRole('button', { name: '重试图片' })
+  const widths = () => body.locator('img').evaluateAll(nodes => nodes.map(node => node.naturalWidth))
+  const selected = () => page.evaluate(() => window.getSelection().toString())
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    const id = await createImageDescriptionFixture(page, request)
+    const held = Promise.withResolvers()
+    let calls = 0
+    const route = url => url.pathname.includes('/images/')
+    await page.route(route, async req => {
+      const attempt = ++calls
+      if (attempt === 2) await held.promise
+      if (attempt === 1) return req.fulfill({ status: 503, body: 'unavailable' })
+      if (attempt === 2) return req.fulfill({
+        contentType: 'image/png', body: Buffer.from(checkerImageBase64, 'base64').subarray(0, 12),
+      })
+      await req.continue()
+    })
+    await page.goto('/docs/' + id)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await expect(retry).toBeVisible()
+    await body.press('Control+End')
+    await page.keyboard.insertText('校对记录')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    expect(await widths()).toEqual([0, 0])
+    expect(calls).toBe(1)
+    await page.keyboard.press('Shift+Home')
+    expect(await selected()).toBe('校对记录')
+    await retry.press('Enter')
+    try {
+      await expect(retry).toHaveAttribute('aria-busy', 'true')
+      await expect.poll(() => calls).toBe(2)
+      await page.keyboard.press('Enter')
+      await expect(retry).toBeFocused()
+    } finally {
+      held.resolve()
+    }
+    await expect(retry).toBeEnabled()
+    await expect(retry).toBeFocused()
+    if (width === 320) {
+      await body.press('Control+End')
+      await page.keyboard.press('Shift+Home')
+      await retry.click()
+    } else {
+      await page.keyboard.press('Enter')
+    }
+    await expect.poll(widths).toEqual([64, 64])
+    expect(calls).toBe(3)
+    await expect(retry).toHaveCount(0)
+    await expect(body).toBeFocused()
+    expect(await selected()).toBe('校对记录')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await page.unroute(route)
+    await page.reload()
+    await expect(body).toContainText('校对记录')
+    await expect.poll(widths).toEqual([64, 64])
+  }
+})
+
 test('cutting an illustrated line keeps the private image, description and size after paste and reload', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))

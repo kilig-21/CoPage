@@ -36,6 +36,17 @@
 .editor-save-state { flex: 1; min-width: 0; }
 .editor-save-state .ant-tag { margin-inline-end: 0; }
 .editor-save-copy { font-size: var(--cp-type-meta); overflow-wrap: anywhere; }
+.editor-image-issue { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: var(--cp-type-meta); color: var(--cp-status-warning); }
+.editor-image-issue:has(> span:empty) { position: absolute; }
+.editor-image-issue .ant-btn { min-height: 44px; padding-inline: 8px; }
+.editor-image-issue .ant-btn[aria-busy="true"] { color: var(--cp-muted); cursor: progress; }
+.editor-canvas .ql-editor img[data-copage-image]:not([src]) {
+  min-width: 44px; min-height: 32px; background: var(--cp-paper); border-radius: 6px;
+  outline: 1px dashed var(--cp-line); outline-offset: -1px; }
+@media (max-width: 640px) {
+  .editor-image-issue { flex-basis: 100%; }
+}
 .editor-status-row .editor-capacity-notice { flex: 0 0 100%; min-width: 0; padding-block: 6px; overflow-wrap: anywhere; }
 .editor-opening-status { display: inline-flex; align-items: center; min-height: 22px;
   color: var(--cp-muted); font-size: var(--cp-type-meta); }

@@ -51,6 +51,7 @@ export default function Editor() {
   const docId = Number(id)
   const topbarRef = useRef(null)
   const statusRef = useRef(null)
+  const imageRetryFocused = useRef(false)
   const documentMain = useRef(null)
   const toolsButtonRef = useRef(null)
   const printShortcutTrigger = useRef(null)
@@ -101,7 +102,7 @@ export default function Editor() {
       window.removeEventListener('offline', update)
     }
   }, [])
-  const { editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, loadErrorCode, title, permission, isOwner,
+  const { editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, imageIssue, loadErrorCode, title, permission, isOwner,
     saveStatus, titleError, refreshTitle, retryLoad, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, dismissSkippedDraftNotice, recoverDraft, discardDraft, canRestoreHistory, canExportDocument, getSavedRevision, documentFindState, startDocumentFind, closeDocumentFind, queryDocument, nextDocumentMatch, replaceDocumentMatch, focusDocumentEditor, revealDocumentMatch,
     documentImagesState, startDocumentImages, closeDocumentImages, saveDocumentImageDescription, focusEditorAtHeading,
     draftWriteFailed, getPendingDraftBackup } = useQuillCollab(docId)
@@ -124,6 +125,11 @@ export default function Editor() {
     if (showFind) revealDocumentMatch()
   }, [showFind, findFocusEpoch, revealDocumentMatch])
   const isConnected = connection === '已连接'
+  useLayoutEffect(() => {
+    if (imageIssue || !imageRetryFocused.current) return
+    imageRetryFocused.current = false
+    if (document.activeElement === document.body && isConnected) focusDocumentEditor({ preventScroll: true })
+  }, [imageIssue, isConnected, focusDocumentEditor])
   const loadFailed = connection === '加载失败'
   const canLocateSharedSection = isConnected || (permission === 1 && connection !== '加载中' && !loadFailed)
   const readingEntry = location.state?.resumeDocumentReading === docId && !location.hash && !passageQuery
@@ -507,6 +513,12 @@ export default function Editor() {
           {currentPermissionDraft && <Button ref={permissionDraftButtonRef} className="editor-draft-action" aria-haspopup="dialog"
             onClick={() => setOpenedPermissionDraft(currentPermissionDraft)}>备份草稿</Button>}
           {isConnected && users.length > 0 && <EditorPresence key={docId} users={users} />}
+          <div className="editor-image-issue">
+            <span role="status">{imageIssue && (imageIssue.retrying ? '正在加载图片…' : `${imageIssue.count} 张图片未能加载`)}</span>
+            {imageIssue && <Button type="link" aria-busy={imageIssue.retrying} aria-disabled={imageIssue.retrying}
+              onFocus={() => { imageRetryFocused.current = true }} onBlur={() => { imageRetryFocused.current = false }}
+              onMouseDown={event => event.preventDefault()} onClick={imageIssue.retry}>重试图片</Button>}
+          </div>
           {editCapacityNotice && permission === 2 && <Alert className="editor-capacity-notice" type="warning" showIcon message={editCapacityNotice} />}
         </div>
         {loadFailed && <section className="editor-load-failure" aria-labelledby="editor-load-failure-title">

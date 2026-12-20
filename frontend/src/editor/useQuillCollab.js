@@ -36,6 +36,7 @@ export default function useQuillCollab(docId) {
   const [users, setUsers] = useState([])
   const [error, setError] = useState('')
   const [editCapacityNotice, setEditCapacityNotice] = useState('')
+  const [imageIssue, setImageIssue] = useState(null)
   const [loadErrorCode, setLoadErrorCode] = useState(null)
   const [title, setTitle] = useState('')
   const [saveStatus, setSaveStatus] = useState('等待同步')
@@ -84,6 +85,7 @@ export default function useQuillCollab(docId) {
     setUsers([])
     setError('')
     setEditCapacityNotice('')
+    setImageIssue(null)
     setLoadErrorCode(null)
     setPermission(0)
     setIsOwner(false)
@@ -171,7 +173,9 @@ export default function useQuillCollab(docId) {
     }
     setPlaceholder('正在加载文档…')
     quillRef.current = quill
-    const disposePrivateImages = loadPrivateImages(quill.root, request)
+    const disposePrivateImages = loadPrivateImages(quill.root, request, issue => {
+      if (active && pageSession.current()) setImageIssue(issue)
+    })
     const cursorLayer = new RemoteCursorLayer(quill)
     const Delta = Quill.import('delta')
     const token = pageSession.identity.token
@@ -651,6 +655,8 @@ export default function useQuillCollab(docId) {
       // 关闭发送通道后再收集组合输入，保存在捕获的原账号草稿中。
       socket.close()
       abortImageUpload()
+      disposePrivateImages()
+      setImageIssue(null)
       flushComposition()
       const draftPersisted = drafts.flush()
       if (!draftPersisted) preserveFailedDraft()
@@ -868,7 +874,7 @@ export default function useQuillCollab(docId) {
   }, [docId, loadAttempt, pageSession, request])
 
   return {
-    editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, loadErrorCode, title, permission, isOwner, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, saveStatus, titleError,
+    editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, imageIssue, loadErrorCode, title, permission, isOwner, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, saveStatus, titleError,
     dismissSkippedDraftNotice: () => skippedDraftNoticeRef.current?.dismiss(),
     refreshTitle: () => refreshTitleRef.current?.(),
     retryLoad: () => { if (connection === '加载失败') setLoadAttempt(value => value + 1) },

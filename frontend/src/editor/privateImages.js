@@ -46,10 +46,37 @@ export function registerPrivateImageBlot(Quill) {
   registered.add(Quill)
 }
 
-export function loadPrivateImages(container, request) {
+export function loadPrivateImages(container, request, onIssue) {
   const byPath = new Map()
   let active = 0
   let stopped = false
+  let lastCount = 0
+  let retrying = false
+
+  function report() {
+    if (!onIssue || stopped) return
+    let count = 0
+    let busy = false
+    for (const entry of byPath.values()) {
+      if (entry.state === 'failed' || entry.retrying) count++
+      if (entry.retrying) busy = true
+    }
+    if (lastCount === count && retrying === busy) return
+    lastCount = count
+    retrying = busy
+    onIssue(count ? { count, retrying, retry } : null)
+  }
+
+  function retry() {
+    if (stopped || retrying) return
+    for (const entry of byPath.values()) {
+      if (entry.state !== 'failed') continue
+      entry.state = 'queued'
+      entry.retrying = true
+      for (const node of entry.nodes) node.setAttribute(IMAGE_PENDING, '')
+    }
+    refresh()
+  }
 
   function refresh() {
     if (stopped) return
@@ -76,6 +103,7 @@ export function loadPrivateImages(container, request) {
       entry.nodes = images
       render(entry)
     }
+    report()
     start()
   }
 
@@ -90,6 +118,20 @@ export function loadPrivateImages(container, request) {
         node.dispatchEvent(new Event('error'))
       }
     }
+  }
+
+  // HTTP 成功仍可能拿到截断的图片。以正文节点实际加载结果结束重试。
+  function imageSettled({ target, type }) {
+    const entry = byPath.get(privateImagePath(target.getAttribute?.(IMAGE_REFERENCE)))
+    if (!entry?.url || target.src !== entry.url || !entry.nodes.has(target)) return
+    if (type === 'error') {
+      entry.state = 'failed'
+      URL.revokeObjectURL(entry.url)
+      entry.url = null
+      for (const node of entry.nodes) node.removeAttribute('src')
+    }
+    entry.retrying = false
+    report()
   }
 
   function start() {
@@ -111,17 +153,30 @@ export function loadPrivateImages(container, request) {
         }).catch(() => {
           if (entry.controller.signal.aborted) return
           entry.state = 'failed'
+          entry.retrying = false
           render(entry)
-        }).finally(() => { active--; start() })
+          report()
+        }).finally(() => {
+          active--
+          start()
+        })
     }
   }
 
   const observer = new MutationObserver(refresh)
   observer.observe(container, { childList: true, subtree: true })
+  if (onIssue) {
+    container.addEventListener('load', imageSettled, true)
+    container.addEventListener('error', imageSettled, true)
+  }
   refresh()
   return () => {
     stopped = true
     observer.disconnect()
+    if (onIssue) {
+      container.removeEventListener('load', imageSettled, true)
+      container.removeEventListener('error', imageSettled, true)
+    }
     for (const entry of byPath.values()) {
       entry.controller.abort()
       if (entry.url) URL.revokeObjectURL(entry.url)
