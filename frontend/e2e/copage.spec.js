@@ -5309,6 +5309,100 @@ test('two accounts converge and recover a draft after losing the connection', as
   }
 })
 
+for (const width of [1280, 320]) {
+  test(`a workbench draft choice stays on the selected record of the same document at ${width}px`, async ({ page, context, request }) => {
+    const account = await createAccount(request)
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    await login(page, account)
+    const id = await createDocument(page)
+    await page.goto('/home')
+    const prefix = `copage-draft:v1:${encodeURIComponent(account.username)}:${id}:`
+    const records = () => page.evaluate(prefix => Object.keys(localStorage).filter(key => key.startsWith(prefix))
+      .map(key => ({ key, raw: localStorage.getItem(key) }))
+      .sort((a, b) => JSON.parse(a.raw).savedAt - JSON.parse(b.raw).savedAt), prefix)
+    const tabs = [await context.newPage(), await context.newPage()]
+    for (const tab of tabs) {
+      await tab.routeWebSocket('**/ws/collab', route => {
+        const upstream = route.connectToServer()
+        route.onMessage(frame => { if (JSON.parse(frame).type !== 'op') upstream.send(frame) })
+      })
+      await tab.goto('/docs/' + id)
+      await expect(saved(tab)).toHaveText('所有修改已保存')
+    }
+    const close = async tab => {
+      tab.on('dialog', d => d.accept())
+      const closed = tab.waitForEvent('close')
+      await tab.close({ runBeforeUnload: true })
+      await closed
+    }
+    const chosen = '街角书店采访提纲'
+    await append(tabs[0], chosen, { acknowledge: false })
+    await expect.poll(records).toHaveLength(1)
+    await close(tabs[0])
+    await append(tabs[1], '周末开店时间已确认', { acknowledge: false })
+    await expect.poll(records).toHaveLength(2)
+    const rows = page.locator('.cp-local-draft-record')
+    const open = async () => {
+      await page.goto('/home')
+      await page.getByRole('region', { name: '本地草稿提醒' }).getByRole('button', { name: '查看本地草稿' }).press('Enter')
+      await expect(rows).toHaveCount(2)
+    }
+    const resume = row => row.getByRole('button', { name: '继续处理此文档' }).press('Enter')
+    const choice = page.getByRole('dialog', { name: '发现未确认的本地编辑' })
+    await open()
+    await resume(rows.first())
+    await expect(page.getByText('打开文档时发现其他标签的本地草稿，本页未接管')).toBeVisible()
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await expect(choice).toHaveCount(0)
+    await close(tabs[1])
+    const [selected, other] = await records()
+    // 本标签原本指向另一份草稿。打开所选项或放弃处理时都不能清理它。
+    await page.evaluate(({ id, raw }) => sessionStorage.setItem('copage-tab-client:' + id, JSON.parse(raw).clientId),
+      { id, raw: other.raw })
+    await open()
+    const read = async root => {
+      const received = page.waitForEvent('download')
+      await root.getByRole('button', { name: '下载富文本草稿' }).press('Enter')
+      return JSON.parse(await readFile(await (await received).path(), 'utf8')).content.ops
+    }
+    const expected = await read(rows.last())
+    expect(expected).toEqual([{ insert: chosen + '\n' }])
+    await resume(rows.last())
+    await expect(choice).toContainText('记录 2')
+    expect(await read(choice)).toEqual(expected)
+    expect(page.url()).not.toContain('copage-draft')
+    expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(chosen)
+    expect(await records()).toEqual([selected, other])
+    if (width === 320) {
+      const changed = { key: selected.key, raw: JSON.stringify({ ...JSON.parse(selected.raw), savedAt: Date.now() }) }
+      const write = record => page.evaluate(({ key, raw }) => localStorage.setItem(key, raw), record)
+      await write(changed)
+      const recover = choice.getByRole('button', { name: '恢复草稿并同步' })
+      await recover.press('Enter')
+      const stale = page.getByText(/这份本地草稿已变化/)
+      await expect(stale).toBeInViewport({ ratio: 1 })
+      await expect(recover).toBeFocused()
+      await choice.getByRole('button', { name: '丢弃本地草稿' }).press('Enter')
+      const confirmation = page.getByRole('dialog', { name: '丢弃这份本地草稿？' })
+      await expect(confirmation).toContainText('记录 2')
+      await confirmation.getByRole('button', { name: '确认丢弃' }).press('Enter')
+      await expect(stale).toBeInViewport({ ratio: 1 })
+      expect(await records()).toEqual([other, changed])
+      await write(selected)
+      await confirmation.getByRole('button', { name: '确认丢弃' }).press('Enter')
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await expect(editor(page)).toHaveText('')
+    } else {
+      await choice.getByRole('button', { name: '恢复草稿并同步' }).press('Enter')
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await expect(editor(page)).toHaveText(chosen)
+    }
+    await expect.poll(records).toEqual([other])
+    await expect.poll(() => page.evaluate(() => history.state.usr?.draftSelection)).toBeUndefined()
+  })
+}
+
 test('a workbench can download drafts offline and resume the same document when connected', async ({ page, browser, context, request }, testInfo) => {
   const account = await createAccount(request)
   const draftChunk = url => /\/AccountDraftsDrawer-[^/]+\.js$/.test(url.pathname)

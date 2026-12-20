@@ -16,7 +16,7 @@ import { createCompositionInbox } from './compositionInbox'
 import { createEditCapacityGuard } from './editCapacityGuard'
 import { createDraftBackup } from './draftBackup'
 import { createDraftPersistence } from './draftPersistence'
-import { readDraftRecords } from './draftRecords'
+import { readDraftRecords, recoveryCandidates } from './draftRecords'
 import { createSkippedDraftNotice } from './skippedDraftNotice'
 import { createDocumentFind, EMPTY_DOCUMENT_FIND } from './documentFind'
 import { createDocumentImages, EMPTY_DOCUMENT_IMAGES } from './documentImages'
@@ -26,7 +26,7 @@ function createClientId() {
   return globalThis.crypto?.randomUUID?.() ?? `client-${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
-export default function useQuillCollab(docId) {
+export default function useQuillCollab(docId, draftSelection) {
   const pageSession = usePageSession()
   const request = pageSession.request
   const editorHostRef = useRef(null)
@@ -49,6 +49,7 @@ export default function useQuillCollab(docId) {
   const [unreadableDrafts, setUnreadableDrafts] = useState([])
   const [unavailableDrafts, setUnavailableDrafts] = useState([])
   const [skippedDraftNotice, setSkippedDraftNotice] = useState(false)
+  const [draftSelectionMissing, setDraftSelectionMissing] = useState(false)
   const [failedDraftDoc, setFailedDraftDoc] = useState(null)
   const pendingDraftBackupRef = useRef(null)
   const skippedDraftNoticeRef = useRef(null)
@@ -81,6 +82,7 @@ export default function useQuillCollab(docId) {
     setUnreadableDrafts([])
     setUnavailableDrafts([])
     setSkippedDraftNotice(false)
+    setDraftSelectionMissing(false)
     setFailedDraftDoc(null)
     setUsers([])
     setError('')
@@ -183,7 +185,8 @@ export default function useQuillCollab(docId) {
     const username = pageSession.identity.account
     const draftPrefix = username ? `copage-draft:v1:${encodeURIComponent(username)}:${docId}:` : null
     const tabKey = `copage-tab-client:${docId}`
-    const clientId = sessionStorage.getItem(tabKey) || createClientId()
+    // 从清单打开时，清理已同步内容不能碰到本标签原有的另一份草稿。
+    const clientId = draftSelection ? createClientId() : sessionStorage.getItem(tabKey) || createClientId()
     sessionStorage.setItem(tabKey, clientId)
     const skippedDrafts = createSkippedDraftNotice({ storage: localStorage, eventTarget: window,
       onChange: visible => { if (active) setSkippedDraftNotice(visible) } })
@@ -563,9 +566,12 @@ export default function useQuillCollab(docId) {
         client.clientId = createClientId()
         sessionStorage.setItem(tabKey, client.clientId)
       }
-      return drafts.sort((a, b) =>
-        Number(b.key === draftPrefix + clientId) - Number(a.key === draftPrefix + clientId)
-        || (b.draft.savedAt ?? 0) - (a.draft.savedAt ?? 0))
+      return recoveryCandidates(drafts, draftPrefix + clientId, draftSelection)
+    }
+    const unchanged = ({ key, draft }) => {
+      const raw = localStorage.getItem(key)
+      try { return JSON.stringify(JSON.parse(raw)) === JSON.stringify(draft) }
+      catch { return false }
     }
     const startSocket = () => {
       if (token) {
@@ -736,7 +742,9 @@ export default function useQuillCollab(docId) {
         quill.setContents(new Delta(doc.content), 'api')
         updateEditable()
         let stored = null
-        for (const candidate of findDrafts()) {
+        const candidates = findDrafts()
+        if (draftSelection && !candidates.length) setDraftSelectionMissing(true)
+        for (const candidate of candidates) {
           const ownerActive = await isDraftOwnerActive(candidate.draft.clientId)
           if (!active) return
           if (ownerActive) {
@@ -745,6 +753,8 @@ export default function useQuillCollab(docId) {
               client.clientId = createClientId()
               sessionStorage.setItem(tabKey, client.clientId)
             }
+          } else if (draftSelection && !unchanged(candidate)) {
+            setDraftSelectionMissing(true)
           } else {
             stored = candidate
             break
@@ -756,13 +766,20 @@ export default function useQuillCollab(docId) {
           lastSaveStatus = '等待恢复本地草稿'
           setSaveStatus(lastSaveStatus)
           setRecoveryDraft({ ...createDraftBackup({ docId, username, title: draftTitle, content: stored.draft.content }),
-            savedAt: stored.draft.savedAt })
+            savedAt: stored.draft.savedAt, ordinal: draftSelection?.ordinal })
+          const confirmCurrent = async action => {
+            const ownerActive = await isDraftOwnerActive(stored.draft.clientId)
+            if (!active || !pageSession.current()) throw new Error('登录状态已变化。请用原账号重新打开文档。')
+            if (ownerActive) throw new Error('另一标签正在使用这份草稿。请先回到该标签处理。')
+            let current
+            try { current = unchanged(stored) }
+            catch { throw new Error('无法核对这份本地草稿。请重新打开文档后重试。') }
+            if (!current) throw new Error('这份本地草稿已变化。请重新打开文档，核对最新内容。')
+            action()
+          }
           recoveryActionsRef.current = {
-            recover: () => {
-              if (!canEdit) {
-                setError('当前已无编辑权限，草稿仍保存在此浏览器中')
-                return
-              }
+            recover: () => confirmCurrent(() => {
+              if (!canEdit) throw new Error('当前已无编辑权限，草稿仍保存在此浏览器中')
               try {
                 const content = client.restoreDraft(stored.draft)
                 quill.setContents(content, 'api')
@@ -774,24 +791,17 @@ export default function useQuillCollab(docId) {
                 drafts.flush()
                 startSocket()
               } catch {
-                setError('草稿无法自动恢复，原始草稿仍保存在此浏览器中')
+                throw new Error('草稿无法自动恢复，请先下载副本。')
               }
-            },
-            discard: () => {
-              if (!active || !pageSession.current()) throw new Error('登录状态已变化。请用原账号重新打开文档。')
-              let latest
-              try { latest = JSON.parse(localStorage.getItem(stored.key)) }
-              catch { throw new Error('无法核对这份本地草稿。请重新打开文档后重试。') }
-              if (JSON.stringify(latest) !== JSON.stringify(stored.draft)) {
-                throw new Error('这份本地草稿已变化。请重新打开文档，核对最新内容。')
-              }
+            }),
+            discard: () => confirmCurrent(() => {
               try { localStorage.removeItem(stored.key) }
               catch { throw new Error('浏览器未能删除这份草稿。请稍后重试。') }
               setRecoveryDraft(null)
               recoveryActionsRef.current = null
               draftReady = true
               startSocket()
-            },
+            }),
           }
         } else {
           client.noteLoadedSnapshot(doc.revision)
@@ -871,17 +881,17 @@ export default function useQuillCollab(docId) {
       host.replaceChildren()
       quillRef.current = null
     }
-  }, [docId, loadAttempt, pageSession, request])
+  }, [docId, draftSelection, loadAttempt, pageSession, request])
 
   return {
     editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, imageIssue, loadErrorCode, title, permission, isOwner, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, saveStatus, titleError,
-    dismissSkippedDraftNotice: () => skippedDraftNoticeRef.current?.dismiss(),
+    draftSelectionMissing, dismissSkippedDraftNotice: () => skippedDraftNoticeRef.current?.dismiss(),
     refreshTitle: () => refreshTitleRef.current?.(),
     retryLoad: () => { if (connection === '加载失败') setLoadAttempt(value => value + 1) },
     recoverDraft: () => recoveryActionsRef.current?.recover(),
     discardDraft: () => {
       if (!recoveryActionsRef.current) throw new Error('这份草稿已变化。请重新打开文档后核对。')
-      recoveryActionsRef.current.discard()
+      return recoveryActionsRef.current.discard()
     },
     canRestoreHistory: () => Boolean(historyReadyRef.current?.()),
     canExportDocument: () => getSavedRevision() !== undefined,

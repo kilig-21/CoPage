@@ -1,4 +1,4 @@
-import { validateDraftRecord } from './draftRecords.js'
+import { draftSaveTime, validateDraftRecord } from './draftRecords.js'
 
 function failure(code, message) {
   return Object.assign(new Error(message), { code })
@@ -40,18 +40,13 @@ function slotFor(key, prefix) {
   return { docId, prefix: prefix + match[1] + ':' }
 }
 
-function reliableTime(value, now) {
-  return Number.isSafeInteger(value) && value > 0 && Number.isFinite(now) && value <= now
-    && Number.isFinite(new Date(value).getTime()) ? value : null
-}
-
 function inspect({ key, raw, prefix, Delta, now }) {
   const slot = slotFor(key, prefix)
   if (!slot) return { key, docId: null, savedAt: null, readable: false }
   try {
     const draft = validateDraftRecord({ key, raw, prefix: slot.prefix, docId: slot.docId, Delta })
     const title = typeof draft.documentTitle === 'string' ? draft.documentTitle.trim() : ''
-    return { key, docId: slot.docId, savedAt: reliableTime(draft.savedAt, now), readable: true,
+    return { key, docId: slot.docId, savedAt: draftSaveTime(draft.savedAt, now), readable: true,
       ...(title && title.length <= 200 ? { title } : {}), draft }
   } catch { return { key, docId: slot.docId, savedAt: null, readable: false } }
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import Delta from 'quill-delta'
 import CollabClient from '../ws/CollabClient.js'
-import { readDraftRecords, draftRecordsJson, validateDraftRecord } from './draftRecords.js'
+import { readDraftRecords, draftRecordsJson, recoveryCandidates, validateDraftRecord } from './draftRecords.js'
 
 const prefix = 'copage-draft:v1:testA:217:'
 function storage(entries) {
@@ -64,4 +64,43 @@ test('单槽位校验可复用且保持旧读取对缺失保存时间的兼容',
   assert.equal(result.drafts.length, 1)
   assert.equal(result.unreadable.length, 0)
   assert.throws(() => validateDraftRecord({ key: prefix + 'other', raw, prefix, docId: 217, Delta }))
+})
+
+const savedAt = 1_700_000_000_000
+const candidate = (slot, time) => ({ key: prefix + slot, draft: { savedAt: time } })
+
+test('普通打开文档时优先当前标签槽位，其余可恢复草稿按保存时间倒序', () => {
+  const current = candidate('current-tab', savedAt - 1000)
+  const older = candidate('older-tab', savedAt)
+  const newer = candidate('newer-tab', savedAt + 1000)
+  const legacy = candidate('legacy-tab')
+  assert.deepEqual(recoveryCandidates([older, legacy, current, newer], current.key), [current, newer, older, legacy])
+  assert.deepEqual(recoveryCandidates([older, legacy, current, newer], prefix + 'absent'), [newer, older, current, legacy])
+})
+
+test('从清单打开时只恢复所选槽位，同时间和当前标签里的其他草稿不参与', () => {
+  const selected = candidate('selected-tab', savedAt)
+  const sameTime = candidate('another-tab', savedAt)
+  const current = candidate('current-tab', savedAt + 1000)
+  const selection = { key: selected.key, savedAt, readable: true }
+  assert.deepEqual(recoveryCandidates([sameTime, current, selected], current.key, selection), [selected])
+})
+
+test('所选草稿消失、改变或无法识别时不回退到其他草稿', () => {
+  const selected = candidate('selected-tab', savedAt)
+  const current = candidate('current-tab', savedAt + 1000)
+  const selection = { key: selected.key, savedAt, readable: true }
+  assert.deepEqual(recoveryCandidates([current], current.key, selection), [])
+  assert.deepEqual(recoveryCandidates([current, candidate('selected-tab', savedAt + 1)], current.key, selection), [])
+  assert.deepEqual(recoveryCandidates([current, selected], current.key, { ...selection, readable: false }), [])
+})
+
+test('旧草稿缺少可信保存时间时按清单的未知时间匹配原槽位', () => {
+  const current = candidate('current-tab', savedAt)
+  const selection = { key: prefix + 'legacy-tab', savedAt: null, readable: true }
+  for (const time of [undefined, null, '昨天', 0, Date.now() + 60_000]) {
+    const legacy = candidate('legacy-tab', time)
+    assert.deepEqual(recoveryCandidates([current, legacy], current.key, selection), [legacy])
+  }
+  assert.deepEqual(recoveryCandidates([current, candidate('legacy-tab', savedAt)], current.key, selection), [])
 })

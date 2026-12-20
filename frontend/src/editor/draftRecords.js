@@ -1,5 +1,19 @@
 import CollabClient from '../ws/CollabClient.js'
 
+export function draftSaveTime(value, now = Date.now()) {
+  return Number.isSafeInteger(value) && value > 0 && Number.isFinite(now) && value <= now
+    && Number.isFinite(new Date(value).getTime()) ? value : null
+}
+
+export function recoveryCandidates(drafts, preferredKey, selection) {
+  if (selection) {
+    return drafts.filter(({ key, draft }) => selection.readable && key === selection.key
+      && draftSaveTime(draft.savedAt) === selection.savedAt)
+  }
+  return drafts.sort((a, b) => Number(b.key === preferredKey) - Number(a.key === preferredKey)
+    || (b.draft.savedAt ?? 0) - (a.draft.savedAt ?? 0))
+}
+
 function checkOperationStructure(delta) {
   for (const op of delta.ops) {
     if (!op || typeof op !== 'object' || Array.isArray(op)) throw new Error('草稿操作结构无效')

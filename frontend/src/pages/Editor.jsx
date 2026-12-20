@@ -49,6 +49,8 @@ export default function Editor() {
   const sectionKey = sectionFingerprintFromHash(location.hash)
   const passageQuery = sectionKey ? '' : documentPassageQuery(location.search)
   const docId = Number(id)
+  // 编辑器按文档路径挂载。处理完清单入口后清除导航标记，避免刷新时重放旧选择。
+  const [draftSelection] = useState(() => location.state?.draftSelection)
   const topbarRef = useRef(null)
   const statusRef = useRef(null)
   const imageRetryFocused = useRef(false)
@@ -105,7 +107,7 @@ export default function Editor() {
   const { editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, imageIssue, loadErrorCode, title, permission, isOwner,
     saveStatus, titleError, refreshTitle, retryLoad, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, dismissSkippedDraftNotice, recoverDraft, discardDraft, canRestoreHistory, canExportDocument, getSavedRevision, documentFindState, startDocumentFind, closeDocumentFind, queryDocument, nextDocumentMatch, replaceDocumentMatch, focusDocumentEditor, revealDocumentMatch,
     documentImagesState, startDocumentImages, closeDocumentImages, saveDocumentImageDescription, focusEditorAtHeading,
-    draftWriteFailed, getPendingDraftBackup } = useQuillCollab(docId)
+    draftWriteFailed, getPendingDraftBackup, draftSelectionMissing } = useQuillCollab(docId, draftSelection)
   const getHeadings = useCallback(() => readDocumentHeadings(editorHostRef.current?.querySelector('.ql-editor')), [editorHostRef])
   const visibleTextTop = useCallback(() => {
     const main = documentMain.current
@@ -125,6 +127,12 @@ export default function Editor() {
     if (showFind) revealDocumentMatch()
   }, [showFind, findFocusEpoch, revealDocumentMatch])
   const isConnected = connection === '已连接'
+  useEffect(() => {
+    if (!isConnected || !location.state?.draftSelection) return
+    const state = { ...location.state }
+    delete state.draftSelection
+    navigate(location.pathname + location.search + location.hash, { replace: true, state })
+  }, [isConnected, location, navigate])
   useLayoutEffect(() => {
     if (imageIssue || !imageRetryFocused.current) return
     imageRetryFocused.current = false
@@ -534,6 +542,9 @@ export default function Editor() {
         </section>}
         {titleError && <Alert className="editor-alert" type="warning" message={titleError}
           action={<Button onClick={refreshTitle}>重试标题</Button>} />}
+        {draftSelectionMissing && <Alert className="editor-alert editor-draft-notice" type="warning" showIcon closable
+          message="选中的本地草稿已变化或无法读取"
+          description="已打开原文档，未接管其他草稿。请返回本地草稿清单，刷新后重新核对。" />}
         {skippedDraftNotice && <Alert className="editor-alert editor-draft-notice" type="info" showIcon
           message="打开文档时发现其他标签的本地草稿，本页未接管"
           description="请回原标签或工作台的本地草稿核对。本页显示的保存状态仅针对本页编辑；关闭此提示不会删除草稿。"

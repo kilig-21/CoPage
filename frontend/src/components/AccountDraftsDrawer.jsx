@@ -106,13 +106,20 @@ export default function AccountDraftsDrawer({ onClose, sourcePath }) {
       setNotice('副本已生成，请确认浏览器下载完成；原记录保留。' + (large ? '此草稿超过导入上限，仍已完整保存，需分段整理后导入。' : ''))
     } catch (failure) { showFailure(failure, 'download') }
   }
-  function continueDocument(record) {
+  function continueDocument(record, ordinal) {
     if (browserOffline || navigator.onLine === false) return
     try {
       const current = read(record)
       if (!isCurrent()) throw Object.assign(new Error(), { code: 'DRAFT_IDENTITY_CHANGED' })
       if (!current.docId) return
-      navigate(documentHref(current.docId, sourcePath))
+      const { key, savedAt, readable } = current
+      if (record.savedAt !== savedAt || record.readable !== readable) {
+        showFailure({ code: 'DRAFT_RECORD_CHANGED' })
+        return
+      }
+      navigate(documentHref(current.docId, sourcePath), {
+        state: { draftSelection: { key, savedAt, readable, ordinal } },
+      })
     } catch (failure) { showFailure(failure) }
   }
   const current = isCurrent()
@@ -139,7 +146,7 @@ export default function AccountDraftsDrawer({ onClose, sourcePath }) {
           {record.readable ? <><Button onClick={() => download(record, 'json')}>下载富文本草稿</Button><Button onClick={() => download(record, 'text')}>下载纯文本草稿</Button></>
             : <Button onClick={() => download(record, 'raw')}>保存原始记录</Button>}
           {record.docId && <Button type="link" aria-disabled={browserOffline} aria-describedby={browserOffline ? connectionHint : undefined}
-            onClick={() => continueDocument(record)}>继续处理此文档</Button>}
+            onClick={() => continueDocument(record, index + 1)}>继续处理此文档</Button>}
         </Space>
       </List.Item>} />}
     <Typography.Paragraph type="secondary">多标签可能留下多份记录。打开原文档后，由你确认如何处理草稿。撤权、删除或网络故障时仍可下载本地副本。</Typography.Paragraph>
