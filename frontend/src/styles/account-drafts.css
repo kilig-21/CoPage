@@ -1,6 +1,7 @@
 .cp-local-drafts .ant-drawer-title { font-size: 22px; }
 .cp-local-drafts .ant-drawer-extra { margin-inline-start: 12px; }
 .cp-local-drafts .ant-alert { margin-bottom: 16px; }
+.cp-local-drafts .cp-local-draft-record .ant-alert { margin-block: 8px 0; }
 .cp-local-drafts .cp-local-draft-record { display: block; padding: 24px 0; overflow-wrap: anywhere; }
 .cp-local-drafts .cp-local-draft-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .cp-local-drafts .cp-local-draft-heading h3 { margin: 0; font-size: 17px; }
