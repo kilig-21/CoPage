@@ -522,7 +522,7 @@ export default function Editor() {
             onClick={() => setOpenedPermissionDraft(currentPermissionDraft)}>备份草稿</Button>}
           {isConnected && users.length > 0 && <EditorPresence key={docId} users={users} />}
           <div className="editor-image-issue">
-            <span role="status">{imageIssue && (imageIssue.retrying ? '正在加载图片…' : `${imageIssue.count} 张图片未能加载`)}</span>
+            <span aria-live="polite" aria-atomic="true">{imageIssue && (imageIssue.retrying ? '正在加载图片…' : `${imageIssue.count} 张图片未能加载`)}</span>
             {imageIssue && <Button type="link" aria-busy={imageIssue.retrying} aria-disabled={imageIssue.retrying}
               onFocus={() => { imageRetryFocused.current = true }} onBlur={() => { imageRetryFocused.current = false }}
               onMouseDown={event => event.preventDefault()} onClick={imageIssue.retry}>重试图片</Button>}
