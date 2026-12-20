@@ -4848,6 +4848,44 @@ test('Escape closes narrow format tools without losing the selected writing', as
   await expect(close).toBeVisible()
 })
 
+test('backward tabbing keeps document actions below the workspace header', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  for (let index = 1; index <= 15; index++) {
+    const reply = await request.post(backend + '/api/doc', {
+      headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() },
+      data: { title: '书店走访 · 第 ' + index + ' 稿' },
+    })
+    expect((await reply.json()).code).toBe(0)
+  }
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    for (const path of ['/docs', '/home']) {
+      await page.goto(path)
+      const links = page.locator('main a[data-document-id]')
+      await expect(links).toHaveCount(path === '/docs' ? 15 : 6)
+      await links.last().scrollIntoViewIfNeeded()
+      await links.last().focus()
+      const first = path === '/docs' ? links.first() : page.getByRole('button', { name: '新建文档', exact: true })
+      for (let step = 0; step < 35; step++) {
+        await page.keyboard.press('Shift+Tab')
+        const bounds = await page.evaluate(() => {
+          const target = document.activeElement
+          const rect = target.getBoundingClientRect()
+          const header = document.querySelector('.workspace-header').getBoundingClientRect()
+          return { label: target.getAttribute('aria-label') || target.innerText, gap: rect.top - header.bottom }
+        })
+        expect(bounds.gap, bounds.label).toBeGreaterThanOrEqual(0)
+        if (await first.evaluate(el => el === document.activeElement)) break
+      }
+      await expect(first).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(page.locator('main :focus')).toBeInViewport({ ratio: 1 })
+    }
+  }
+})
+
 test('returning from the editor reveals and focuses the same entry in a long document list', async ({ page, request }) => {
   await page.setViewportSize({ width: 320, height: 850 })
   await login(page, await createAccount(request))

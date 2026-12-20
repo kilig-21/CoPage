@@ -23,6 +23,21 @@ export default function WorkspaceHeader({ title, guideSection }) {
   const [moreOpen, setMoreOpen] = useState(false)
   const currentSecondary = secondaryDestinations.find(([path]) => location.pathname === path)?.[1]
 
+  useEffect(() => {
+    const bar = header.current
+    const shell = bar.closest('.app-shell')
+    if (!shell || typeof ResizeObserver !== 'function') return
+    const observer = new ResizeObserver(([entry]) => {
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? bar.getBoundingClientRect().height
+      shell.style.setProperty('--workspace-header-height', Math.ceil(height) + 'px')
+    })
+    observer.observe(bar, { box: 'border-box' })
+    return () => {
+      observer.disconnect()
+      shell.style.removeProperty('--workspace-header-height')
+    }
+  }, [])
+
   function skipNavigation(event) {
     const main = document.getElementById('workspace-main')
     if (!main) return
