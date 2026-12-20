@@ -104,17 +104,17 @@ export default function Editor() {
       window.removeEventListener('offline', update)
     }
   }, [])
-  const { editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, imageIssue, loadErrorCode, title, permission, isOwner,
-    saveStatus, titleError, refreshTitle, retryLoad, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, dismissSkippedDraftNotice, recoverDraft, discardDraft, canRestoreHistory, canExportDocument, getSavedRevision, documentFindState, startDocumentFind, closeDocumentFind, queryDocument, nextDocumentMatch, replaceDocumentMatch, focusDocumentEditor, revealDocumentMatch,
-    documentImagesState, startDocumentImages, closeDocumentImages, saveDocumentImageDescription, focusEditorAtHeading,
-    draftWriteFailed, getPendingDraftBackup, draftSelectionMissing } = useQuillCollab(docId, draftSelection)
-  const getHeadings = useCallback(() => readDocumentHeadings(editorHostRef.current?.querySelector('.ql-editor')), [editorHostRef])
   const visibleTextTop = useCallback(() => {
     const main = documentMain.current
     const sticky = [topbarRef.current, statusRef.current,
       main?.querySelector('.editor-format-controls'), main?.querySelector('[data-document-find-panel]')]
     return Math.max(...sticky.map(element => element?.getBoundingClientRect().bottom ?? 0))
   }, [])
+  const { editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, imageIssue, loadErrorCode, title, permission, isOwner,
+    saveStatus, titleError, refreshTitle, retryLoad, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, dismissSkippedDraftNotice, recoverDraft, discardDraft, canRestoreHistory, canExportDocument, getSavedRevision, documentFindState, startDocumentFind, closeDocumentFind, queryDocument, nextDocumentMatch, replaceDocumentMatch, focusDocumentEditor, revealDocumentMatch,
+    documentImagesState, startDocumentImages, closeDocumentImages, saveDocumentImageDescription, focusEditorAtHeading,
+    draftWriteFailed, getPendingDraftBackup, draftSelectionMissing } = useQuillCollab(docId, draftSelection, visibleTextTop)
+  const getHeadings = useCallback(() => readDocumentHeadings(editorHostRef.current?.querySelector('.ql-editor')), [editorHostRef])
   const scrollHeadingIntoView = useCallback(heading => {
     const main = documentMain.current
     if (!main?.contains(heading)) return false

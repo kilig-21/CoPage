@@ -26,7 +26,7 @@ function createClientId() {
   return globalThis.crypto?.randomUUID?.() ?? `client-${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
-export default function useQuillCollab(docId, draftSelection) {
+export default function useQuillCollab(docId, draftSelection, visibleTextTop) {
   const pageSession = usePageSession()
   const request = pageSession.request
   const editorHostRef = useRef(null)
@@ -155,7 +155,7 @@ export default function useQuillCollab(docId, draftSelection) {
     quill.enable(false)
     const updateToolbar = configureEditorToolbar(quill)
     updateToolbar()
-    const linkEditor = configureLinkEditor(quill)
+    const linkEditor = configureLinkEditor(quill, visibleTextTop)
     let capacityNoticeShown = false
     const showCapacityNotice = notice => {
       capacityNoticeShown = true
@@ -881,7 +881,7 @@ export default function useQuillCollab(docId, draftSelection) {
       host.replaceChildren()
       quillRef.current = null
     }
-  }, [docId, draftSelection, loadAttempt, pageSession, request])
+  }, [docId, draftSelection, loadAttempt, pageSession, request, visibleTextTop])
 
   return {
     editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, imageIssue, loadErrorCode, title, permission, isOwner, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, saveStatus, titleError,

@@ -1,4 +1,4 @@
-const INVALID_LINK = '请输入有效网址，例如 https://example.com；也支持邮箱和电话链接'
+const INVALID_LINK = '请输入有效网址，如 example.com，也支持邮箱和电话链接。'
 
 export function normalizeDocumentLink(value) {
   if (typeof value !== 'string' || /[\u0000-\u001f\u007f]/.test(value)) throw new Error(INVALID_LINK)
@@ -74,8 +74,30 @@ export const editDocumentLinkShortcut = {
   },
 }
 
-export function configureLinkEditor(quill) {
+export function configureLinkEditor(quill, visibleTextTop) {
   const tooltip = quill.theme.tooltip
+  // Snow 默认以整篇文档为边界。保留它的横向定位，纵向按屏幕内正文空间排布。
+  const position = tooltip.position.bind(tooltip)
+  const viewport = window.visualViewport
+  tooltip.position = reference => {
+    const panel = tooltip.root
+    panel.style.maxHeight = ''
+    const shift = position(reference)
+    const pageTop = quill.container.getBoundingClientRect().top
+    const start = Math.max(viewport?.offsetTop ?? 0, visibleTextTop()) + 8
+    const end = (viewport ? viewport.offsetTop + viewport.height : window.innerHeight) - 8
+    const gap = 8
+    const above = Math.floor(pageTop + reference.top - start - gap)
+    const below = Math.floor(end - pageTop - reference.bottom - gap)
+    const height = panel.offsetHeight
+    const flip = below < height && above > below
+    const available = flip ? above : below
+    if (available < height && available >= 44) panel.style.maxHeight = available + 'px'
+    const top = flip ? reference.top - panel.offsetHeight - gap : reference.bottom + gap
+    panel.style.top = top + quill.root.scrollTop + 'px'
+    panel.classList.toggle('ql-flip', flip)
+    return shift
+  }
   const input = tooltip.textbox
   let editingRange = null
   let returnRange = null
@@ -141,7 +163,12 @@ export function configureLinkEditor(quill) {
     reposition()
     input.focus()
   })
-  input.addEventListener('input', clearError)
+  const onInput = () => {
+    if (error.hidden) return
+    clearError()
+    reposition()
+  }
+  input.addEventListener('input', onInput)
   const save = tooltip.save.bind(tooltip)
   const edit = tooltip.edit.bind(tooltip)
   const show = tooltip.show.bind(tooltip)
@@ -237,6 +264,7 @@ export function configureLinkEditor(quill) {
   // Quill's built-in Tab can insert text before later keyboard bindings get a turn.
   quill.root.addEventListener('keydown', enterPreview, true)
   window.addEventListener('resize', reposition)
+  viewport?.addEventListener('resize', reposition)
   return {
     transform(delta) {
       if (editingRange) editingRange = transformLinkSelection(editingRange, delta)
@@ -258,10 +286,11 @@ export function configureLinkEditor(quill) {
     },
     dispose() {
       observer.disconnect()
-      input.removeEventListener('input', clearError)
+      input.removeEventListener('input', onInput)
       tooltip.root.removeEventListener('keydown', dismissFromControl)
       quill.root.removeEventListener('keydown', enterPreview, true)
       window.removeEventListener('resize', reposition)
+      viewport?.removeEventListener('resize', reposition)
     },
   }
 }
