@@ -55,6 +55,16 @@ body { margin: 0; min-width: 0; }
 .editor-host .ql-tooltip [role=button] { padding: 4px 8px; line-height: 20px; }
 .editor-host .ql-tooltip [role=button]:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 2px; }
 .editor-link-error { flex-basis: 100%; min-width: 0; white-space: normal; color: var(--cp-status-error); font-size: 12px; overflow-wrap: anywhere; }
+.editor-host .ql-tooltip .ql-action[aria-disabled="true"] { color: var(--cp-muted); cursor: not-allowed; }
+.editor-host.ql-snow .ql-tooltip:has(.editor-link-conflict:not([hidden])) {
+  width: 370px; padding: 10px 12px 4px; border-radius: 12px; border-color: var(--cp-line);
+  background: var(--cp-surface); box-shadow: 0 6px 24px rgb(29 29 31 / 10%); }
+.editor-link-conflict { flex-basis: 100%; min-width: 0; padding-top: 8px;
+  border-top: 1px solid var(--cp-line); font-size: 14px; line-height: 1.5; color: var(--cp-ink); }
+.editor-link-conflict span { display: block; overflow-wrap: anywhere; max-height: 6em; overflow-y: auto; }
+.editor-link-conflict button { min-height: 44px; padding: 0; border: 0; background: none;
+  font: inherit; color: var(--cp-accent); cursor: pointer; }
+.editor-link-conflict button:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 1px; }
 .editor-host.ql-container.ql-snow { min-height: 500px; border: 0; font-family: inherit; font-size: 16px; line-height: 1.8; }
 .editor-host .ql-editor { min-height: 500px; padding: 28px 0 0; }
 /* Quill sets a line height on its child, so inherit each document surface's reading scale explicitly. */

@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import Delta from 'quill-delta'
-import { normalizeDocumentLink, normalizePastedLinks, transformLinkSelection } from './links.js'
+import { linkTargets, normalizeDocumentLink, normalizePastedLinks, transformLinkSelection } from './links.js'
+
+test('链接核对忽略纯样式和同址内的文字增减，区分移除、改址和部分改址', () => {
+  const a = 'https://example.org/a', b = 'https://example.org/b'
+  const targets = delta => linkTargets(delta.ops)
+  const original = new Delta().insert('资料', { link: a })
+  assert.equal(targets(original), a)
+  assert.equal(targets(new Delta().insert('资', { link: a, bold: true }).insert('料集', { link: a })), a)
+  assert.equal(targets(new Delta().insert('资料')), null)
+  assert.equal(targets(new Delta().insert('资料', { link: b })), b)
+  const first = new Delta().insert('校刊资料', { link: a }).insert('索引', { link: b })
+  const moved = new Delta().insert('校刊', { link: a }).insert('资料索引', { link: b })
+  assert.notDeepEqual(targets(first), targets(moved))
+})
 
 test('链接补齐常见域名的HTTPS，规范完整网址、中文路径及协议相对地址', () => {
   assert.equal(normalizeDocumentLink(' www.example.com/path?q=1 '), 'https://www.example.com/path?q=1')

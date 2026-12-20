@@ -42,6 +42,18 @@ export function transformLinkSelection(range, delta) {
   return { index, length: Math.max(0, end - index) }
 }
 
+// 合并由粗体等格式拆开的同址片段。混合选区还要保留各段边界。
+export function linkTargets(ops) {
+  const runs = []
+  for (const { insert, attributes } of ops) {
+    const address = attributes?.link ?? null
+    const length = typeof insert === 'string' ? insert.length : 1
+    if (runs.at(-1)?.address === address) runs.at(-1).length += length
+    else runs.push({ address, length })
+  }
+  return runs.length === 1 ? runs[0].address : runs
+}
+
 export const editDocumentLinkShortcut = {
   key: 'k',
   shortKey: true,
@@ -67,6 +79,7 @@ export function configureLinkEditor(quill) {
   const input = tooltip.textbox
   let editingRange = null
   let returnRange = null
+  let originalTargets
   input.setAttribute('aria-label', '链接地址')
   input.maxLength = 2048
   input.setAttribute('data-link', 'https://example.com')
@@ -75,14 +88,59 @@ export function configureLinkEditor(quill) {
   error.setAttribute('role', 'alert')
   error.id = 'copage-link-error-' + (globalThis.crypto?.randomUUID?.() ?? Date.now())
   error.hidden = true
-  input.setAttribute('aria-describedby', error.id)
-  tooltip.root.appendChild(error)
+  const action = tooltip.root.querySelector('.ql-action')
+  const conflict = document.createElement('div')
+  conflict.className = 'editor-link-conflict'
+  conflict.hidden = true
+  const message = document.createElement('span')
+  message.setAttribute('role', 'alert')
+  message.id = error.id + '-change'
+  const review = document.createElement('button')
+  review.type = 'button'
+  review.textContent = '已核对，继续编辑'
+  conflict.append(message, review)
+  input.setAttribute('aria-describedby', error.id + ' ' + message.id)
+  tooltip.root.append(error, conflict)
   const reposition = () => {
     if (tooltip.root.classList.contains('ql-hidden')) return
     const bounds = quill.getBounds(editingRange ?? tooltip.linkRange ?? quill.selection.savedRange)
     if (bounds) tooltip.position(bounds)
   }
   const clearError = () => { error.hidden = true; error.textContent = ''; input.removeAttribute('aria-invalid') }
+  const currentTargets = range => linkTargets(quill.getContents(range.index, range.length).ops)
+  const clearConflict = () => {
+    conflict.hidden = true
+    message.textContent = ''
+    action.removeAttribute('aria-disabled')
+    action.tabIndex = 0
+  }
+  const checkTargets = () => {
+    if (!editingRange?.length) {
+      clearConflict()
+      return
+    }
+    const latest = currentTargets(editingRange)
+    if (JSON.stringify(latest) === JSON.stringify(originalTargets)) {
+      if (!conflict.hidden) clearConflict()
+      return
+    }
+    clearError()
+    action.setAttribute('aria-disabled', 'true')
+    action.tabIndex = -1
+    const mixed = Array.isArray(latest)
+    const text = mixed ? '所选文字的链接范围已变化。请按 Esc 返回正文后重新选择。'
+      : latest ? '此处链接已更新。最新地址为 ' + latest : '此处链接已被移除。'
+    if (message.textContent !== text) message.textContent = text
+    review.hidden = mixed
+    conflict.hidden = false
+  }
+  review.addEventListener('click', () => {
+    if (conflict.hidden || !editingRange?.length) return
+    originalTargets = currentTargets(editingRange)
+    clearConflict()
+    reposition()
+    input.focus()
+  })
   input.addEventListener('input', clearError)
   const save = tooltip.save.bind(tooltip)
   const edit = tooltip.edit.bind(tooltip)
@@ -92,6 +150,8 @@ export function configureLinkEditor(quill) {
     const range = returnRange
     editingRange = null
     returnRange = null
+    originalTargets = undefined
+    clearConflict()
     clearError()
     return range
   }
@@ -113,12 +173,20 @@ export function configureLinkEditor(quill) {
     const range = targetRange ?? tooltip.linkRange ?? writingRange
     editingRange = range ? { index: range.index, length: range.length } : null
     returnRange = mode === 'link' ? writingRange : null
+    originalTargets = editingRange && currentTargets(editingRange)
+    clearConflict()
     clearError()
     return edit(mode, preview)
   }
   tooltip.save = () => {
     const isLink = tooltip.root.getAttribute('data-mode') === 'link'
     if (isLink) {
+      checkTargets()
+      if (!conflict.hidden) {
+        reposition()
+        input.focus()
+        return
+      }
       try {
         if (!quill.isEnabled()) throw new Error('文档尚未就绪，暂时不能保存链接')
         if (!editingRange?.length) throw new Error('所选文字已被删除，请取消后重新选择链接文字')
@@ -137,7 +205,6 @@ export function configureLinkEditor(quill) {
     save()
     if (isLink) resumeWriting(range)
   }
-  const action = tooltip.root.querySelector('.ql-action')
   const remove = tooltip.root.querySelector('.ql-remove')
   for (const button of [action, remove]) {
     button.setAttribute('role', 'button')
@@ -175,6 +242,18 @@ export function configureLinkEditor(quill) {
       if (editingRange) editingRange = transformLinkSelection(editingRange, delta)
       if (returnRange) returnRange = transformLinkSelection(returnRange, delta)
       if (tooltip.linkRange) tooltip.linkRange = transformLinkSelection(tooltip.linkRange, delta)
+      if (tooltip.root.classList.contains('ql-hidden')) return
+      if (editingRange) checkTargets()
+      else if (!tooltip.root.classList.contains('ql-editing') && tooltip.linkRange &&
+          currentTargets(tooltip.linkRange) !== tooltip.preview.textContent) {
+        // 预览中的移除按钮直接写入正文，不能继续操作旧地址。
+        const focused = tooltip.root.contains(document.activeElement)
+        delete tooltip.linkRange
+        tooltip.hide()
+        const range = finishEditing()
+        if (focused) resumeWriting(range)
+        return
+      }
       reposition()
     },
     dispose() {
