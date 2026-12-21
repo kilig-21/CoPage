@@ -8594,6 +8594,15 @@ test('print preview, real export download, and import into a separate document',
   await expect(title(page)).toHaveText(importedTitle)
   expect(new URL(page.url()).pathname).not.toBe(`/docs/${original}`)
   await expect(editor(page)).toHaveText(marker)
+  const importedId = new URL(page.url()).pathname.split('/').at(-1)
+  const stateChecks = []
+  page.on('request', req => {
+    if (req.url() === backend + '/api/doc/' + importedId + '/state') stateChecks.push(req.url())
+  })
+  const back = page.getByRole('button', { name: '返回文档列表' })
+  await back.press('Enter')
+  await expect(page.getByRole('link', { name: importedTitle, exact: true })).toBeFocused()
+  expect(stateChecks).toHaveLength(0)
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const endpoint = url => url.pathname === '/api/doc/import'
@@ -8603,7 +8612,12 @@ test('print preview, real export download, and import into a separate document',
   const review = page.locator('.document-creation-review')
   for (const [width, height] of [[1280, 850], [320, 640]]) {
     await page.setViewportSize({ width, height })
-    await page.goto('/docs')
+    await page.goto('/docs?' + new URLSearchParams({ scope: 'shared', keyword: '手稿' }))
+    const from = page.url()
+    const field = page.getByRole('textbox', { name: '按文档标题筛选' })
+    const empty = page.getByText('没有匹配的标题，试试其他关键词')
+    await expect(empty).toBeVisible()
+    await field.fill('下一站')
     await page.getByRole('button', { name: '导入文档', exact: true }).press('Enter')
     await expect(importDialog).toBeVisible()
     const expectedTitle = `校刊采访整理 ${width}`
@@ -8673,6 +8687,19 @@ test('print preview, real export download, and import into a separate document',
       expect(requests).toHaveLength(3)
       expect(requests[1]).toBeTruthy()
       expect(requests[2]).toBe(requests[1])
+      if (width === 320) await page.goBack()
+      else await back.press('Enter')
+      await expect(page).toHaveURL(from)
+      await expect(field).toHaveValue('下一站')
+      await expect(empty).toBeVisible()
+      const entry = page.getByRole('link', { name: '打开刚建的文档 #' + createdId })
+      await expect(entry).toBeFocused()
+      await expect(entry).toBeInViewport({ ratio: 1 })
+      await expect(entry).toContainText(expectedTitle)
+      await entry.press('Enter')
+      await expect(page).toHaveURL(url => url.pathname === '/docs/' + createdId)
+      await expect(editor(page)).toHaveText(importedText)
+      expect(requests).toHaveLength(3)
     } finally {
       rejectImport.resolve()
       retryImport.resolve()

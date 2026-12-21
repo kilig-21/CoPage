@@ -306,7 +306,7 @@ export default function DocList() {
         onCreated={data => { message.success('已创建服务端版本 ' + data.sourceRevision + ' 的副本'); openCreatedDocument(data) }} />}
       {managing && <CollaboratorModal doc={managing} onClose={() => setManaging(null)} />}
       {importing && <ImportModal scopeKey={location.key} expectedIdentity={creationIdentity} onActiveCreationChange={setActiveImportKey}
-        onClose={() => setImporting(false)} onCreated={id => navigate(documentHref(id, sourcePath))}
+        onClose={() => setImporting(false)} onCreated={id => openCreatedDocument({ id })}
         onReview={title => { setImporting(false); setSearchParams({ scope: 'owned', ...(title ? { keyword: title } : {}) }); setRefresh(value => value + 1) }} />}
       {editing && <RenameModal doc={editing} onClose={closeRename} onSaved={confirmRename} />}
     </Layout>
