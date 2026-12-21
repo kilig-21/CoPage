@@ -7666,6 +7666,75 @@ async function createImageDescriptionFixture(page, request) {
   return result.data.id
 }
 
+test('resuming an illustrated document follows a late image until the reader takes over', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const headers = { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() }
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 240
+    canvas.height = 1100
+    canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL().split(',')[1]
+  })
+  const upload = await request.post(backend + '/api/upload/image', { headers, multipart: {
+    file: { name: 'chart.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') },
+  } })
+  const image = (await upload.json()).data.url
+  const source = { format: 'copage', version: 1, title: '河岸书店走访', content: { ops: [
+    { insert: '上篇 · 走访记录\n沿河走访了十家独立书店。\n' },
+    { insert: { image }, attributes: { alt: '书店走访图表' } },
+    { insert: '\n采访结语\n街角的旧书店，依然为晚归的人留着灯。\n下次回访时，带上读者的来信。\n' },
+  ] } }
+  const imported = await request.post(backend + '/api/doc/import', { headers, multipart: {
+    file: { name: 'chart.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(source)) },
+  } })
+  const id = (await imported.json()).data.id
+  const row = page.locator(`a[data-document-id="${id}"]`)
+  const picture = editor(page).locator('img')
+  const ending = editor(page).getByText('采访结语', { exact: true })
+  const imageRequest = url => url.pathname.includes('/images/')
+  let reads = 0
+  page.on('request', req => { if (imageRequest(new URL(req.url())) && req.method() === 'GET') reads++ })
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    await page.goto('/home')
+    await row.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await expect(picture).toHaveJSProperty('naturalHeight', 1100)
+    for (const takeOver of [false, true]) {
+      await ending.evaluate(line => line.scrollIntoView({ block: 'center', behavior: 'instant' }))
+      await expect(ending).toBeInViewport({ ratio: 1 })
+      const top = (await ending.boundingBox()).y
+      if (width === 320) await page.goBack()
+      else await page.getByRole('button', { name: '返回工作台' }).press('Enter')
+      await expect(row).toBeFocused()
+      const previousReads = reads
+      const hold = Promise.withResolvers()
+      await page.route(imageRequest, async route => {
+        await hold.promise
+        await route.continue()
+      }, { times: 1 })
+      try {
+        await row.press('Enter')
+        await expect(saved(page)).toHaveText('所有修改已保存')
+        await expect(picture).toHaveJSProperty('naturalHeight', 0)
+        if (takeOver) {
+          await page.keyboard.press('Control+Home')
+          await expect.poll(() => page.evaluate(() => scrollY)).toBe(0)
+        }
+      } finally { hold.resolve() }
+      await expect(picture).toHaveJSProperty('naturalHeight', 1100)
+      await picture.evaluate(img => img.decode().then(() => new Promise(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())))))
+      expect(reads).toBe(previousReads + 1)
+      if (takeOver) expect(await page.evaluate(() => scrollY)).toBe(0)
+      else expect(Math.abs((await ending.boundingBox()).y - top)).toBeLessThan(8)
+    }
+  }
+})
+
 test('retrying a failed body image preserves writing and restores every reference without reloading', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const body = editor(page)

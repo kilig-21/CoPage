@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { IMAGE_PENDING, IMAGE_REFERENCE } from './privateImages'
 
 const readingPositions = new Map()
 const MAX_POSITIONS = 24
@@ -38,6 +39,36 @@ function firstReadableBlock(blocks, readingTop) {
   return low
 }
 
+function followPendingImages(editor, realign) {
+  const pending = new Set()
+  for (const image of editor.querySelectorAll('img[' + IMAGE_REFERENCE + ']')) {
+    // Without a src, complete is already true while the private request is pending.
+    if (image.hasAttribute(IMAGE_PENDING) || !image.complete) pending.add(image)
+  }
+  if (!pending.size) return
+
+  const controller = new AbortController()
+  const options = { signal: controller.signal, capture: true, passive: true }
+  let frame
+  function stop() {
+    controller.abort()
+    cancelAnimationFrame(frame)
+  }
+  function settled(event) {
+    if (!pending.delete(event.target) || frame !== undefined) return
+    frame = requestAnimationFrame(() => {
+      frame = undefined
+      if (!realign() || !pending.size) stop()
+    })
+  }
+  editor.addEventListener('load', settled, options)
+  editor.addEventListener('error', settled, options)
+  for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown', 'beforeinput', 'compositionstart']) {
+    window.addEventListener(type, stop, options)
+  }
+  return stop
+}
+
 export default function useDocumentReadingPosition({ enabled, restore, ready, docId, routeKey, returnPath,
   session, editorHostRef, visibleTextTop, getSavedRevision }) {
   const handledRoute = useRef(null)
@@ -57,13 +88,26 @@ export default function useDocumentReadingPosition({ enabled, restore, ready, do
     }
     handledRoute.current = routeKey
     if (position.revision !== revision) return
-    const block = editorHostRef.current?.querySelector('.ql-editor')?.children[position.index]
+    const editor = editorHostRef.current?.querySelector('.ql-editor')
+    const block = editor?.children[position.index]
     if (!block) return
-    // Once the block is near the top, the sticky controls report their scrolled height.
-    block.scrollIntoView({ block: 'start', behavior: 'instant' })
-    const rect = block.getBoundingClientRect()
-    window.scrollBy({ top: rect.top + position.fraction * rect.height - visibleTextTop() - READING_GAP,
-      behavior: 'instant' })
+    function offset() {
+      const rect = block.getBoundingClientRect()
+      return rect.top + position.fraction * rect.height - visibleTextTop() - READING_GAP
+    }
+    function align() {
+      // Once the block is near the top, the sticky controls report their scrolled height.
+      block.scrollIntoView({ block: 'start', behavior: 'instant' })
+      window.scrollBy({ top: offset(), behavior: 'instant' })
+    }
+    align()
+    return followPendingImages(editor, () => {
+      if (!session.current() || getSavedRevision() !== revision || !block.isConnected ||
+          editor.children[position.index] !== block) return false
+      // Native scroll anchoring may already have kept the passage in place.
+      if (Math.abs(offset()) > 1) align()
+      return true
+    })
   }, [editorHostRef, getSavedRevision, key, ready, restore, routeKey, session, visibleTextTop])
 
   const rememberPosition = useCallback(() => {
