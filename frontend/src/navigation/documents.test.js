@@ -141,6 +141,21 @@ test('新建文档返回只保留当前列表对应的文档编号和筛选草�
   }
 })
 
+test('工作台只接收本篇的创建标记，重开后仍与普通最近文档区分', () => {
+  const origin = 'https://example.test'
+  const home = new URL('/home', origin)
+  const opened = new URL(documentHref(26, '/home'), origin)
+  const base = { returnDocumentId: 26, returnDocumentPassage: false }
+  for (const id of [26, 25, '26', undefined]) {
+    opened.state = { createdDocumentId: id, focusNewDocument: 26, documentTitleFilterDraft: '草稿' }
+    assert.deepEqual(documentHistoryReturn(opened, home),
+      id === 26 ? { ...base, createdDocumentId: 26 } : base)
+    opened.state.resumeDocumentReading = 26
+    assert.deepEqual(documentHistoryReturn(opened, home),
+      id === 26 ? { ...base, createdDocumentId: 26 } : { ...base, listedDocumentId: 26 })
+  }
+})
+
 test('项目文档筛选草稿仅返回原项目和原页，保留空值并限制长度', () => {
   const origin = 'https://example.test'
   const source = '/projects?project=9&docKeyword=interview&docPage=2'

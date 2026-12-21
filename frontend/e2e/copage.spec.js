@@ -1368,6 +1368,69 @@ test('the workbench keeps a way back to the sixth document when newer work displ
   }
 })
 
+test('a newly written workbench document stays reachable after six newer arrivals', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const recent = page.locator('.cp-recent-link')
+  const checks = []
+  page.on('request', req => {
+    if (new URL(page.url()).pathname === '/home' && /\/(state|metadata)$/.test(req.url())) checks.push(req.url())
+  })
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    await page.goto('/home')
+    await page.getByRole('button', { name: '新建文档', exact: true }).press('Enter')
+    await expect(editor(page)).toBeFocused()
+    const path = new URL(page.url()).pathname
+    const id = path.split('/').at(-1)
+    const name = await title(page).innerText()
+    const marker = '口述史整理，第一次采访。' + width
+    await append(page, marker)
+    for (let i = 0; i < 6; i++) {
+      const reply = await request.post(backend + '/api/doc', {
+        headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() },
+        data: { title: i === 5 ? name : '采访计划 ' + i },
+      })
+      expect((await reply.json()).code).toBe(0)
+    }
+    checks.length = 0
+    if (width === 320) await page.goBack()
+    else await page.getByRole('button', { name: '返回工作台' }).press('Enter')
+    const entry = page.getByRole('link', { name: '打开刚建的文档 #' + id })
+    await expect(entry).toBeFocused()
+    await expect(entry).toBeInViewport({ ratio: 1 })
+    await expect(entry).toContainText(name)
+    await expect(recent).toHaveCount(6)
+    await expect(recent.first()).toContainText(name)
+    expect(checks).toEqual([backend + '/api/doc/' + id + '/state'])
+    await entry.press('Enter')
+    await expect(page).toHaveURL(url => url.pathname === path)
+    await expect(editor(page)).toHaveText(marker)
+
+    const hold = Promise.withResolvers()
+    await page.route('**/api/doc/' + id + '/state', async route => {
+      await hold.promise
+      await route.fulfill({ status: 503, json: { code: 503, message: '稍后重试' } })
+    }, { times: 1 })
+    const all = page.getByRole('link', { name: '全部文档', exact: true })
+    try {
+      await page.getByRole('button', { name: '返回工作台' }).press('Enter')
+      await expect(page.getByText('正在核对刚建的文档…')).toBeInViewport({ ratio: 1 })
+      await expect(entry).toHaveCount(0)
+      await all.focus()
+    } finally { hold.resolve() }
+    const retry = page.getByRole('button', { name: '重试核对' })
+    await expect(retry).toBeInViewport({ ratio: 1 })
+    await expect(all).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(retry).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(entry).toBeFocused()
+    await expect(entry).toBeInViewport({ ratio: 1 })
+  }
+})
+
 test('a shared document renamed outside the active filter is checked again on return and after revocation', async ({ page, browser, request }) => {
   await login(page, await createAccount(request))
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))

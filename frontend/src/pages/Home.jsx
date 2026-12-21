@@ -195,6 +195,8 @@ export default function Home() {
             </div>}
             {error && <Alert type="error" showIcon message={error}
               action={<Button onClick={retryRecentDocuments}>重试文档概览</Button>} />}
+            <ReturnedDocumentNotice docs={data?.recent} sourcePath={sourcePath}
+              complete={data && data.ownedCount + data.sharedCount === recent.length} />
             {recent.length > 0 && <ul className="cp-recent-list">
               {recent.map((doc, index) => {
                 const featured = index === 0
@@ -222,8 +224,6 @@ export default function Home() {
               })}
             </ul>}
             {data?.recent.length === 0 && <p className="cp-workbench-empty">新建一篇文档，或请同伴与你共享文档。</p>}
-            <ReturnedDocumentNotice docs={data?.recent} sourcePath={sourcePath}
-              complete={data && data.ownedCount + data.sharedCount === recent.length} />
           </div>
         </section>
         <aside className="cp-workbench-secondary" aria-labelledby="workbench-index-title">
