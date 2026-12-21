@@ -71,11 +71,10 @@ export default function Groups() {
   currentRoute.current = { selected, setParams }
   const [detailArrival, setDetailArrival] = useState(0)
   const [inboxPage, setInboxPage] = useState(1)
-  const [groups, setGroups] = useState(null)
+  const [groupResult, setGroupResult] = useState(null)
   const [inbox, setInbox] = useState(null)
   const [inboxFrom, setInboxFrom] = useState(null)
   const [detail, setDetail] = useState(null)
-  const [loading, setLoading] = useState(true)
   const [inboxLoading, setInboxLoading] = useState(true)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailTarget, setDetailTarget] = useState(0)
@@ -83,7 +82,6 @@ export default function Groups() {
   const [invitationResult, setInvitationResult] = useState(null)
   const [error, setError] = useState('')
   const [errorResource, setErrorResource] = useState('')
-  const [groupError, setGroupError] = useState('')
   const [inboxError, setInboxError] = useState('')
   const [detailError, setDetailError] = useState('')
   const [notice, setNotice] = useState('')
@@ -92,6 +90,13 @@ export default function Groups() {
   const [groupRefresh, setGroupRefresh] = useState(0)
   const [inboxRefresh, setInboxRefresh] = useState(0)
   const [detailRefresh, setDetailRefresh] = useState(0)
+  const groupKey = JSON.stringify([page, archived, keyword, refresh, groupRefresh])
+  const currentGroups = groupResult?.key === groupKey ? groupResult : null
+  const groups = currentGroups?.data
+  const groupError = currentGroups?.error
+  const loading = !currentGroups && !sessionError
+  // 浏览器已切换地址而 React 仍显示上一帧时，旧行不能写回原筛选。
+  const directoryIsCurrent = () => window.location.pathname === location.pathname && window.location.search === location.search
   const inboxKey = JSON.stringify([inboxPage, refresh, inboxRefresh])
   const currentInboxKey = useRef(inboxKey)
   currentInboxKey.current = inboxKey
@@ -208,7 +213,7 @@ export default function Groups() {
     const controller = new AbortController()
     const epoch = mutationEpoch.current
     const read = waiting.current.startRead({ resource: 'groups', epoch, keyword })
-    setLoading(true); setGroups(null); setGroupError('')
+    setGroupResult(null)
     runSession(controller.signal, config => request.get('/groups', { ...config, params: { page, size: SIZE, archived, keyword } })).then(({ data }) => {
       if (controller.signal.aborted) return
       assertSession(controller.signal)
@@ -221,15 +226,15 @@ export default function Groups() {
         }, { replace: true })
         return
       }
-      setGroups(data); confirmRead('groups', epoch, 0, keyword)
+      setGroupResult({ key: groupKey, data }); confirmRead('groups', epoch, 0, keyword)
     }).catch(failure => {
       if (!controller.signal.aborted && !isGroupSessionFailure(failure)) {
         waiting.current.finishRead(read, true)
-        setGroupError([400, 403, 404].includes(failure?.code) ? failure.message : '小组列表未能加载，请重试。')
+        setGroupResult({ key: groupKey, error: [400, 403, 404].includes(failure?.code) ? failure.message : '小组列表未能加载，请重试。' })
       }
-    }).finally(() => { waiting.current.finishRead(read); if (!controller.signal.aborted) setLoading(false) })
+    }).finally(() => waiting.current.finishRead(read))
     return () => { controller.abort(); waiting.current.cancelRead(read) }
-  }, [page, archived, keyword, refresh, groupRefresh, request, runSession, assertSession, confirmRead])
+  }, [page, archived, keyword, groupKey, request, runSession, assertSession, confirmRead])
   useEffect(() => {
     const controller = new AbortController()
     const epoch = mutationEpoch.current
@@ -332,6 +337,7 @@ export default function Groups() {
   }
 
   async function mutate(action, label, onSuccess, { resource = 'detail', keyword: submittedKeyword, required = resource, target = selected, operation = '修改小组资料' } = {}) {
+    if (required === 'groups' && !directoryIsCurrent()) return
     if (mutation.current || !(required === 'groups' ? groupsReady : required === 'inbox' ? inboxReady : detailReady)) return
     feedbackAction.current = document.activeElement
     try { assertSession() } catch { return }
@@ -468,7 +474,11 @@ export default function Groups() {
               return <List.Item className="workspace-directory-row">
                 <Button type="text" className="workspace-directory-switch" disabled={!groupsAvailable || busy} aria-label={`查看成员「${group.name}」`}
                   aria-describedby={metadataId} aria-expanded={isSelected} aria-controls={isSelected ? 'group-detail' : undefined}
-                  onClick={() => { setDetailArrival(n => n + 1); choose(group.id) }}>
+                  onClick={() => {
+                    if (!directoryIsCurrent()) return
+                    setDetailArrival(n => n + 1)
+                    choose(group.id)
+                  }}>
                   <span className="workspace-directory-copy"><span className="workspace-directory-name">{group.name}</span>
                     {metadata}{group.description && <span className="workspace-directory-description">{group.description}</span>}</span>
                   <ArrowRightOutlined aria-hidden="true" />
@@ -476,7 +486,7 @@ export default function Groups() {
               </List.Item>
             }} />
           {groups?.total > SIZE && <Pagination current={page} total={groups.total} pageSize={SIZE}
-            showSizeChanger={false} disabled={loading || busy} onChange={next => choose(selected, next)} />}
+            showSizeChanger={false} disabled={loading || busy} onChange={next => { if (directoryIsCurrent()) choose(selected, next) }} />}
         </Card>
         {!archived && !selected && groups?.list?.length > 0 && <Card className="workspace-directory-hint">
           <ListEmptyState description="选择一个小组查看成员" />

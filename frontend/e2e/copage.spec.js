@@ -2771,6 +2771,55 @@ test('accepting a group invitation shows progress and respects later keyboard na
   }
 })
 
+test('an old member button cannot overwrite a submitted group filter during navigation', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  for (const name of ['校刊编辑部', '阅读节策划组']) {
+    const result = await request.post(backend + '/api/groups', {
+      headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() }, data: { name },
+    })
+    expect((await result.json()).code).toBe(0)
+  }
+  const filter = page.getByRole('textbox', { name: '筛选小组名称或简介' })
+  const member = page.getByRole('button', { name: '查看成员「校刊编辑部」' })
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    await page.goto('/groups')
+    await expect(member).toBeEnabled()
+    await filter.fill('校刊')
+    const hold = Promise.withResolvers()
+    const filtered = url => url.pathname === '/api/groups' && url.searchParams.get('keyword') === '校刊'
+    await page.route(filtered, async route => {
+      await hold.promise
+      await route.fulfill({ status: 503, json: { code: 503, message: '小组暂不可用' } })
+    }, { times: 1 })
+    try {
+      // 在同一次按键冒泡中触发旧行，稳定覆盖地址已变而新结果尚未渲染的间隙。
+      await member.evaluate(button => {
+        document.addEventListener('keydown', () => button.click(), { once: true })
+      })
+      await filter.press('Enter')
+      await expect(page).toHaveURL(url => url.searchParams.get('keyword') === '校刊' && !url.searchParams.has('group'))
+      await expect(member).toHaveCount(0)
+      await expect(page.getByText('小组合计：2')).toHaveCount(0)
+      await expect(filter).toBeFocused()
+    } finally { hold.resolve() }
+    await page.getByRole('button', { name: '重试小组列表' }).press('Enter')
+    await expect(page.getByText('匹配的小组：1')).toBeVisible()
+    await member.press('Enter')
+    await expect(page).toHaveURL(url => url.searchParams.get('keyword') === '校刊' && url.searchParams.has('group'))
+    await page.reload()
+    await expect(filter).toHaveValue('校刊')
+    await expect(page.locator('#group-detail-title')).toHaveText('校刊编辑部')
+    await filter.fill('没有此组')
+    await filter.press('Enter')
+    await expect(page.getByText('没有匹配的小组，请调整关键词或清除筛选')).toBeVisible()
+    await page.getByRole('button', { name: '清除小组筛选' }).press('Enter')
+    await expect(page.getByText('小组合计：2')).toBeVisible()
+  }
+})
+
 test('group projects return to the filtered member list after editing and verify direct entry', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
@@ -2797,8 +2846,10 @@ test('group projects return to the filtered member list after editing and verify
     await page.goto('/groups')
     await filter.fill('校刊')
     await filter.press('Enter')
-    await page.waitForURL(url => url.searchParams.get('keyword') === '校刊')
+    await expect(page.getByText('匹配的小组：1')).toBeVisible()
+    await expect(page.getByRole('button', { name: '查看成员「阅读节策划组」' })).toHaveCount(0)
     await page.getByRole('button', { name: '查看成员「校刊编辑部」' }).press('Enter')
+    await expect(page).toHaveURL(url => url.searchParams.get('keyword') === '校刊' && url.searchParams.get('group') === String(group.id))
     const source = page.url()
     await page.getByRole('link', { name: '查看小组项目' }).press('Enter')
     await expect(members).toBeVisible()
