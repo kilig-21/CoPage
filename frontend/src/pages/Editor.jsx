@@ -140,13 +140,18 @@ export default function Editor() {
   }, [imageIssue, isConnected, focusDocumentEditor])
   const loadFailed = connection === '加载失败'
   const canLocateSharedSection = isConnected || (permission === 1 && connection !== '加载中' && !loadFailed)
-  const readingEntry = location.state?.resumeDocumentReading === docId && !location.hash && !passageQuery
+  const canTrackPosition = !location.hash && !passageQuery
+  const readingEntry = canTrackPosition && location.state?.resumeDocumentReading === docId
+  const createdHere = canTrackPosition && (location.state?.createdDocumentId === docId ||
+    location.state?.createdProjectDocument?.documentId === docId)
   useLayoutEffect(() => {
     // 进入正文时先丢弃列表的滚动距离。同步完成后再由续读逻辑核对版本和阅读意图。
     if (readingEntry && navigationType === 'PUSH') window.scrollTo({ top: 0, behavior: 'instant' })
   }, [location.key, navigationType, readingEntry])
   const rememberReadingPosition = useDocumentReadingPosition({
-    enabled: readingEntry,
+    // 新建时只记录离开位置。再次从列表打开才恢复，不干扰首次写作焦点。
+    enabled: readingEntry || createdHere,
+    restore: readingEntry,
     ready: isConnected && permission > 0 && !recoveryDraft &&
       saveStatus === (permission === 1 ? '内容已同步' : '所有修改已保存'),
     docId, routeKey: location.key, returnPath: returnTarget.path, session: pageSession,

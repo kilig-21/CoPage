@@ -38,14 +38,14 @@ function firstReadableBlock(blocks, readingTop) {
   return low
 }
 
-export default function useDocumentReadingPosition({ enabled, ready, docId, routeKey, returnPath,
+export default function useDocumentReadingPosition({ enabled, restore, ready, docId, routeKey, returnPath,
   session, editorHostRef, visibleTextTop, getSavedRevision }) {
   const handledRoute = useRef(null)
   const identity = session.identity
   const key = enabled && identity ? JSON.stringify([identity.service, identity.account, docId]) : null
 
   useLayoutEffect(() => {
-    if (!key || handledRoute.current === routeKey || !session.current()) return
+    if (!restore || !key || handledRoute.current === routeKey || !session.current()) return
     const position = readingPositions.get(key)
     if (!position) return
     const revision = ready ? getSavedRevision() : undefined
@@ -64,7 +64,7 @@ export default function useDocumentReadingPosition({ enabled, ready, docId, rout
     const rect = block.getBoundingClientRect()
     window.scrollBy({ top: rect.top + position.fraction * rect.height - visibleTextTop() - READING_GAP,
       behavior: 'instant' })
-  }, [editorHostRef, getSavedRevision, key, ready, routeKey, session, visibleTextTop])
+  }, [editorHostRef, getSavedRevision, key, ready, restore, routeKey, session, visibleTextTop])
 
   const rememberPosition = useCallback(() => {
     if (!key || !ready || !session.current()) return

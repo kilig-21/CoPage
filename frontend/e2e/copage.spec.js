@@ -740,6 +740,53 @@ test('long document titles keep their version endings in both narrow lists', asy
   }
 })
 
+test('the first return from writing a new document remembers the saved passage', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const paragraphs = Array.from({ length: 48 }, (_, index) =>
+    `第 ${index + 1} 段｜沿着河岸走进旧书店，整理读者们在书页间留下的故事。`)
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    for (const origin of ['/home', '/docs', '/projects']) {
+      const project = origin === '/projects'
+      if (project) {
+        const id = await createProject(page, request, '校刊编辑部')
+        await page.goto('/projects?' + new URLSearchParams({ project: String(id), docKeyword: '夏季' }))
+      } else await page.goto(origin)
+      const create = page.getByRole('button', { name: '新建文档', exact: true })
+      if (width === 320 && !project) await create.click()
+      else await create.press('Enter')
+      if (project) {
+        const field = page.getByRole('textbox', { name: '新文档标题' })
+        await field.fill('书店走访')
+        await field.press('Enter')
+      }
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      if (width === 320 && !project) {
+        await expect(editor(page)).not.toBeFocused()
+        await editor(page).click()
+      } else await expect(editor(page)).toBeFocused()
+      const path = new URL(page.url()).pathname
+      const id = path.split('/').at(-1)
+      await page.keyboard.insertText(paragraphs.join('\n'))
+      await expect(editor(page).locator('p')).toHaveCount(paragraphs.length)
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      const passage = editor(page).getByText(paragraphs[26], { exact: true })
+      await passage.evaluate(line => window.scrollBy({ top: line.getBoundingClientRect().top - 270, behavior: 'instant' }))
+      await expect(passage).toBeInViewport({ ratio: 1 })
+      const before = (await passage.boundingBox()).y
+      if (width === 320) await page.goBack()
+      else await page.getByRole('button', { name: /^返回(工作台|文档列表|项目)$/ }).press('Enter')
+      const link = project ? page.getByRole('link', { name: '打开刚建的文档 #' + id }) : page.locator(`a[data-document-id="${id}"]`)
+      await expect(link).toBeFocused()
+      await link.press('Enter')
+      await expect(page).toHaveURL(url => url.pathname === path)
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await expect.poll(async () => Math.abs((await passage.boundingBox()).y - before)).toBeLessThan(8)
+    }
+  }
+})
+
 test('reopening recent work from the workbench respects the saved revision and active reading', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const id = await createDocument(page)

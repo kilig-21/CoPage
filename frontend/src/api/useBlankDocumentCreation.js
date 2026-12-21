@@ -31,7 +31,10 @@ export default function useBlankDocumentCreation() {
   }, [location.key, message, feedbackKey])
 
   function openCreatedDocument(data, focusBody = false) {
-    navigate(documentHref(data.id, sourcePath), focusBody ? { state: { focusNewDocument: data.id } } : undefined)
+    navigate(documentHref(data.id, sourcePath), { state: {
+      createdDocumentId: data.id,
+      ...(focusBody ? { focusNewDocument: data.id } : {}),
+    } })
   }
 
   async function createBlankDocument(event) {
