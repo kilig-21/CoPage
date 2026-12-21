@@ -91,17 +91,13 @@ export default function PendingDocumentCreations({ expectedIdentity, onCreated, 
       if (attempt.current === controller) { attempt.current = null; if (alive.current) setBusy('') }
     }
   }
-  if (!records.length && !pending.error && !pending.unreadable && !notice) return null
-  return <Card className="document-creation-review" role="region" aria-label="待确认的创建" title="待确认的创建"
+  const needsReview = records.length > 0 || pending.unreadable > 0 || Boolean(pending.error)
+  const review = needsReview && <Card className="document-creation-review" role="region" aria-label="待确认的创建" title="待确认的创建"
     extra={<Button disabled={Boolean(busy) || pending.loading} onClick={pending.refresh}>刷新记录</Button>}>
     <Typography.Paragraph>这些新建、模板创建或导入尚未取得确认。按原请求查询结果，不重新上传文件，也不改写文档。</Typography.Paragraph>
     <Typography.Paragraph type="secondary">记录按账号和服务保存在此浏览器，不保存正文或登录凭据。关页或重登原账号后仍可主动核对；另开标签的新建是另一项请求，不会吞并同名创建。</Typography.Paragraph>
     {pending.error && <Alert type="warning" showIcon message={pending.error} />}
     {pending.unreadable > 0 && <Alert type="warning" showIcon message={`${pending.unreadable} 份创建记录无法读取，已保留；仍可核对下方可用记录。`} />}
-    {notice && <div ref={result} className="document-creation-result" tabIndex={notice.trash ? undefined : -1}>
-      <Alert role="status" type={notice.type} showIcon message={notice.text}
-        action={notice.trash && <Link ref={trashLink} to="/trash">查看回收站</Link>} />
-    </div>}
     {records.length > 0 && <List rowKey="key" dataSource={records} pagination={records.length > 10 ? { pageSize: 10, showSizeChanger: false } : false}
       renderItem={record => <List.Item actions={[
         <Button key="confirm" loading={busy === record.key} aria-busy={busy === record.key}
@@ -116,4 +112,11 @@ export default function PendingDocumentCreations({ expectedIdentity, onCreated, 
         </Space>} />
       </List.Item>} />}
   </Card>
+  return <>
+    {notice && <section ref={result} aria-label="创建核对结果" className="document-creation-result" tabIndex={notice.trash ? undefined : -1}>
+      <Alert role="status" type={notice.type} showIcon message={notice.text}
+        action={notice.trash && <Link ref={trashLink} to="/trash">查看回收站</Link>} />
+    </section>}
+    {review}
+  </>
 }

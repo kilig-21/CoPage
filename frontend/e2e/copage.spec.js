@@ -1778,7 +1778,8 @@ test('checking a pending creation keeps keyboard access to the result without st
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
   const panel = page.getByRole('region', { name: '待确认的创建' })
   const confirm = panel.getByRole('button', { name: '确认原创建' })
-  const status = panel.getByRole('status')
+  const result = page.getByRole('region', { name: '创建核对结果' })
+  const status = result.getByRole('status')
   const trash = status.getByRole('link', { name: '查看回收站' })
   async function unconfirmed(from, accepted) {
     await page.goto('/home')
@@ -1798,12 +1799,14 @@ test('checking a pending creation keeps keyboard access to the result without st
     return id
   }
 
-  for (const [width, from] of [[1280, '/home'], [320, '/docs']]) {
+  for (const [width, from] of [[1280, '/home'], [320, '/docs'], [320, '/home']]) {
     await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
     await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
     const id = await unconfirmed(from, true)
     await confirm.press('Enter')
     await expect(trash).toBeFocused()
+    await expect(panel).toHaveCount(0)
+    if (from === '/home') await expect(page.getByRole('heading', { name: '最近文档' })).toBeInViewport({ ratio: 1 })
     await expect(status).toContainText('#' + id)
     await expect(status).toBeInViewport({ ratio: 1 })
     await page.keyboard.press('Enter')
@@ -1827,7 +1830,8 @@ test('checking a pending creation keeps keyboard access to the result without st
     await page.keyboard.press('Tab')
     await expect(page.getByRole('button', { name: '结束等待', exact: true })).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect(panel.locator('.document-creation-result')).toBeFocused()
+    await expect(result).toBeFocused()
+    await expect(panel).toHaveCount(0)
     await expect(status).toContainText('已结束等待')
     await expect(status).toBeInViewport({ ratio: 1 })
     const headerBottom = await page.locator('.workspace-header').evaluate(el => el.getBoundingClientRect().bottom)
@@ -1850,6 +1854,7 @@ test('checking a pending creation keeps keyboard access to the result without st
     await confirm.press('Enter')
     await expect(confirm).toHaveAttribute('aria-busy', 'true')
     await expect(confirm).toBeFocused()
+    await expect(result).toHaveCount(0)
     await page.keyboard.press('Enter')
     await filter.fill('访谈')
   } finally { hold.resolve() }
@@ -1858,6 +1863,21 @@ test('checking a pending creation keeps keyboard access to the result without st
   await expect(filter).toBeFocused()
   await expect(filter).toHaveValue('访谈')
   await expect(filter).toBeInViewport({ ratio: 1 })
+
+  // A separate unreadable entry still needs the review panel after this receipt is resolved.
+  await unconfirmed('/docs', true)
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(name => name.startsWith('copage-document-create:v1:'))
+    localStorage.setItem(key.slice(0, key.lastIndexOf(':') + 1) + 'broken', '{bad-json')
+  })
+  await page.reload()
+  const warning = panel.getByText(/1 份创建记录无法读取/)
+  await expect(warning).toBeVisible()
+  await confirm.press('Enter')
+  await expect(trash).toBeFocused()
+  await expect(confirm).toHaveCount(0)
+  await expect(warning).toBeVisible()
+  await expect(panel.getByRole('button', { name: '刷新记录' })).toBeEnabled()
 })
 
 test('remote edits adjust both ends of a local selection before formatting or typing', async ({ page, request }, testInfo) => {

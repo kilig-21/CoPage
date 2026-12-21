@@ -3,6 +3,9 @@
 .document-creation-review .ant-card-head-title { white-space: normal; }
 .document-creation-review .ant-btn { min-height: 44px; white-space: normal; }
 .document-creation-review .ant-alert { margin-bottom: 12px; overflow-wrap: anywhere; }
+.document-creation-result { margin-bottom: var(--cp-space-4); }
+.document-creation-result .ant-alert { margin-bottom: 0; overflow-wrap: anywhere; }
+.document-creation-result .ant-alert-warning { background: #fff7e8; border-color: #ecd8b6; }
 .document-creation-result:focus-visible,
 .document-creation-result a:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 3px; border-radius: var(--cp-radius-panel); }
 .document-creation-result a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 4px; }
