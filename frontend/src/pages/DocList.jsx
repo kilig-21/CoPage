@@ -5,16 +5,15 @@ import ListEmptyState from '../components/ListEmptyState'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { documentHref } from '../navigation/documents'
 import { focusWorkspaceRegion } from '../navigation/focusWorkspaceRegion'
-import useDocumentReturnFocus, { useDocumentReturnTarget } from '../navigation/useDocumentReturnFocus'
+import { useDocumentReturnTarget } from '../navigation/useDocumentReturnFocus'
 import { usePageRequest } from '../auth/PageSessionContext'
 import useBlankDocumentCreation from '../api/useBlankDocumentCreation'
-import useReturnedDocument from '../api/useReturnedDocument'
 import { requestFailureMessage } from '../api/requestError'
 import useDocumentLifecycle from '../api/useDocumentLifecycle'
 import DocumentLifecycleFeedback from '../components/DocumentLifecycleFeedback'
 import DocumentUpdatedAt from '../components/DocumentUpdatedAt'
 import DocumentListTitle from '../components/DocumentListTitle'
-import ReturnedDocumentLink from '../components/ReturnedDocumentLink'
+import ReturnedDocumentNotice from '../components/ReturnedDocumentNotice'
 import WorkspaceHeader from '../components/WorkspaceHeader'
 import WorkspacePageHeading from '../components/WorkspacePageHeading'
 import WorkspaceSegments from '../components/WorkspaceSegments'
@@ -60,7 +59,7 @@ export default function DocList() {
   const filterField = useRef(null)
   const scopeParams = scope === 'all' ? {} : { scope }
   const correctionState = useRef(null)
-  correctionState.current = returnTarget?.createdDocumentId ? returnTarget : null
+  correctionState.current = returnTarget?.createdDocumentId || returnTarget?.listedDocumentId ? returnTarget : null
   const setPage = useCallback((next, replace = false) => {
     const params = { ...(scope === 'all' ? {} : { scope }), ...(keyword ? { keyword } : {}), page: String(next) }
     setSearchParams(params, { replace, state: replace ? correctionState.current : null })
@@ -96,9 +95,6 @@ export default function DocList() {
   const listKey = JSON.stringify([page, keyword, scope, refresh])
   const listReady = loadedFrom === listKey && !loading && !loadError
   const reading = loading || (loadedFrom !== listKey && !loadError)
-  const createdId = returnTarget?.createdDocumentId
-  const returned = useReturnedDocument(listReady && createdId === returnTarget?.returnDocumentId ? docs : null, createdId)
-  useDocumentReturnFocus(listReady && returned?.status !== 'loading' && returned?.status !== 'failed')
   const deletion = useDocumentLifecycle({ operation: 'delete', ready: listReady,
     onConfirmed: () => setRefresh(value => value + 1) })
 
@@ -241,13 +237,8 @@ export default function DocList() {
           <Button type="text" className="document-rename-dismiss" aria-label="关闭重命名提示" icon={<CloseOutlined aria-hidden="true" />}
             onClick={() => { setRenameResult(null); focusWorkspaceRegion(listRegion.current) }} />
         </section>}
-        {returned?.status === 'loading' && <p role="status">正在核对刚建的文档…</p>}
-        {returned?.status === 'unavailable' && <p role="status">刚建的文档已移入回收站或无法访问。</p>}
-        {returned?.status === 'failed' && <Alert type="warning" showIcon
-          message={returned.checking ? '正在核对刚建的文档…' : '暂时无法核对刚建的文档'}
-          action={<Button loading={returned.checking} aria-busy={returned.checking} onClick={returned.retry}>重试核对</Button>} />}
-        {returned?.status === 'visible' && <ReturnedDocumentLink docId={createdId} title={returned.title}
-          label="打开刚建的文档" sourcePath={sourcePath} state={{ ...documentState(createdId), createdDocumentId: createdId }} />}
+        <ReturnedDocumentNotice docs={listReady && (!renameResult || renameResult.id !== returnTarget?.returnDocumentId) ? docs : null}
+          sourcePath={sourcePath} filterDraft={hasFilterDraft ? filter : undefined} />
         <div ref={deleteFeedback} tabIndex={-1} className="document-delete-feedback">
           <DocumentLifecycleFeedback lifecycle={deletion} returnTo={sourcePath} />
         </div>

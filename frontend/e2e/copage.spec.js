@@ -1314,6 +1314,100 @@ test('document creation replaces its failure toast and dismisses it on success',
   await expect(saved(page)).toHaveText('所有修改已保存')
 })
 
+test('the workbench keeps a way back to the sixth document when newer work displaces it', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  async function add(title) {
+    const reply = await request.post(backend + '/api/doc', {
+      headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() }, data: { title },
+    })
+    expect((await reply.json()).code).toBe(0)
+  }
+  for (let i = 0; i < 6; i++) await add('河岸走访 ' + i)
+  const rows = page.locator('.cp-recent-link')
+  const checks = []
+  page.on('request', req => {
+    if (new URL(page.url()).pathname === '/home' && req.url().endsWith('/metadata')) checks.push(req.url())
+  })
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    await page.goto('/home')
+    await expect(rows).toHaveCount(6)
+    const id = await rows.last().getAttribute('data-document-id')
+    const title = await rows.last().locator('strong').innerText()
+    const entry = page.locator('a[data-document-id="' + id + '"]')
+    checks.length = 0
+    await entry.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await page.goBack()
+    await expect(entry).toBeFocused()
+    expect(checks).toHaveLength(0)
+    await entry.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await add('校刊进度 ' + width)
+    if (width === 320) await page.goBack()
+    else await page.getByRole('button', { name: '返回工作台' }).press('Enter')
+    await expect(entry).toBeFocused()
+    await expect(entry).toBeInViewport({ ratio: 1 })
+    await expect(entry).toContainText(title)
+    await expect(rows).toHaveCount(6)
+    await expect(rows.first()).toContainText('校刊进度 ' + width)
+    expect(checks).toEqual([backend + '/api/doc/' + id + '/metadata'])
+    await entry.press('Enter')
+    await expect(page).toHaveURL(url => url.pathname === '/docs/' + id)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+  }
+})
+
+test('a shared document renamed outside the active filter is checked again on return and after revocation', async ({ page, browser, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const headers = { Authorization: 'Bearer ' + token }
+  const account = await createAccount(request)
+  const reader = await browser.newPage()
+  try {
+    await login(reader, account)
+    const filter = reader.getByRole('textbox', { name: '按文档标题筛选' })
+    for (const width of [1280, 320]) {
+      const permission = width === 320 ? 1 : 2
+      await reader.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+      await reader.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+      const id = await createDocument(page)
+      const original = '河岸走访 ' + width
+      await rename(page, original)
+      const members = backend + '/api/doc/' + id + '/collaborators'
+      const grant = await request.post(members, { headers, data: { username: account.username, permission } })
+      expect((await grant.json()).code).toBe(0)
+      const list = await request.get(members, { headers })
+      const member = (await list.json()).data.find(item => item.username === account.username)
+      const entry = reader.locator('a[data-document-id="' + id + '"]')
+      await reader.goto('/docs?' + new URLSearchParams({ scope: 'shared', keyword: original }))
+      await filter.fill('走访后记')
+      await entry.press('Enter')
+      const status = permission === 1 ? '只读 · 内容已同步' : '所有修改已保存'
+      await expect(saved(reader)).toHaveText(status)
+      await rename(page, '街角，灯火未熄')
+      if (width === 320) await reader.goBack()
+      else await reader.getByRole('button', { name: '返回文档列表' }).press('Enter')
+      await expect(entry).toBeFocused()
+      await expect(entry).toBeInViewport({ ratio: 1 })
+      await expect(entry).toContainText('街角，灯火未熄')
+      await expect(filter).toHaveValue('走访后记')
+      await expect(reader.getByText('没有匹配的标题，试试其他关键词')).toBeVisible()
+      await entry.press('Enter')
+      await expect(saved(reader)).toHaveText(status)
+      const revoke = await request.delete(members + '/' + member.userId, { headers })
+      expect((await revoke.json()).code).toBe(0)
+      await reader.goBack()
+      await expect(reader.getByText('刚查看的文档已移入回收站或无法访问。')).toBeVisible()
+      await expect(entry).toHaveCount(0)
+      await expect(reader.locator('main')).not.toContainText('街角，灯火未熄')
+      await page.goto('/home')
+    }
+  } finally { await reader.close() }
+})
+
 test('creating from filtered documents preserves the draft and checks the new document before reopening', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))

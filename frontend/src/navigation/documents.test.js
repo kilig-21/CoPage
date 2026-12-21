@@ -99,6 +99,20 @@ test('文档列表历史返回保留同一筛选页的标题草稿，限制草�
   }
 })
 
+test('回到工作台或文档列表时，只有从原行打开的文档才核对缺失项', () => {
+  const origin = 'https://example.test'
+  for (const source of ['/home', '/docs?scope=shared&keyword=journal&page=2', '/search?q=journal']) {
+    const opened = new URL(documentHref(26, source), origin)
+    for (const id of [26, 25, '26', undefined]) {
+      opened.state = { resumeDocumentReading: id, title: '旧标题' }
+      const listed = id === 26 && !source.startsWith('/search')
+      assert.deepEqual(documentHistoryReturn(opened, new URL(source, origin)), {
+        returnDocumentId: 26, returnDocumentPassage: false, ...(listed ? { listedDocumentId: 26 } : {}),
+      })
+    }
+  }
+})
+
 test('新建文档返回只保留当前列表对应的文档编号和筛选草稿', () => {
   const origin = 'https://example.test'
   const path = '/docs?scope=shared&keyword=journal'

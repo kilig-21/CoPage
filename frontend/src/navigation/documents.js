@@ -55,6 +55,10 @@ export function groupDirectoryState(state, groupId) {
 export function documentReturnState(documentId, passage, returnPath, openedState) {
   const state = { returnDocumentId: documentId, returnDocumentPassage: passage }
   const route = returnPath.split(/[?#]/, 1)[0]
+  if ((route === '/home' || route === '/docs') && Number.isSafeInteger(documentId) && documentId > 0 &&
+      openedState?.resumeDocumentReading === documentId && openedState.createdDocumentId !== documentId) {
+    state.listedDocumentId = documentId
+  }
   if (route === '/projects') {
     const params = new URLSearchParams(returnPath.split('#')[0].slice(route.length))
     const groupId = Number(params.get('groupId'))

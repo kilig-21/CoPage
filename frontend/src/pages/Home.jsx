@@ -4,7 +4,7 @@ import { ArrowRightOutlined, FileTextOutlined, PlusOutlined } from '@ant-design/
 import { Link, useLocation } from 'react-router-dom'
 import { documentHref } from '../navigation/documents'
 import { focusWorkspaceRegion } from '../navigation/focusWorkspaceRegion'
-import useDocumentReturnFocus from '../navigation/useDocumentReturnFocus'
+import ReturnedDocumentNotice from '../components/ReturnedDocumentNotice'
 import { usePageSession } from '../auth/PageSessionContext'
 import { parseAccountProfile } from '../auth/accountProfile'
 import { hasAccountDraftRecords } from '../editor/accountDrafts'
@@ -32,7 +32,6 @@ export default function Home() {
   const invitationName = invitationCount === 1 ? workspace.data.invitations[0]?.name : null
   const { creating, activeCreationKey, createBlankDocument, openCreatedDocument, creationIdentity } = useBlankDocumentCreation()
   const [data, setData] = useState(null)
-  useDocumentReturnFocus(Boolean(data))
   const recent = data?.recent ?? []
   const titleCounts = new Map()
   for (const doc of recent) titleCounts.set(doc.title, (titleCounts.get(doc.title) ?? 0) + 1)
@@ -223,6 +222,7 @@ export default function Home() {
               })}
             </ul>}
             {data?.recent.length === 0 && <p className="cp-workbench-empty">新建一篇文档，或请同伴与你共享文档。</p>}
+            <ReturnedDocumentNotice docs={data?.recent} sourcePath={sourcePath} />
           </div>
         </section>
         <aside className="cp-workbench-secondary" aria-labelledby="workbench-index-title">

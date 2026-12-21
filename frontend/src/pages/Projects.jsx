@@ -239,7 +239,7 @@ export default function Projects() {
   const entryField = Object.keys(returnLabels).find(field => returnTarget?.[field])
   const returnedEntry = returnTarget?.[entryField]
   const sameEntry = returnedEntry?.projectId === selected && returnedEntry.documentId === returnedDocumentId
-  const returned = useReturnedDocument(sameEntry ? current?.list : null, returnedDocumentId, selected)
+  const returned = useReturnedDocument(sameEntry ? current?.list : null, returnedDocumentId, { projectId: selected })
   const visibleDetailError = detailSettledFrom === detailKey ? detailError : ''
   const retryDetail = () => {
     if (docFilter.current) docFilter.current.focus()
