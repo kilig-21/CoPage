@@ -5,6 +5,7 @@ import CollabSocket from '../ws/CollabSocket'
 import CollabClient, { collabConnectionLabel } from '../ws/CollabClient'
 import { usePageSession } from '../auth/PageSessionContext'
 import { requestFailureMessage } from '../api/requestError'
+import { parseDocumentRenameReply } from '../api/documentRename'
 import { createReconnectSessionCheck, expireSession } from '../auth/session'
 import { IMAGE_ACCEPT, createImageInsertion, finishImageInsertion, imageValidationError, uploadEditorImage } from './imageUpload'
 import RemoteCursorLayer from './RemoteCursorLayer'
@@ -40,7 +41,7 @@ export default function useQuillCollab(docId, draftSelection, visibleTextTop) {
   const [loadErrorCode, setLoadErrorCode] = useState(null)
   const [title, setTitle] = useState('')
   const [saveStatus, setSaveStatus] = useState('等待同步')
-  const [titleError, setTitleError] = useState('')
+  const [titleNotice, setTitleNotice] = useState(null)
   const refreshTitleRef = useRef(null)
   const [permission, setPermission] = useState(0)
   const [isOwner, setIsOwner] = useState(false)
@@ -75,7 +76,7 @@ export default function useQuillCollab(docId, draftSelection, visibleTextTop) {
     let draftReady = false
     setConnection('加载中')
     setTitle('')
-    setTitleError('')
+    setTitleNotice(null)
     setSaveStatus('等待同步')
     setRecoveryDraft(null)
     setPermissionDraft(null)
@@ -206,15 +207,23 @@ export default function useQuillCollab(docId, draftSelection, visibleTextTop) {
     let imageDescriptions = null
     let uploadController = null
     let titleController = null
-    const refreshTitle = async () => {
+    const refreshTitle = async (retry = false) => {
+      // 手动重试复用在途请求，协作改名或重连仍需读取最新标题。
+      if (!active || !pageSession.current() || (retry && titleController)) return
       titleController?.abort()
       const controller = new AbortController()
       titleController = controller
+      setTitleNotice(previous => previous && 'retrying')
       try {
         const response = await request.get('/doc/' + docId + '/metadata', { signal: controller.signal })
-        if (active && !controller.signal.aborted) { draftTitle = response.data.title; setTitle(response.data.title); setTitleError('') }
+        if (!active || controller.signal.aborted) return
+        draftTitle = parseDocumentRenameReply(response, docId).title
+        setTitle(draftTitle)
+        setTitleNotice(null)
       } catch {
-        if (active && !controller.signal.aborted) setTitleError('标题暂未更新，请重试')
+        if (active && !controller.signal.aborted) setTitleNotice('failed')
+      } finally {
+        if (titleController === controller) titleController = null
       }
     }
     refreshTitleRef.current = refreshTitle
@@ -676,6 +685,7 @@ export default function useQuillCollab(docId, draftSelection, visibleTextTop) {
       compositionInbox.clear()
       updateEditable()
       setConnection('登录已变化')
+      setTitleNotice(null)
       setPermissionDraft(null)
       if (draftPersisted) setError('登录状态已变化，编辑已暂停；原账号未确认的内容保留在本机，请重新登录原账号核对。')
       titleController?.abort()
@@ -885,9 +895,10 @@ export default function useQuillCollab(docId, draftSelection, visibleTextTop) {
   }, [docId, draftSelection, loadAttempt, pageSession, request, visibleTextTop])
 
   return {
-    editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, imageIssue, loadErrorCode, title, permission, isOwner, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, saveStatus, titleError,
+    editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, imageIssue, loadErrorCode, title, permission, isOwner, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, saveStatus, titleNotice,
     draftSelectionMissing, dismissSkippedDraftNotice: () => skippedDraftNoticeRef.current?.dismiss(),
     refreshTitle: () => refreshTitleRef.current?.(),
+    retryTitle: () => refreshTitleRef.current?.(true),
     retryLoad: () => { if (connection === '加载失败') setLoadAttempt(value => value + 1) },
     recoverDraft: () => recoveryActionsRef.current?.recover(),
     discardDraft: () => {

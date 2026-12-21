@@ -8607,3 +8607,62 @@ test('link editing stays visible near the lower edge of a long document', async 
     await expect(link).toHaveAttribute('href', url)
   }
 })
+
+test('title retries stay compact, coalesce repeated Enter and respect a newer writing focus', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const retry = page.getByRole('button', { name: '重试标题' })
+  const message = page.getByText('标题暂未更新，请重试')
+  const heading = page.getByRole('button', { name: '查看完整标题：河岸书店走访' })
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    const created = await request.post(backend + '/api/doc', {
+      headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() }, data: { title: '河岸书店走访' },
+    })
+    const id = (await created.json()).data.id
+    const endpoint = '/api/doc/' + id + '/metadata'
+    const failure = { status: 503, json: { code: 503, message: '标题暂时不可用' } }
+    let reads = 0
+    const first = Promise.withResolvers(), second = Promise.withResolvers()
+    await page.route(url => url.pathname === endpoint, async route => {
+      const attempt = ++reads
+      if (attempt === 2) await first.promise
+      if (attempt === 3) await second.promise
+      if (attempt <= 2) await route.fulfill(failure)
+      else await route.continue()
+    })
+    try {
+      await page.goto('/docs/' + id)
+      await expect(saved(page)).toHaveText('所有修改已保存')
+      await expect(message).toBeVisible()
+      expect((await message.boundingBox()).height).toBeLessThan(32)
+      expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44)
+      await retry.press('Enter')
+      await expect(retry).toHaveAttribute('aria-busy', 'true')
+      await expect(page.getByText('正在更新标题…')).toBeVisible()
+      await page.keyboard.press('Enter')
+      await expect(retry).toBeFocused()
+      first.resolve()
+      await expect(message).toBeVisible()
+      expect(reads).toBe(2)
+      await expect(retry).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(retry).toHaveAttribute('aria-busy', 'true')
+      if (width === 320) {
+        await editor(page).click()
+        await page.keyboard.insertText('书店里最后一盏灯。')
+        await expect(saved(page)).toHaveText('所有修改已保存')
+      }
+      second.resolve()
+      await expect(retry).toBeHidden()
+      await expect(width === 320 ? editor(page) : heading).toBeFocused()
+      if (width === 320) await expect(editor(page)).toContainText('书店里最后一盏灯。')
+      expect(reads).toBe(3)
+      await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
+    } finally {
+      first.resolve()
+      second.resolve()
+    }
+  }
+})

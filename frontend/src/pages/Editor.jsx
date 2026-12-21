@@ -55,6 +55,7 @@ export default function Editor() {
   const topbarRef = useRef(null)
   const statusRef = useRef(null)
   const imageRetryFocused = useRef(false)
+  const titleRetryFocused = useRef(false)
   const documentMain = useRef(null)
   const toolsButtonRef = useRef(null)
   const printShortcutTrigger = useRef(null)
@@ -113,7 +114,7 @@ export default function Editor() {
     return Math.max(...sticky.map(element => element?.getBoundingClientRect().bottom ?? 0))
   }, [])
   const { editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, imageIssue, loadErrorCode, title, permission, isOwner,
-    saveStatus, titleError, refreshTitle, retryLoad, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, dismissSkippedDraftNotice, recoverDraft, discardDraft, canRestoreHistory, canExportDocument, getSavedRevision, documentFindState, startDocumentFind, closeDocumentFind, queryDocument, nextDocumentMatch, replaceDocumentMatch, focusDocumentEditor, revealDocumentMatch,
+    saveStatus, titleNotice, refreshTitle, retryTitle, retryLoad, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, dismissSkippedDraftNotice, recoverDraft, discardDraft, canRestoreHistory, canExportDocument, getSavedRevision, documentFindState, startDocumentFind, closeDocumentFind, queryDocument, nextDocumentMatch, replaceDocumentMatch, focusDocumentEditor, revealDocumentMatch,
     documentImagesState, startDocumentImages, closeDocumentImages, saveDocumentImageDescription, focusEditorAtHeading,
     draftWriteFailed, getPendingDraftBackup, draftSelectionMissing } = useQuillCollab(docId, draftSelection, visibleTextTop)
   const getHeadings = useCallback(() => readDocumentHeadings(editorHostRef.current?.querySelector('.ql-editor')), [editorHostRef])
@@ -140,6 +141,12 @@ export default function Editor() {
     imageRetryFocused.current = false
     if (document.activeElement === document.body && isConnected) focusDocumentEditor({ preventScroll: true })
   }, [imageIssue, isConnected, focusDocumentEditor])
+  const titleRetrying = titleNotice === 'retrying'
+  useLayoutEffect(() => {
+    if (titleNotice || !titleRetryFocused.current) return
+    titleRetryFocused.current = false
+    if (document.activeElement === document.body && pageSession.current()) titleButtonRef.current?.focus({ preventScroll: true })
+  }, [titleNotice, pageSession])
   const loadFailed = connection === '加载失败'
   const canLocateSharedSection = isConnected || (permission === 1 && connection !== '加载中' && !loadFailed)
   const canTrackPosition = !location.hash && !passageQuery
@@ -548,6 +555,12 @@ export default function Editor() {
           {currentPermissionDraft && <Button ref={permissionDraftButtonRef} className="editor-draft-action" aria-haspopup="dialog"
             onClick={() => setOpenedPermissionDraft(currentPermissionDraft)}>备份草稿</Button>}
           {isConnected && users.length > 0 && <EditorPresence key={docId} users={users} />}
+          {titleNotice && <div className="editor-title-notice">
+            <span role="alert">{titleRetrying ? '正在更新标题…' : '标题暂未更新，请重试'}</span>
+            <Button type="link" aria-busy={titleRetrying} aria-disabled={titleRetrying}
+              onFocus={() => { titleRetryFocused.current = true }} onBlur={() => { titleRetryFocused.current = false }}
+              onMouseDown={event => event.preventDefault()} onClick={retryTitle}>重试标题</Button>
+          </div>}
           <div className="editor-image-issue">
             <span aria-live="polite" aria-atomic="true">{imageIssue && (imageIssue.retrying ? '正在加载图片…' : `${imageIssue.count} 张图片未能加载`)}</span>
             {imageIssue && <Button type="link" aria-busy={imageIssue.retrying} aria-disabled={imageIssue.retrying}
@@ -567,8 +580,6 @@ export default function Editor() {
           </div>
           <Button type="primary" className="editor-load-retry" onClick={retryOpeningDocument}>重试加载</Button>
         </section>}
-        {titleError && <Alert className="editor-alert" type="warning" message={titleError}
-          action={<Button onClick={refreshTitle}>重试标题</Button>} />}
         {draftSelectionMissing && <Alert className="editor-alert editor-draft-notice" type="warning" showIcon closable
           message="选中的本地草稿已变化或无法读取"
           description="已打开原文档，未接管其他草稿。请返回本地草稿清单，刷新后重新核对。" />}
