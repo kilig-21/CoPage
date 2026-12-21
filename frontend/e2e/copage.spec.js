@@ -775,10 +775,15 @@ test('the first return from writing a new document remembers the saved passage',
       await passage.evaluate(line => window.scrollBy({ top: line.getBoundingClientRect().top - 270, behavior: 'instant' }))
       await expect(passage).toBeInViewport({ ratio: 1 })
       const before = (await passage.boundingBox()).y
+      const stateReads = []
+      const trackState = request => { if (new URL(request.url()).pathname === '/api/doc/' + id + '/state') stateReads.push(id) }
+      page.on('request', trackState)
       if (width === 320) await page.goBack()
       else await page.getByRole('button', { name: /^返回(工作台|文档列表|项目)$/ }).press('Enter')
       const link = project ? page.getByRole('link', { name: '打开刚建的文档 #' + id }) : page.locator(`a[data-document-id="${id}"]`)
       await expect(link).toBeFocused()
+      page.off('request', trackState)
+      expect(stateReads).toEqual([])
       await link.press('Enter')
       await expect(page).toHaveURL(url => url.pathname === path)
       await expect(saved(page)).toHaveText('所有修改已保存')
@@ -1307,6 +1312,64 @@ test('document creation replaces its failure toast and dismisses it on success',
   await expect(page).toHaveURL(/\/docs\/\d+(\?|$)/)
   await expect(toast).toBeHidden({ timeout: 700 })
   await expect(saved(page)).toHaveText('所有修改已保存')
+})
+
+test('creating from filtered documents preserves the draft and checks the new document before reopening', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const filter = page.getByRole('textbox', { name: '按文档标题筛选' })
+  const back = page.getByRole('button', { name: '返回文档列表' })
+  for (const width of [1280, 320]) {
+    const draft = width === 320 ? '' : '采访'
+    const scope = width === 320 ? 'shared' : 'owned'
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    await page.goto('/docs?' + new URLSearchParams({ keyword: '走访', scope }))
+    await filter.fill(draft)
+    await page.getByRole('button', { name: '新建文档', exact: true }).press('Enter')
+    await expect(editor(page)).toBeFocused()
+    const path = new URL(page.url()).pathname
+    const id = path.split('/').at(-1)
+    const entry = page.getByRole('link', { name: '打开刚建的文档 #' + id })
+    const statePath = '/api/doc/' + id + '/state'
+    expect(decodeURIComponent(page.url())).not.toContain('采访')
+    await rename(page, '旧书店定稿')
+    if (width === 320) await page.goBack()
+    else await back.press('Enter')
+    await expect(entry).toBeFocused()
+    await expect(entry).toBeInViewport({ ratio: 1 })
+    await expect(entry).toContainText('旧书店定稿')
+    await expect(filter).toHaveValue(draft)
+    await expect(page).toHaveURL(url => url.searchParams.get('keyword') === '走访' && url.searchParams.get('scope') === scope)
+    await entry.press('Enter')
+    await expect(page).toHaveURL(url => url.pathname === path)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    const hold = Promise.withResolvers()
+    await page.route(url => url.pathname === statePath, async route => {
+      await hold.promise
+      await route.fulfill({ status: 503, json: { code: 503, message: '暂时不可用' } })
+    }, { times: 1 })
+    try {
+      await back.press('Enter')
+      await expect(page.getByText('正在核对刚建的文档…')).toBeVisible()
+      await expect(entry).toHaveCount(0)
+      await filter.fill('继续查找')
+    } finally { hold.resolve() }
+    const retry = page.getByRole('button', { name: '重试核对', exact: true })
+    await expect(retry).toBeVisible()
+    await expect(filter).toBeFocused()
+    await retry.press('Enter')
+    await expect(entry).toBeFocused()
+    await expect(filter).toHaveValue('继续查找')
+    await entry.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    const removed = await request.delete(backend + '/api/doc/' + id, { headers: { Authorization: 'Bearer ' + token } })
+    expect((await removed.json()).code).toBe(0)
+    await page.goBack()
+    await expect(page.getByText('刚建的文档已移入回收站或无法访问。')).toBeVisible()
+    await expect(entry).toHaveCount(0)
+    await expect(page.locator('main')).not.toContainText('旧书店定稿')
+  }
 })
 
 test('renaming a document from filtered results leaves a direct way to open the confirmed document', async ({ page, request }, testInfo) => {

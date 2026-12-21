@@ -99,6 +99,19 @@ test('文档列表历史返回保留同一筛选页的标题草稿，限制草�
   }
 })
 
+test('新建文档返回只保留当前列表对应的文档编号和筛选草稿', () => {
+  const origin = 'https://example.test'
+  const path = '/docs?scope=shared&keyword=journal'
+  const opened = new URL(documentHref(26, path), origin)
+  for (const id of [26, 25, '26', undefined]) {
+    opened.state = { createdDocumentId: id, title: '旧标题', documentTitleFilterDraft: '', focusNewDocument: 26 }
+    assert.deepEqual(documentHistoryReturn(opened, new URL(path, origin)), {
+      returnDocumentId: 26, returnDocumentPassage: false, documentTitleFilterDraft: '',
+      ...(id === 26 ? { createdDocumentId: 26 } : {}),
+    })
+  }
+})
+
 test('项目文档筛选草稿仅返回原项目和原页，保留空值并限制长度', () => {
   const origin = 'https://example.test'
   const source = '/projects?project=9&docKeyword=interview&docPage=2'

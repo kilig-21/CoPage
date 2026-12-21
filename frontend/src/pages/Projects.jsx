@@ -11,10 +11,10 @@ import WorkspaceHeader from '../components/WorkspaceHeader'
 import WorkspacePageHeading from '../components/WorkspacePageHeading'
 import WorkspaceSegments from '../components/WorkspaceSegments'
 import DocumentUpdatedAt from '../components/DocumentUpdatedAt'
-import DocumentListTitle from '../components/DocumentListTitle'
+import ReturnedDocumentLink from '../components/ReturnedDocumentLink'
 import ProjectDocumentsModal from '../components/ProjectDocumentsModal'
 import useProjectOperation from '../api/useProjectOperation'
-import useReturnedProjectDocument from '../api/useReturnedProjectDocument'
+import useReturnedDocument from '../api/useReturnedDocument'
 import useProjectCreations from '../api/useProjectCreations'
 import CreateProjectDocumentModal from '../components/CreateProjectDocumentModal'
 import PendingProjectDocuments from '../components/PendingProjectDocuments'
@@ -238,9 +238,8 @@ export default function Projects() {
   const current = !detailPending && detailFrom === detailKey ? summary : null
   const entryField = Object.keys(returnLabels).find(field => returnTarget?.[field])
   const returnedEntry = returnTarget?.[entryField]
-  const outsideResults = current && returnedEntry?.projectId === selected && returnedEntry.documentId === returnedDocumentId &&
-    Number.isSafeInteger(returnedDocumentId) && returnedDocumentId > 0 && !current.list.some(doc => doc.id === returnedDocumentId)
-  const returned = useReturnedProjectDocument(outsideResults ? current : null, returnedDocumentId)
+  const sameEntry = returnedEntry?.projectId === selected && returnedEntry.documentId === returnedDocumentId
+  const returned = useReturnedDocument(sameEntry ? current?.list : null, returnedDocumentId, selected)
   const visibleDetailError = detailSettledFrom === detailKey ? detailError : ''
   const retryDetail = () => {
     if (docFilter.current) docFilter.current.focus()
@@ -461,15 +460,9 @@ export default function Projects() {
             {returned?.status === 'loading' && <Typography.Paragraph role="status">正在核对文档关联…</Typography.Paragraph>}
             {returned?.status === 'failed' && <Typography.Paragraph role="alert">暂时无法核对文档关联，请刷新项目资料。</Typography.Paragraph>}
             {returned?.status === 'unavailable' && <Typography.Paragraph role="status">刚打开的文档已不在项目中或无法访问。</Typography.Paragraph>}
-            {returned?.status === 'visible' && <Link className="project-created-link" ref={returnedDocumentLink}
-              state={{ ...documentState(returnedDocumentId), [entryField]: returnedEntry }}
-              to={documentHref(returnedDocumentId, sourcePath)}>
-              <span className="project-returned-document">
-                <span>{returnLabels[entryField]} #{returnedDocumentId}</span>
-                <DocumentListTitle title={returned.title} />
-              </span>
-              <ArrowRightOutlined aria-hidden="true" />
-            </Link>}
+            {returned?.status === 'visible' && <ReturnedDocumentLink linkRef={returnedDocumentLink}
+              docId={returnedDocumentId} title={returned.title} label={returnLabels[entryField]} sourcePath={sourcePath}
+              state={{ ...documentState(returnedDocumentId), [entryField]: returnedEntry }} />}
             {current && <>
               <List rowKey="id" dataSource={current.list} locale={{ emptyText: <ListEmptyState description={docKeyword ? '没有符合条件且可访问的文档' : '还没有你可访问的文档，可以新建一篇或加入已有文档'} /> }}
                 renderItem={doc => {

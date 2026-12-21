@@ -8,7 +8,7 @@ import createDocumentRequest from './createDocument'
 import { UNTITLED_DOCUMENT_TITLE } from './documentRename'
 import { requestFailureMessage } from './requestError'
 
-export default function useBlankDocumentCreation() {
+export default function useBlankDocumentCreation({ documentTitleFilterDraft } = {}) {
   const { message } = App.useApp()
   const feedbackKey = useId()
   const { identity } = usePageSession()
@@ -19,6 +19,8 @@ export default function useBlankDocumentCreation() {
   const [creating, setCreating] = useState(false)
   const [activeCreationKey, setActiveCreationKey] = useState(null)
   const attempt = useRef(null)
+  const latestFilter = useRef(documentTitleFilterDraft)
+  latestFilter.current = documentTitleFilterDraft
 
   useEffect(() => {
     setCreating(false)
@@ -33,6 +35,7 @@ export default function useBlankDocumentCreation() {
   function openCreatedDocument(data, focusBody = false) {
     navigate(documentHref(data.id, sourcePath), { state: {
       createdDocumentId: data.id,
+      ...(latestFilter.current !== undefined ? { documentTitleFilterDraft: latestFilter.current } : {}),
       ...(focusBody ? { focusNewDocument: data.id } : {}),
     } })
   }

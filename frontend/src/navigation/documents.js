@@ -73,6 +73,9 @@ export function documentReturnState(documentId, passage, returnPath, openedState
     return { ...state, ...groupDirectoryState(openedState, groupId) }
   }
   if (route === '/docs') {
+    if (Number.isSafeInteger(documentId) && documentId > 0 && openedState?.createdDocumentId === documentId) {
+      state.createdDocumentId = documentId
+    }
     const draft = openedState?.documentTitleFilterDraft
     if (typeof draft === 'string' && draft.length <= 200) state.documentTitleFilterDraft = draft
     return state
