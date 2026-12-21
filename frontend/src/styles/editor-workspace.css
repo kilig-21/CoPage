@@ -48,6 +48,15 @@
   :is(.editor-image-issue, .editor-title-notice) { flex-basis: 100%; }
 }
 .editor-status-row .editor-capacity-notice { flex: 0 0 100%; min-width: 0; padding-block: 6px; overflow-wrap: anywhere; }
+.editor-template-result { display: flex; align-items: center; gap: 4px; min-width: 0;
+  font-size: var(--cp-type-meta); color: var(--cp-status-success); }
+.editor-template-result[data-result="warning"] { color: var(--cp-status-warning); }
+.editor-template-result > span { min-width: 0; overflow-wrap: anywhere; }
+.editor-template-result .ant-btn { min-height: 44px; min-width: 44px; flex: none; padding-inline: 6px; }
+@media (max-width: 900px) {
+  .editor-template-result { flex-basis: 100%; }
+  .editor-template-result > span { flex: 1; }
+}
 .editor-opening-status { display: inline-flex; align-items: center; min-height: 22px;
   color: var(--cp-muted); font-size: var(--cp-type-meta); }
 .editor-status-row .editor-draft-action.ant-btn { flex-shrink: 0; min-height: 44px; }

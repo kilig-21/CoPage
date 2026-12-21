@@ -7638,6 +7638,86 @@ async function verifyDeferredEditorTools(page, id, info) {
   }
 }
 
+test('a personal template result stays in reach deep in a document, including after a lost response', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const id = await createDocument(page)
+  const lines = Array.from({ length: 54 }, (_, i) => '第' + (i + 1) + '站 · 沿河书店，走访后整理读者的来信。')
+  await editor(page).click()
+  await page.keyboard.insertText(lines.join('\n'))
+  await expect(saved(page)).toHaveText('所有修改已保存')
+  const more = page.getByRole('button', { name: '更多文档操作' })
+  const item = page.getByRole('menuitem', { name: '保存为个人模板', exact: true })
+  const dialog = page.getByRole('dialog', { name: '保存为个人模板' })
+  const submit = dialog.getByRole('button', { name: '保存模板' })
+  async function save(name) {
+    await more.press('Enter')
+    await item.press('Enter')
+    await dialog.getByRole('textbox', { name: '个人模板名称' }).fill(name)
+    await submit.press('Enter')
+  }
+  let posts = 0
+  page.on('request', req => {
+    if (req.method() === 'POST' && req.url().endsWith('/api/personal-templates')) posts++
+  })
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    await page.goto('/docs/' + id)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    const line = editor(page).getByText(/^第39站/)
+    await line.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    await line.click()
+    const top = (await line.boundingBox()).y
+    await save('书店采访 ' + width)
+    await expect(dialog).toBeHidden()
+    await expect(more).toBeFocused()
+    await expect(page.getByText(/已保存为个人模板，可以继续编辑/)).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    const view = page.getByRole('button', { name: '查看我的模板' })
+    await expect(view).toBeFocused()
+    await expect(view).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('Tab')
+    const dismiss = page.getByRole('button', { name: '关闭模板保存提示' })
+    await expect(dismiss).toBeFocused()
+    await expect(dismiss).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('Enter')
+    await expect(more).toBeFocused()
+    await expect(view).toBeHidden()
+    await expect.poll(async () => Math.abs((await line.boundingBox()).y - top)).toBeLessThan(2)
+    await line.click()
+    const mark = '已核稿' + width
+    await page.keyboard.insertText(mark)
+    await expect(line).toContainText(mark)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+
+    const name = '核对书店采访 ' + width
+    const previousPosts = posts
+    await page.route('**/api/personal-templates', async route => {
+      const result = await route.fetch()
+      expect((await result.json()).code).toBe(0)
+      await route.abort('failed')
+    }, { times: 1 })
+    await save(name)
+    await expect(dialog.getByRole('button', { name: '核对我的模板' })).toBeVisible()
+    await expect(submit).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(more).toBeFocused()
+    await expect(page.getByText(/模板保存结果未确认/)).toBeInViewport({ ratio: 1 })
+    await more.press('Enter')
+    await expect(item).toHaveAttribute('aria-disabled', 'true')
+    await page.keyboard.press('Escape')
+    const review = page.getByRole('button', { name: '核对我的模板' })
+    await expect(review).toBeInViewport({ ratio: 1 })
+    await review.press('Enter')
+    await expect(page).toHaveURL(url => url.pathname === '/templates' &&
+      url.searchParams.get('source') === 'personal' && url.searchParams.get('keyword') === name)
+    await expect(page.getByText(name, { exact: true }).first()).toBeVisible()
+    expect(posts).toBe(previousPosts + 1)
+  }
+})
+
 test('editor tools load on demand and preserve focus for menu and print shortcuts', async ({ page, request }, info) => {
   await login(page, await createAccount(request))
   await test.step('wait, cancel and recover within the current document', async () => {

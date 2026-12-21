@@ -1,5 +1,5 @@
 import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeftOutlined, CloudOutlined, DownOutlined, EditOutlined, ExclamationCircleOutlined, FontSizeOutlined, LockOutlined, MoreOutlined, SearchOutlined, ShareAltOutlined } from '@ant-design/icons'
+import { ArrowLeftOutlined, CloseOutlined, CloudOutlined, DownOutlined, EditOutlined, ExclamationCircleOutlined, FontSizeOutlined, LockOutlined, MoreOutlined, SearchOutlined, ShareAltOutlined } from '@ant-design/icons'
 import { Alert, App, Button, Dropdown, Layout, Modal, Popover, Space, Tag, Tooltip, Typography } from 'antd'
 import { useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom'
 import { documentHref, documentPassageQuery, documentReturn, documentReturnState } from '../navigation/documents'
@@ -241,6 +241,8 @@ export default function Editor() {
   const showingPermissionDraft = currentPermissionDraft && openedPermissionDraft === currentPermissionDraft
   managementScope.current = { docId, isOwner, permission }
   templateScope.current = { docId, permission, routeKey: location.key }
+  const templateResult = templateNotice && currentTemplateContext(templateNotice.context) ? templateNotice : null
+  const templateUnconfirmed = templateResult?.type === 'warning'
   const displayTitle = title || '协同文档 #' + id
   const readingTools = [
     { key: 'outline', label: '文档目录' },
@@ -251,7 +253,7 @@ export default function Editor() {
   const outputTools = [
     { key: 'export', label: '导出文档' }, { key: 'print', label: '打印 / PDF' },
     { key: 'copy', label: '创建副本' },
-    { key: 'template', label: '保存为个人模板', disabled: Boolean(templateNotice?.type === 'warning' && currentTemplateContext(templateNotice.context)) },
+    { key: 'template', label: '保存为个人模板', disabled: templateUnconfirmed },
   ]
   const tools = [
     ...(permission > 0 ? [
@@ -266,7 +268,10 @@ export default function Editor() {
     setToolsOpen(false)
     if (key === 'images') { startDocumentImages(); setShowImages(true); return }
     if (key === 'manage') { openManagement(false); return }
-    if (key === 'template') { setSavingTemplate(templateContext()); return }
+    if (key === 'template') {
+      if (!templateUnconfirmed) setSavingTemplate(templateContext())
+      return
+    }
     if (key === 'rename') { setRenameEntry({ docId, source: 'menu' }); return }
     if (key === 'print') { setPrintSource('menu'); return }
     if (key === 'outline') {
@@ -538,8 +543,6 @@ export default function Editor() {
         {visibleSectionResult && !visibleSectionResult.label && <Alert className="editor-alert" type="info" showIcon closable
           message="找不到原章节，已打开文档" onClose={() => setSectionResult(null)} />}
         <PendingCopyHint sourceId={docId} />
-        {templateNotice && currentTemplateContext(templateNotice.context) && <Alert className="editor-alert" type={templateNotice.type} showIcon
-          message={templateNotice.message} action={<Button onClick={() => { if (currentTemplateContext(templateNotice.context)) viewPersonalTemplates(templateNotice.name) }}>{templateNotice.type === 'warning' ? '核对我的模板' : '查看我的模板'}</Button>} />}
         <div className="editor-status-row" ref={statusRef} hidden={loadFailed} data-draft-write-failed={showDraftWriteFailure}>
           <Space wrap className="editor-save-state">
             {!awaitingDocument && <Tag color={isConnected ? 'green' : 'gold'} icon={<CloudOutlined />}>{connectionText}</Tag>}
@@ -568,6 +571,17 @@ export default function Editor() {
               onMouseDown={event => event.preventDefault()} onClick={imageIssue.retry}>重试图片</Button>}
           </div>
           {editCapacityNotice && permission === 2 && <Alert className="editor-capacity-notice" type="warning" showIcon message={editCapacityNotice} />}
+          {templateResult && !savingTemplate && <div className="editor-template-result" data-result={templateResult.type}>
+            <span role={templateUnconfirmed ? 'alert' : 'status'}>{templateResult.message}</span>
+            <Button type="link" onClick={() => {
+              if (currentTemplateContext(templateResult.context)) viewPersonalTemplates(templateResult.name)
+            }}>{templateUnconfirmed ? '核对我的模板' : '查看我的模板'}</Button>
+            {!templateUnconfirmed && <Button type="text" aria-label="关闭模板保存提示" icon={<CloseOutlined aria-hidden="true" />}
+              onMouseDown={event => event.preventDefault()} onClick={event => {
+                if (event.currentTarget === document.activeElement) toolsButtonRef.current?.focus({ preventScroll: true })
+                setTemplateNotice(null)
+              }} />}
+          </div>}
         </div>
         {loadFailed && <section className="editor-load-failure" aria-labelledby="editor-load-failure-title">
           <div className="editor-load-failure-copy" role="alert">
@@ -660,11 +674,11 @@ export default function Editor() {
           onClose={closeTemplate}
           onReview={name => { if (currentTemplateContext(savingTemplate)) viewPersonalTemplates(name) }}
           onUncertain={name => { if (currentTemplateContext(savingTemplate)) setTemplateNotice({ context: savingTemplate, name, type: 'warning',
-            message: '模板保存结果未确认。请先核对我的模板，再决定是否重新保存；原文档与本地草稿保留。' }) }}
+            message: '模板保存结果未确认，请先核对再保存。' }) }}
           onSaved={data => {
             if (!currentTemplateContext(savingTemplate)) return
             setTemplateNotice({ context: savingTemplate, name: data.name, type: 'success',
-              message: '已将服务端版本 ' + data.sourceRevision + ' 保存为个人模板，可以继续编辑。' })
+              message: '版本 ' + data.sourceRevision + ' 已保存为个人模板，可以继续编辑。' })
             closeTemplate()
           }} />
       </LazyEditorTool>}
