@@ -65,7 +65,7 @@ export function documentReturnState(documentId, passage, returnPath, openedState
     }
     const projectId = Number(params.get('project'))
     if (Number.isSafeInteger(documentId) && documentId > 0 && Number.isSafeInteger(projectId) && projectId > 0) {
-      for (const field of ['createdProjectDocument', 'addedProjectDocument']) {
+      for (const field of ['createdProjectDocument', 'addedProjectDocument', 'listedProjectDocument']) {
         const entry = openedState?.[field]
         if (entry?.documentId === documentId && entry.projectId === projectId) state[field] = { documentId, projectId }
       }

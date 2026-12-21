@@ -3405,6 +3405,71 @@ test('adding a document confirms its identity in project details with the existi
   }
 })
 
+test('a renamed project document stays reachable outside its original filtered results', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const docId = await createDocument(page)
+  const project = await createProject(page, request, '书店采访')
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const path = '/api/projects/' + project + '/documents'
+  const added = await request.post(backend + path, {
+    headers: { Authorization: 'Bearer ' + token }, data: { docId },
+  })
+  expect((await added.json()).code).toBe(0)
+  const source = '/projects?' + new URLSearchParams({ project: String(project), docKeyword: '走访' })
+  const filter = page.getByRole('textbox', { name: '筛选项目内文档' })
+  const entry = page.getByRole('link', { name: '重新打开上次查看的文档 #' + docId })
+  let reads = 0
+  page.on('request', req => { if (new URL(req.url()).pathname === path + '/' + docId + '/state') reads++ })
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    await rename(page, '走访旧书店')
+    await page.goto(source)
+    const row = page.getByRole('link', { name: '走访旧书店', exact: true })
+    await row.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await page.goBack()
+    await expect(row).toBeFocused()
+    expect(reads).toBe(width === 1280 ? 0 : 1)
+    await filter.fill('定稿')
+    await row.press('Enter')
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await rename(page, '旧书店定稿')
+    if (width === 320) await page.goBack()
+    else await page.getByRole('button', { name: '返回项目', exact: true }).press('Enter')
+    await expect(entry).toBeFocused()
+    await expect(entry).toBeInViewport({ ratio: 1 })
+    await expect(entry).toContainText('旧书店定稿')
+    await expect(page.getByText('没有符合条件且可访问的文档')).toBeVisible()
+    await expect(filter).toHaveValue('定稿')
+    await expect(page).toHaveURL(url => url.searchParams.get('docKeyword') === '走访')
+    expect(reads).toBe(width === 1280 ? 1 : 2)
+    await entry.press('Enter')
+    await expect(page).toHaveURL(url => url.pathname === '/docs/' + docId)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+  }
+})
+
+test('browser back keeps the project document when renaming removes the last page', async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { project, row } = await createReadingFixture(page, request, 20)
+  await page.goto('/projects?' + new URLSearchParams({ project: String(project), docKeyword: '书店', docPage: '2' }))
+  const filter = page.getByRole('textbox', { name: '筛选项目内文档' })
+  await filter.fill('定稿')
+  await row.press('Enter')
+  await expect(saved(page)).toHaveText('所有修改已保存')
+  const original = new URL(page.url()).pathname
+  await rename(page, '河岸走访定稿')
+  await page.goBack()
+  await expect(page).toHaveURL(url => url.searchParams.get('docPage') === '1' && url.searchParams.get('docKeyword') === '书店')
+  const returned = page.getByRole('link', { name: /重新打开上次查看的文档/ })
+  await expect(returned).toBeFocused()
+  await expect(returned).toContainText('河岸走访定稿')
+  await expect(filter).toHaveValue('定稿')
+  await returned.press('Enter')
+  await expect(page).toHaveURL(url => url.pathname === original)
+})
+
 test('returning from the editor focuses the same project document among identical titles', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const docTitle = '同名交接记录'
@@ -3492,24 +3557,28 @@ test('returning from the editor focuses the same project document among identica
 
     await twin.press('Enter')
     await expect(saved(page)).toHaveText('所有修改已保存')
-    await page.route(detailPath, async route => {
-      if (width === 1280) {
+    if (width === 1280) {
+      await page.route(detailPath, async route => {
         await route.fulfill({ status: 503, json: { code: 503, message: '项目文档未能加载' } })
-        return
-      }
-      const response = await route.fetch()
-      const result = await response.json()
-      result.data.list = result.data.list.filter(doc => doc.id !== twinId)
-      result.data.total = result.data.list.length
-      await route.fulfill({ response, json: result })
-    }, { times: 1 })
+      }, { times: 1 })
+    } else {
+      const headers = { Authorization: 'Bearer ' + token }
+      const path = backend + '/api/projects/' + projectId + '/documents/' + twinId
+      const relation = await request.get(path + '/state', { headers })
+      const { associationId } = (await relation.json()).data
+      const removed = await request.delete(path, { headers, params: { associationId } })
+      expect((await removed.json()).code).toBe(0)
+    }
     await page.goBack()
     await expect(twin).toHaveCount(0)
     await expect(projectHeading).toBeFocused()
     if (width === 1280) {
       await results.getByRole('button', { name: '重试项目资料' }).press('Enter')
       await expect(twin).toBeVisible()
-    } else await expect(original).toBeVisible()
+    } else {
+      await expect(page.getByText('刚打开的文档已不在项目中或无法访问。')).toBeVisible()
+      await expect(original).toBeVisible()
+    }
     await expect(docFilter).toHaveValue('')
     await docFilter.press('Enter')
     await expect(page).toHaveURL(url => !url.searchParams.has('docKeyword'))

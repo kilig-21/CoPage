@@ -23,6 +23,11 @@ import '../styles/project-workspace.css'
 
 const idValue = value => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : 0
 const SIZE = 20
+const returnLabels = {
+  addedProjectDocument: '打开刚加入的文档',
+  createdProjectDocument: '打开刚建的文档',
+  listedProjectDocument: '重新打开上次查看的文档',
+}
 function Fields({ value, context, ready, busy, uncertain, error, notice, onSave, onClose, onReview, onRetry }) {
   const [name, setName] = useState(value.name || '')
   const [description, setDescription] = useState(value.description || '')
@@ -139,7 +144,9 @@ export default function Projects() {
   const detailKey = JSON.stringify([selected, archived, docPage, docKeyword, refresh, detailRefresh])
   const routeTargetKey = JSON.stringify([scope, groupId, archived, keyword, selected, docKeyword])
   const currentRoute = useRef(null)
-  currentRoute.current = { params, setParams, pathname: location.pathname, sourcePath, routeTargetKey, directoryState }
+  // 自动缩页仍属于同一次返回，浏览器后退提供的来源也要随 replace 保留。
+  currentRoute.current = { params, setParams, pathname: location.pathname, sourcePath, routeTargetKey,
+    correctionState: returnedDocumentId ? returnTarget : directoryState }
   useEffect(() => {
     const keepWork = automaticPageChange.current?.path === sourcePath && automaticPageChange.current?.target === routeTargetKey
     automaticPageChange.current = null
@@ -162,14 +169,14 @@ export default function Projects() {
     setParams(next, { state: next.groupId ? directoryState : undefined })
   }
   const correctPage = useCallback((name, value) => {
-    const { params, setParams, pathname, sourcePath, routeTargetKey, directoryState } = currentRoute.current
+    const { params, setParams, pathname, sourcePath, routeTargetKey, correctionState } = currentRoute.current
     const previous = automaticPageChange.current
     // 两个请求可能在同一次路由提交前都返回越界分页，此时合并这两个更正。
     const next = new URLSearchParams(previous?.source === sourcePath ? previous.params : params)
     next.set(name, String(value))
     // setSearchParams 的实际跳转只含查询参数，会清除原 hash。
     automaticPageChange.current = { path: pathname + '?' + next.toString(), source: sourcePath, target: routeTargetKey, params: next }
-    setParams(next, { replace: true, state: directoryState })
+    setParams(next, { replace: true, state: correctionState })
   }, [])
   useEffect(() => {
     const controller = new AbortController()
@@ -200,6 +207,7 @@ export default function Projects() {
   }, [groupId, contextKey, request])
   useEffect(() => {
     const controller = new AbortController()
+    let correctingPage = false
     setDetail(previous => !archived && previous?.id === selected ? previous : null)
     setDetailError(''); setDetailLoading(Boolean(selected && !archived))
     if (selected && !archived) request.get('/projects/' + selected,
@@ -208,6 +216,7 @@ export default function Projects() {
         if (controller.signal.aborted) return
         const last = Math.max(1, Math.ceil(data.total / SIZE))
         if (docPage > last) {
+          correctingPage = true
           correctPage('docPage', last)
           return
         }
@@ -219,7 +228,7 @@ export default function Projects() {
         if (accessChanged) { setUnavailableProject(selected); setDetail(null) }
         setDetailError(accessChanged || failure?.code === 400 ? failure.message : '项目文档未能加载，请刷新重试。')
       } })
-      .finally(() => { if (!controller.signal.aborted) { setDetailLoading(false); setDetailSettledFrom(detailKey) } })
+      .finally(() => { if (!controller.signal.aborted && !correctingPage) { setDetailLoading(false); setDetailSettledFrom(detailKey) } })
     return () => controller.abort()
   }, [selected, archived, docPage, docKeyword, detailKey, request, correctPage])
   const listed = dataFrom === listKey ? data : null
@@ -227,7 +236,7 @@ export default function Projects() {
   const summary = detail?.id === selected ? detail : null
   const detailPending = detailLoading || detailSettledFrom !== detailKey
   const current = !detailPending && detailFrom === detailKey ? summary : null
-  const entryField = returnTarget?.addedProjectDocument ? 'addedProjectDocument' : 'createdProjectDocument'
+  const entryField = Object.keys(returnLabels).find(field => returnTarget?.[field])
   const returnedEntry = returnTarget?.[entryField]
   const outsideResults = current && returnedEntry?.projectId === selected && returnedEntry.documentId === returnedDocumentId &&
     Number.isSafeInteger(returnedDocumentId) && returnedDocumentId > 0 && !current.list.some(doc => doc.id === returnedDocumentId)
@@ -456,7 +465,7 @@ export default function Projects() {
               state={{ ...documentState(returnedDocumentId), [entryField]: returnedEntry }}
               to={documentHref(returnedDocumentId, sourcePath)}>
               <span className="project-returned-document">
-                <span>{returnTarget.addedProjectDocument ? '打开刚加入的文档' : '打开刚建的文档'} #{returnedDocumentId}</span>
+                <span>{returnLabels[entryField]} #{returnedDocumentId}</span>
                 <DocumentListTitle title={returned.title} />
               </span>
               <ArrowRightOutlined aria-hidden="true" />
@@ -476,7 +485,9 @@ export default function Projects() {
                         request.delete('/projects/' + current.id + '/documents/' + doc.id, { ...config, params: { associationId: doc.associationId } }))}>
                       <Button disabled={!detailReady} danger aria-describedby={contextId}>移出项目</Button></Popconfirm>,
                   ] : undefined}><List.Item.Meta title={<Link className="project-document-link" aria-describedby={contextId}
-                    ref={doc.id === returnedDocumentId ? returnedDocumentLink : undefined} state={documentState(doc.id)} to={documentHref(doc.id, sourcePath)}>
+                    ref={doc.id === returnedDocumentId ? returnedDocumentLink : undefined}
+                    state={{ ...documentState(doc.id), listedProjectDocument: { projectId: selected, documentId: doc.id } }}
+                    to={documentHref(doc.id, sourcePath)}>
                     <span>{doc.title}</span><ArrowRightOutlined aria-hidden="true" />
                   </Link>}
                     description={<div id={contextId} className="project-document-meta">
