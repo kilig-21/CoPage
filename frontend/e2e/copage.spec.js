@@ -581,6 +581,12 @@ test('workbench recent document retries keep keyboard focus and announce the out
   const retry = recent.getByRole('button', { name: '重试文档概览' })
   const doc = results.locator(`[data-document-id="${id}"]`)
   const directory = recent.getByRole('link', { name: '全部文档' })
+  const returnChecks = []
+  page.on('request', req => {
+    if (new URL(page.url()).pathname === '/home' && new URL(req.url()).pathname === `/api/doc/${id}/metadata`) {
+      returnChecks.push(req.url())
+    }
+  })
 
   for (const [width, height] of [[1280, 850], [320, 480]]) {
     await page.setViewportSize({ width, height })
@@ -644,6 +650,8 @@ test('workbench recent document retries keep keyboard focus and announce the out
     }
     await expect(status).toHaveText('没有最近文档')
     await expect(results.getByText('新建一篇文档，或请同伴与你共享文档。')).toBeVisible()
+    await expect(doc).toHaveCount(0)
+    expect(returnChecks).toHaveLength(0)
     await expect(directory).toBeFocused()
     await expect(page.locator('html')).toHaveJSProperty('scrollWidth', width)
   }

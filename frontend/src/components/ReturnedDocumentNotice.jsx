@@ -4,12 +4,12 @@ import useReturnedDocument from '../api/useReturnedDocument'
 import useDocumentReturnFocus, { useDocumentReturnTarget } from '../navigation/useDocumentReturnFocus'
 import ReturnedDocumentLink from './ReturnedDocumentLink'
 
-export default function ReturnedDocumentNotice({ docs, sourcePath, filterDraft }) {
+export default function ReturnedDocumentNotice({ docs, sourcePath, filterDraft, complete = false }) {
   const target = useDocumentReturnTarget(useLocation())
   const docId = target?.returnDocumentId
   const created = Boolean(docId && target.createdDocumentId === docId)
   const fromList = created || target?.listedDocumentId === docId
-  const returned = useReturnedDocument(fromList ? docs : null, docId, { created })
+  const returned = useReturnedDocument(fromList && !complete ? docs : null, docId, { created })
   useDocumentReturnFocus(Boolean(docs) && returned?.status !== 'loading' && returned?.status !== 'failed')
   if (!returned) return null
 
