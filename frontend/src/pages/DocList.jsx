@@ -204,7 +204,7 @@ export default function DocList() {
         <WorkspacePageHeading title="我的文档">
           <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} loading={creating} aria-busy={creating} onClick={createBlankDocument}>新建文档</Button>
         </WorkspacePageHeading>
-        <PendingCopies onCreated={data => navigate(documentHref(data.id, sourcePath))} />
+        <PendingCopies onCreated={openCreatedDocument} />
         <PendingDocumentCreations expectedIdentity={creationIdentity} disabled={creating}
           activeCreationKeys={[activeCreationKey, activeImportKey]} onCreated={openCreatedDocument} />
         <div className="document-library-toolbar">
@@ -303,7 +303,7 @@ export default function DocList() {
         onSaved={data => { message.success('已保存服务端版本 ' + data.sourceRevision + ' 的个人模板'); navigate('/templates?' + new URLSearchParams({ source: 'personal', keyword: data.name }).toString()) }}
         onReview={name => navigate('/templates?' + new URLSearchParams({ source: 'personal', keyword: name }).toString())} />}
       {copying && <CopyModal doc={copying} onClose={() => setCopying(null)}
-        onCreated={data => { message.success('已创建服务端版本 ' + data.sourceRevision + ' 的副本'); navigate(documentHref(data.id, sourcePath)) }} />}
+        onCreated={data => { message.success('已创建服务端版本 ' + data.sourceRevision + ' 的副本'); openCreatedDocument(data) }} />}
       {managing && <CollaboratorModal doc={managing} onClose={() => setManaging(null)} />}
       {importing && <ImportModal scopeKey={location.key} expectedIdentity={creationIdentity} onActiveCreationChange={setActiveImportKey}
         onClose={() => setImporting(false)} onCreated={id => navigate(documentHref(id, sourcePath))}

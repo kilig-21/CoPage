@@ -3,7 +3,7 @@ import { App } from 'antd'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { usePageSession } from '../auth/PageSessionContext'
 import { useCreationTrackingWarning } from '../components/useCreationTrackingWarning'
-import { documentHref } from '../navigation/documents'
+import { createdDocumentState, documentHref } from '../navigation/documents'
 import createDocumentRequest from './createDocument'
 import { UNTITLED_DOCUMENT_TITLE } from './documentRename'
 import { requestFailureMessage } from './requestError'
@@ -34,8 +34,7 @@ export default function useBlankDocumentCreation({ documentTitleFilterDraft } = 
 
   function openCreatedDocument(data, focusBody = false) {
     navigate(documentHref(data.id, sourcePath), { state: {
-      createdDocumentId: data.id,
-      ...(latestFilter.current !== undefined ? { documentTitleFilterDraft: latestFilter.current } : {}),
+      ...createdDocumentState(data.id, sourcePath, latestFilter.current),
       ...(focusBody ? { focusNewDocument: data.id } : {}),
     } })
   }

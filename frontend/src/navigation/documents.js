@@ -43,6 +43,16 @@ export function documentReturn(search) {
   return requestedDocumentSource(search) || { path: '/docs', label: sources['/docs'] }
 }
 
+// 副本只沿用列表的筛选草稿，不继承原文档的续读位置、项目关联或写作焦点。
+export function createdDocumentState(documentId, from, draft) {
+  const route = from.split(/[?#]/, 1)[0]
+  if (route !== '/docs' && route !== '/home') return
+  if (!Number.isSafeInteger(documentId) || documentId <= 0) return
+  const state = { createdDocumentId: documentId }
+  if (route === '/docs' && typeof draft === 'string' && draft.length <= 200) state.documentTitleFilterDraft = draft
+  return state
+}
+
 // 小组筛选只跟随同一组的站内导航，不写入可分享的项目或文档地址。
 export function groupDirectoryState(state, groupId) {
   const directory = state?.groupDirectory

@@ -1474,6 +1474,87 @@ test('creating from filtered documents preserves the draft and checks the new do
   }
 })
 
+test('a confirmed copy returns to the exact library filter with its own link and draft', async ({ page, browser, request }) => {
+  await login(page, await createAccount(request))
+  const id = await createDocument(page)
+  const original = '春天的旧书店'
+  await rename(page, original)
+  const account = await createAccount(request)
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const grant = await request.post(backend + '/api/doc/' + id + '/collaborators', {
+    headers: { Authorization: 'Bearer ' + token }, data: { username: account.username, permission: 1 },
+  })
+  expect((await grant.json()).code).toBe(0)
+  const reader = await browser.newPage()
+  try {
+    await login(reader, account)
+    const field = reader.getByRole('textbox', { name: '按文档标题筛选' })
+    const draft = '给小店的信'
+    const checks = []
+    reader.on('request', req => {
+      if (req.url().endsWith('/state')) checks.push(req.url())
+    })
+    for (const [width, mode] of [[1280, 'editor'], [320, 'editor'], [1280, 'list'], [320, 'pending']]) {
+      const matches = mode === 'list'
+      const name = matches ? '书店访谈提纲' : '周末访谈提纲'
+      await reader.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+      await reader.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+      await reader.goto('/docs?' + new URLSearchParams({ scope: matches ? 'all' : 'shared', keyword: '书店' }))
+      const from = reader.url()
+      await field.fill(draft)
+      if (mode === 'editor') {
+        await reader.getByRole('link', { name: original, exact: true }).press('Enter')
+        await expect(saved(reader)).toHaveText('只读 · 内容已同步')
+        await reader.getByRole('button', { name: '更多文档操作' }).press('Enter')
+      } else {
+        await reader.getByRole('button', { name: '更多操作：' + original }).press('Enter')
+      }
+      await reader.getByRole('menuitem', { name: '创建副本' }).press('Enter')
+      const dialog = reader.getByRole('dialog', { name: '创建独立副本' })
+      await dialog.getByRole('textbox', { name: '副本文档标题' }).fill(name)
+      let acceptedId
+      if (mode === 'pending') {
+        await reader.route('**/api/doc/' + id + '/copy', async route => {
+          const result = await route.fetch()
+          const reply = await result.json()
+          expect(reply.code).toBe(0)
+          acceptedId = reply.data.id
+          await route.abort('failed')
+        }, { times: 1 })
+      }
+      await dialog.getByRole('button', { name: '创建副本' }).press('Enter')
+      if (mode === 'pending') {
+        await expect(dialog.getByRole('alert')).toContainText('副本创建结果未确认')
+        await dialog.getByRole('button', { name: '稍后确认' }).press('Enter')
+        await expect(dialog).toBeHidden()
+        await reader.reload()
+        await field.fill(draft)
+        await reader.getByRole('region', { name: '待确认的副本' }).getByRole('button', { name: '确认原副本' }).press('Enter')
+      }
+      await expect(title(reader)).toHaveText(name)
+      await expect(saved(reader)).toHaveText('所有修改已保存')
+      const path = new URL(reader.url()).pathname
+      expect(path).not.toBe('/docs/' + id)
+      const copyId = path.split('/').at(-1)
+      if (mode === 'pending') expect(Number(copyId)).toBe(acceptedId)
+      expect(decodeURIComponent(reader.url())).not.toContain(draft)
+      checks.length = 0
+      if (matches) await reader.goBack()
+      else await reader.getByRole('button', { name: '返回文档列表' }).press('Enter')
+      await expect(reader).toHaveURL(from)
+      const entry = reader.locator('a[data-document-id="' + copyId + '"]')
+      await expect(entry).toBeFocused()
+      await expect(entry).toBeInViewport({ ratio: 1 })
+      await expect(entry).toContainText(name)
+      await expect(field).toHaveValue(draft)
+      expect(checks).toEqual(matches ? [] : [backend + '/api/doc/' + copyId + '/state'])
+      await entry.press('Enter')
+      await expect(reader).toHaveURL(url => url.pathname === path)
+      await expect(saved(reader)).toHaveText('所有修改已保存')
+    }
+  } finally { await reader.close() }
+})
+
 test('renaming a document from filtered results leaves a direct way to open the confirmed document', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request))
   const filter = page.getByRole('textbox', { name: '按文档标题筛选' })

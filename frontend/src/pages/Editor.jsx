@@ -2,7 +2,7 @@ import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import { ArrowLeftOutlined, CloseOutlined, CloudOutlined, DownOutlined, EditOutlined, ExclamationCircleOutlined, FontSizeOutlined, LockOutlined, MoreOutlined, SearchOutlined, ShareAltOutlined } from '@ant-design/icons'
 import { Alert, App, Button, Dropdown, Layout, Modal, Popover, Space, Tag, Tooltip, Typography } from 'antd'
 import { useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom'
-import { documentHref, documentPassageQuery, documentReturn, documentReturnState } from '../navigation/documents'
+import { createdDocumentState, documentHref, documentPassageQuery, documentReturn, documentReturnState } from '../navigation/documents'
 import useQuillCollab from '../editor/useQuillCollab'
 import useEditorStickyOffsets from '../editor/useEditorStickyOffsets'
 import { EDITOR_FORMAT_TOOLBAR_ID } from '../editor/toolbar'
@@ -665,7 +665,12 @@ export default function Editor() {
       {showCopy && permission > 0 && <LazyEditorTool label="创建副本" triggerRef={toolsButtonRef} onClose={closeCopy}>
         <CopyModal doc={{ id: docId, title }}
           triggerRef={toolsButtonRef} canCopy={() => permission > 0 && !recoveryDraft && canExportDocument()}
-          onClose={closeCopy} onCreated={data => { setShowCopy(false); navigate(documentHref(data.id, returnTarget.path)) }} />
+          onClose={closeCopy} onCreated={data => {
+            setShowCopy(false)
+            navigate(documentHref(data.id, returnTarget.path), {
+              state: createdDocumentState(data.id, returnTarget.path, location.state?.documentTitleFilterDraft),
+            })
+          }} />
       </LazyEditorTool>}
       {savingTemplate && currentTemplateContext(savingTemplate) && <LazyEditorTool key={savingTemplate.id + ':' + savingTemplate.routeKey}
         label="保存为个人模板" triggerRef={toolsButtonRef} onClose={closeTemplate}>

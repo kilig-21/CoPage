@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { documentHistoryReturn, documentHref, documentPassageQuery, documentReturn } from './documents.js'
+import { createdDocumentState, documentHistoryReturn, documentHref, documentPassageQuery, documentReturn } from './documents.js'
 import { safeReturnPath } from '../auth/session.js'
 import { findSectionHeading, sectionFingerprint, sectionFingerprintFromHash, uniqueSectionHeadings } from '../editor/documentHeadings.js'
 import { formatDocumentTime } from '../components/documentTime.js'
@@ -13,6 +13,21 @@ test('打开文档、刷新与登录返回保留来源的中文关键词、分�
     assert.equal(safeReturnPath(href), href)
     assert.equal(documentReturn(href.slice(href.indexOf('?'))).path, from)
   }
+})
+
+test('独立副本使用自己的编号，只向文档列表交还合法的标题筛选草稿', () => {
+  const from = '/docs?scope=shared&keyword=书店&page=2#list'
+  for (const draft of ['', ' 另一个词 ', '字'.repeat(200)]) {
+    assert.deepEqual(createdDocumentState(28, from, draft), { createdDocumentId: 28, documentTitleFilterDraft: draft })
+  }
+  for (const draft of [undefined, '字'.repeat(201), { resumeDocumentReading: 12 }]) {
+    assert.deepEqual(createdDocumentState(28, from, draft), { createdDocumentId: 28 })
+  }
+  assert.deepEqual(createdDocumentState(28, '/home', '另一个词'), { createdDocumentId: 28 })
+  for (const source of ['/projects?project=12', '/search?q=书店', '/templates', '/docs/12']) {
+    assert.equal(createdDocumentState(28, source, '另一个词'), undefined)
+  }
+  for (const id of [0, '28', Number.MAX_SAFE_INTEGER + 1]) assert.equal(createdDocumentState(id, from), undefined)
 })
 
 test('返回入口说明真实来源，私人模板与内置模板区分', () => {
