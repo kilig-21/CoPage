@@ -7699,6 +7699,59 @@ async function waitForChart(picture) {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve())))))
 }
 
+test('a search hit stays readable after a late image without changing the find selection or overriding a scroll', async ({ page, request }) => {
+  await importIllustratedDocument(page, request)
+  const marker = '采访结语'
+  const locate = page.getByRole('link', { name: '在正文中定位：河岸书店走访', exact: true })
+  const query = page.getByRole('textbox', { name: '查找本文文字' })
+  const hit = editor(page).getByText(marker, { exact: true })
+  const picture = editor(page).locator('img')
+  const selection = () => query.evaluate(input => [input.selectionStart, input.selectionEnd])
+  await expect(async () => {
+    await page.goto('/search?' + new URLSearchParams({ q: marker }))
+    await expect(locate).toBeVisible({ timeout: 1500 })
+  }).toPass({ timeout: 30000, intervals: [500, 1000, 2000] })
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    for (const takeOver of [false, true]) {
+      const hold = Promise.withResolvers()
+      await page.route(url => url.pathname.includes('/images/'), async route => {
+        await hold.promise
+        await route.continue()
+      }, { times: 1 })
+      try {
+        await locate.press('Enter')
+        await expect(query).toBeFocused()
+        await expect(page.locator('.document-find-count')).toHaveText('1 / 1')
+        await expect(picture).toHaveJSProperty('naturalHeight', 0)
+        await expect(hit).toBeInViewport({ ratio: 1 })
+        if (takeOver) {
+          await page.mouse.move(150, 350)
+          await page.mouse.wheel(0, -400)
+          await expect.poll(() => page.evaluate(() => scrollY)).toBe(0)
+        } else {
+          await expect.poll(selection).toEqual([0, marker.length])
+        }
+      } finally { hold.resolve() }
+      await waitForChart(picture)
+      await expect(query).toBeFocused()
+      if (takeOver) {
+        expect(await page.evaluate(() => scrollY)).toBe(0)
+        await query.press('Enter')
+      } else {
+        expect(await selection()).toEqual([0, marker.length])
+        await expect(editor(page).getByText('下次回访时，带上读者的来信。')).toBeInViewport({ ratio: 1 })
+      }
+      await expect(hit).toBeInViewport({ ratio: 1 })
+      const panel = await page.locator('[data-document-find-panel]').boundingBox()
+      expect((await hit.boundingBox()).y).toBeGreaterThan(panel.y + panel.height)
+      await page.getByRole('button', { name: '返回搜索结果' }).press('Enter')
+      await expect(locate).toBeFocused()
+    }
+  }
+})
+
 test('a shared chapter stays visible across image loading and sync until the reader navigates', async ({ page, browser, request }) => {
   const id = await importIllustratedDocument(page, request, { chapter: true })
   await page.goto('/docs/' + id)

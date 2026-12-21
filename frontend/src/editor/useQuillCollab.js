@@ -358,7 +358,8 @@ export default function useQuillCollab(docId, draftSelection, visibleTextTop) {
       update()
       if (preserve && control?.isConnected) {
         if (quill.root.ownerDocument.activeElement !== control) control.focus({ preventScroll: true })
-        if (inFind) documentFind?.refreshSelection()
+        // 同步复核选区不代表用户重新选择了命中。
+        if (inFind) documentFind?.refreshSelection({ followImages: false })
       }
     }
     const client = new CollabClient({

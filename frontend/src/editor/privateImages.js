@@ -46,7 +46,7 @@ export function registerPrivateImageBlot(Quill) {
   registered.add(Quill)
 }
 
-export function followPendingImages(editor, realign) {
+export function followPendingImages(editor, realign, onInteraction) {
   const pending = new Set()
   for (const image of editor.querySelectorAll('img[' + IMAGE_REFERENCE + ']')) {
     // Without a src, complete is already true while the private request is pending.
@@ -71,7 +71,7 @@ export function followPendingImages(editor, realign) {
   editor.addEventListener('load', settled, options)
   editor.addEventListener('error', settled, options)
   for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown', 'beforeinput', 'compositionstart']) {
-    window.addEventListener(type, stop, options)
+    window.addEventListener(type, onInteraction ?? stop, options)
   }
   return stop
 }

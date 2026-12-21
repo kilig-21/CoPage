@@ -83,7 +83,7 @@ test('合法正文的全部替换超出单次片段上限时原文保持不变',
 
 function findFixture(canReplace = () => true, initialText = '目标 目标\n') {
   const body = {}, document = { body, activeElement: body, querySelector: () => null, getSelection: () => null }
-  const root = Object.assign(new EventTarget(), { ownerDocument: document })
+  const root = Object.assign(new EventTarget(), { ownerDocument: document, querySelectorAll: () => [] })
   let content = new Delta().insert(initialText), selection = null, state = null
   const applied = []
   const quill = {
@@ -327,4 +327,6 @@ test('查找命中已在面板与底边之间时不移动，遮在面板下时�
 
 test('多行命中高于可用空间时优先露出开头，不在上下边界间反复移动', () => {
   assert.deepEqual(positionedFind({ top: 390, bottom: 510 }), [-18])
+  assert.deepEqual(positionedFind({ top: 408, bottom: 528 }), [])
+  assert.deepEqual(positionedFind({ top: 910, bottom: 1030 }), [502])
 })

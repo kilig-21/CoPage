@@ -1,4 +1,5 @@
 import { clipboardPasteError } from './clipboardImages.js'
+import { followPendingImages } from './privateImages.js'
 
 export const EMPTY_DOCUMENT_FIND = { query: '', caseSensitive: false, count: 0, current: 0, contentVersion: 0, canReplace: false, matchLost: false, notice: '' }
 
@@ -91,11 +92,38 @@ export function documentReplacement(content, matches, replacement, Delta) {
   return { operation: operation.chop(), changed }
 }
 
+function revealBelowPanel(view, panel, range, previousTop) {
+  const rect = range.getBoundingClientRect()
+  const top = panel.getBoundingClientRect().bottom + 8, bottom = view.innerHeight - 16
+  if (rect.top >= top && rect.bottom <= bottom) return rect.top
+  const lastTop = bottom - (rect.bottom - rect.top)
+  const target = Math.max(top, Math.min(previousTop ?? rect.top, lastTop))
+  if (target !== rect.top) view.scrollBy(0, rect.top - target)
+  return target
+}
+
 export function createDocumentFind(quill, { Delta, canReplace, onState }) {
   let query = '', caseSensitive = false, matches = new Uint32Array(), current = -1, notice = '', lastState = null, opened = false, selectionSuspended = false
   let contentVersion = 0
   let lostAnchor = null
   let keepWritingSelection = false, applyingMatchSelection = false
+  let stopFollowing, pendingRange, matchTop
+  const releaseRange = () => { pendingRange = null }
+  const revealAfterImage = () => {
+    const document = quill.root.ownerDocument
+    const panel = document.activeElement?.closest('[data-document-find-panel]')
+    if (panel && pendingRange && !pendingRange.collapsed && quill.root.contains(pendingRange.commonAncestorContainer)
+        && opened && current >= 0 && !selectionSuspended && !keepWritingSelection) {
+      // 只读出原高亮的位置。重新选择会改写正文选区或打断查找框的输入。
+      revealBelowPanel(document.defaultView, panel, pendingRange, matchTop)
+    }
+    return true
+  }
+  const stopWatchingImages = () => {
+    stopFollowing?.()
+    stopFollowing = undefined
+    releaseRange()
+  }
   const rememberWritingFocus = () => {
     if (opened && !applyingMatchSelection) keepWritingSelection = true
   }
@@ -165,7 +193,8 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
     view.CSS.highlights.set(highlightName, new view.Highlight(range))
     return range
   }
-  const select = () => {
+  const select = (followImages = true) => {
+    releaseRange()
     if (current < 0) { clearHighlight(); return }
     if (selectionSuspended) return
     const document = quill.root.ownerDocument, focus = document.activeElement
@@ -184,11 +213,8 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
     }
     const panel = document.querySelector('[data-document-find-panel]')
     if (panel && range) {
-      const rect = range.getBoundingClientRect(), panelRect = panel.getBoundingClientRect()
-      if (rect.top < panelRect.bottom + 8) document.defaultView.scrollBy(0, rect.top - panelRect.bottom - 8)
-      else if (Number.isFinite(document.defaultView?.innerHeight) && rect.bottom > document.defaultView.innerHeight - 16) {
-        document.defaultView.scrollBy(0, rect.bottom - document.defaultView.innerHeight + 16)
-      }
+      matchTop = revealBelowPanel(document.defaultView, panel, range)
+      if (followImages && stopFollowing) pendingRange = highlight ?? range.cloneRange()
     }
     if (focus && focus !== quill.root && focus !== document.body && focus.isConnected) focus.focus({ preventScroll: true })
   }
@@ -213,6 +239,8 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
   return {
     setQuery,
     start(initialQuery) {
+      // 每次打开只收集一次待加载的图片。主动查看下一处时，只更新要跟随的范围。
+      if (!opened) stopFollowing = followPendingImages(quill.root, revealAfterImage, releaseRange)
       opened = true
       keepWritingSelection = false
       if (typeof initialQuery === 'string') {
@@ -236,6 +264,7 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
       publish()
     },
     pause() {
+      stopWatchingImages()
       if (!keepWritingSelection) {
         // 查找框聚焦时 Quill 仍记得旧选区。回到正文不能让它选中删除位置后的邻字。
         if (lostAnchor !== null) quill.setSelection(lostAnchor, 0, 'silent')
@@ -246,6 +275,7 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
       publish()
     },
     dispose() {
+      stopWatchingImages()
       quill.root.removeEventListener('focusin', rememberWritingFocus)
       quill.root.removeEventListener('focusout', rememberWritingSelection)
       clearHighlight()
@@ -265,6 +295,7 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
     },
     changed(delta) {
       if (!opened) { publish(); return }
+      releaseRange()
       contentVersion++
       if (current >= 0) {
         // 两端紧邻的插入都留在命中之外。仅当整段仍是同一处匹配时才允许单处替换。
@@ -279,7 +310,7 @@ export function createDocumentFind(quill, { Delta, canReplace, onState }) {
       if (!selectionSuspended) paint()
       publish()
     },
-    refreshSelection: () => { if (!keepWritingSelection) select() },
+    refreshSelection: ({ followImages = true } = {}) => { if (!keepWritingSelection) select(followImages) },
     refreshStatus: publish,
     replace(replacement, all = false, review) {
       if (!opened || !canReplace() || selectionSuspended) { notice = '当前不能替换，请确认编辑权限并等待同步或输入完成'; publish(); return }
