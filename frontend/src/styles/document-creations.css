@@ -3,11 +3,17 @@
 .document-creation-review .ant-card-head-title { white-space: normal; }
 .document-creation-review .ant-btn { min-height: 44px; white-space: normal; }
 .document-creation-review .ant-alert { margin-bottom: 12px; overflow-wrap: anywhere; }
+.document-creation-result:focus-visible,
+.document-creation-result a:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 3px; border-radius: var(--cp-radius-panel); }
+.document-creation-result a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 4px; }
 .document-creation-review .ant-list-item-meta,
 .document-creation-review .ant-list-item-meta-content { min-width: 0; overflow-wrap: anywhere; }
 .document-creation-review .ant-list-item-action { flex-shrink: 0; }
 .document-creation-review .ant-list-item-action > li { padding-inline: 4px; }
 @media (max-width: 640px) {
+  .document-creation-result .ant-alert { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 4px 8px; }
+  .document-creation-result .ant-alert .ant-alert-icon { margin: 4px 0 0; }
+  .document-creation-result .ant-alert .ant-alert-action { grid-column: 2; margin: 0; padding: 0; }
   .document-creation-review .ant-list-item { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
   .document-creation-review .ant-list-item-meta { flex: 0 0 auto; }
   .document-creation-review .ant-list-item-action { margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }

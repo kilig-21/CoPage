@@ -1773,6 +1773,93 @@ test('only unresolved document creations enter the recovery panel', async ({ pag
   }
 })
 
+test('checking a pending creation keeps keyboard access to the result without stealing a later focus', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const panel = page.getByRole('region', { name: '待确认的创建' })
+  const confirm = panel.getByRole('button', { name: '确认原创建' })
+  const status = panel.getByRole('status')
+  const trash = status.getByRole('link', { name: '查看回收站' })
+  async function unconfirmed(from, accepted) {
+    await page.goto('/home')
+    let id
+    await page.route(backend + '/api/doc', async route => {
+      if (accepted) id = (await (await route.fetch()).json()).data.id
+      await route.fulfill({ status: 503, json: { code: 503, message: '未收到创建确认' } })
+    }, { times: 1 })
+    await page.getByRole('button', { name: '新建文档', exact: true }).press('Enter')
+    await expect(confirm).toBeEnabled()
+    if (accepted) {
+      const deleted = await request.delete(backend + '/api/doc/' + id, { headers: { Authorization: 'Bearer ' + token } })
+      expect((await deleted.json()).code).toBe(0)
+    }
+    await page.goto(from)
+    await expect(confirm).toBeEnabled()
+    return id
+  }
+
+  for (const [width, from] of [[1280, '/home'], [320, '/docs']]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    const id = await unconfirmed(from, true)
+    await confirm.press('Enter')
+    await expect(trash).toBeFocused()
+    await expect(status).toContainText('#' + id)
+    await expect(status).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/trash$/)
+
+    await unconfirmed(from, false)
+    await confirm.press('Enter')
+    const end = panel.getByRole('button', { name: '结束本次等待' })
+    await expect(end).toBeVisible()
+    await expect(confirm).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(end).toBeFocused()
+    const keep = page.getByRole('button', { name: '继续保留' })
+    await page.keyboard.press('Enter')
+    await expect(keep).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(end).toBeFocused()
+    await expect(keep).toBeHidden()
+    await page.keyboard.press('Enter')
+    await expect(keep).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('button', { name: '结束等待', exact: true })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(panel.locator('.document-creation-result')).toBeFocused()
+    await expect(status).toContainText('已结束等待')
+    await expect(status).toBeInViewport({ ratio: 1 })
+    const headerBottom = await page.locator('.workspace-header').evaluate(el => el.getBoundingClientRect().bottom)
+    expect((await status.boundingBox()).y).toBeGreaterThan(headerBottom)
+    await page.keyboard.press('Tab')
+    await expect(from === '/home' ? page.getByRole('link', { name: '全部文档', exact: true })
+      : page.getByRole('radio', { name: '全部', exact: true })).toBeFocused()
+  }
+
+  await unconfirmed('/docs', true)
+  const hold = Promise.withResolvers()
+  const filter = page.getByRole('textbox', { name: '按文档标题筛选' })
+  let checks = 0
+  await page.route('**/api/doc/creation-requests/*', async route => {
+    checks++
+    await hold.promise
+    await route.continue()
+  })
+  try {
+    await confirm.press('Enter')
+    await expect(confirm).toHaveAttribute('aria-busy', 'true')
+    await expect(confirm).toBeFocused()
+    await page.keyboard.press('Enter')
+    await filter.fill('访谈')
+  } finally { hold.resolve() }
+  await expect(trash).toBeVisible()
+  expect(checks).toBe(1)
+  await expect(filter).toBeFocused()
+  await expect(filter).toHaveValue('访谈')
+  await expect(filter).toBeInViewport({ ratio: 1 })
+})
+
 test('remote edits adjust both ends of a local selection before formatting or typing', async ({ page, request }, testInfo) => {
   await login(page, await createAccount(request, '校刊主编'))
   const collaborator = await createAccount(request, '同伴编辑')
