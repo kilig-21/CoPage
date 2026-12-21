@@ -7666,7 +7666,7 @@ async function createImageDescriptionFixture(page, request) {
   return result.data.id
 }
 
-test('resuming an illustrated document follows a late image until the reader takes over', async ({ page, request }) => {
+async function importIllustratedDocument(page, request, { chapter = false } = {}) {
   await login(page, await createAccount(request))
   const token = await page.evaluate(() => localStorage.getItem('collab-token'))
   const headers = { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() }
@@ -7684,12 +7684,95 @@ test('resuming an illustrated document follows a late image until the reader tak
   const source = { format: 'copage', version: 1, title: '河岸书店走访', content: { ops: [
     { insert: '上篇 · 走访记录\n沿河走访了十家独立书店。\n' },
     { insert: { image }, attributes: { alt: '书店走访图表' } },
-    { insert: '\n采访结语\n街角的旧书店，依然为晚归的人留着灯。\n下次回访时，带上读者的来信。\n' },
+    { insert: '\n采访结语' }, chapter ? { insert: '\n', attributes: { header: 2 } } : { insert: '\n' },
+    { insert: '街角的旧书店，依然为晚归的人留着灯。\n下次回访时，带上读者的来信。\n' },
   ] } }
   const imported = await request.post(backend + '/api/doc/import', { headers, multipart: {
     file: { name: 'chart.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(source)) },
   } })
-  const id = (await imported.json()).data.id
+  return (await imported.json()).data.id
+}
+
+async function waitForChart(picture) {
+  await expect(picture).toHaveJSProperty('naturalHeight', 1100)
+  await picture.evaluate(img => img.decode().then(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())))))
+}
+
+test('a shared chapter stays visible across image loading and sync until the reader navigates', async ({ page, browser, request }) => {
+  const id = await importIllustratedDocument(page, request, { chapter: true })
+  await page.goto('/docs/' + id)
+  await expect(saved(page)).toHaveText('所有修改已保存')
+  await page.getByRole('button', { name: '分享链接' }).press('Enter')
+  const share = page.getByRole('dialog', { name: '分享文档链接' })
+  await share.getByLabel('分享范围').selectOption({ label: '采访结语' })
+  const field = share.getByRole('textbox', { name: '文档分享链接' })
+  await expect(field).toHaveValue(/#section=/)
+  const address = await field.inputValue()
+  const account = await createAccount(request)
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const grant = await request.post(backend + '/api/doc/' + id + '/collaborators', {
+    headers: { Authorization: 'Bearer ' + token }, data: { username: account.username, permission: 1 },
+  })
+  expect((await grant.json()).code).toBe(0)
+  const reader = await browser.newPage()
+  try {
+    await login(reader, account)
+    const heading = editor(reader).getByRole('heading', { name: '采访结语' })
+    const picture = editor(reader).locator('img')
+    let sync
+    await reader.routeWebSocket('**/ws/collab', socket => {
+      const gate = sync
+      socket.connectToServer().onMessage(async frame => {
+        if (JSON.parse(frame).type === 'sync') await gate.promise
+        socket.send(frame)
+      })
+    })
+    for (const width of [1280, 320]) {
+      await reader.setViewportSize({ width, height: width === 320 ? 640 : 850 })
+      await reader.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+      for (const takeOver of [false, true]) {
+        await reader.goto('/home')
+        sync = Promise.withResolvers()
+        const image = Promise.withResolvers()
+        await reader.route(url => url.pathname.includes('/images/'), async route => {
+          await image.promise
+          await route.continue()
+        }, { times: 1 })
+        try {
+          await reader.goto(address)
+          await expect(heading).toBeFocused()
+          await expect(heading).toBeInViewport({ ratio: 1 })
+          await expect(picture).toHaveJSProperty('naturalHeight', 0)
+          if (takeOver) {
+            await reader.keyboard.press('Control+Home')
+            await expect.poll(() => reader.evaluate(() => scrollY)).toBe(0)
+          }
+          if (width === 1280 && !takeOver) {
+            image.resolve()
+            await waitForChart(picture)
+            await expect(heading).toBeInViewport({ ratio: 1 })
+          }
+          sync.resolve()
+          await expect(saved(reader)).toHaveText('只读 · 内容已同步')
+          image.resolve()
+          await waitForChart(picture)
+          if (takeOver) expect(await reader.evaluate(() => scrollY)).toBe(0)
+          else {
+            await expect(heading).toBeInViewport({ ratio: 1 })
+            await expect(heading).toBeFocused()
+          }
+        } finally {
+          sync.resolve()
+          image.resolve()
+        }
+      }
+    }
+  } finally { await reader.close() }
+})
+
+test('resuming an illustrated document follows a late image until the reader takes over', async ({ page, request }) => {
+  const id = await importIllustratedDocument(page, request)
   const row = page.locator(`a[data-document-id="${id}"]`)
   const picture = editor(page).locator('img')
   const ending = editor(page).getByText('采访结语', { exact: true })
@@ -7725,9 +7808,7 @@ test('resuming an illustrated document follows a late image until the reader tak
           await expect.poll(() => page.evaluate(() => scrollY)).toBe(0)
         }
       } finally { hold.resolve() }
-      await expect(picture).toHaveJSProperty('naturalHeight', 1100)
-      await picture.evaluate(img => img.decode().then(() => new Promise(resolve =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())))))
+      await waitForChart(picture)
       expect(reads).toBe(previousReads + 1)
       if (takeOver) expect(await page.evaluate(() => scrollY)).toBe(0)
       else expect(Math.abs((await ending.boundingBox()).y - top)).toBeLessThan(8)

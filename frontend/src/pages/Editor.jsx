@@ -22,6 +22,7 @@ import DocumentImagesModal from '../components/DocumentImagesModal'
 import DocumentOutline from '../components/DocumentOutline'
 import { findSectionHeading, readDocumentHeadings, sectionFingerprintFromHash, uniqueSectionHeadings } from '../editor/documentHeadings'
 import useDocumentReadingPosition from '../editor/useDocumentReadingPosition'
+import { followPendingImages } from '../editor/privateImages'
 import EditorPresence from '../components/EditorPresence'
 import LazyUserGuide from '../components/LazyUserGuide'
 import PendingCopyHint from '../components/PendingCopyHint'
@@ -67,6 +68,7 @@ export default function Editor() {
   const handledWritingFocus = useRef(null)
   const handledPassage = useRef(null)
   const handledSection = useRef(null)
+  const stopSectionFollow = useRef(null)
   useEditorStickyOffsets(topbarRef, statusRef)
   const [renameEntry, setRenameEntry] = useState(null)
   const [sharing, setSharing] = useState(false)
@@ -157,6 +159,11 @@ export default function Editor() {
     docId, routeKey: location.key, returnPath: returnTarget.path, session: pageSession,
     editorHostRef, visibleTextTop, getSavedRevision,
   })
+  // 只读章节可能先于同步到达。复核同一章节时，继续等待图片，也保留读者已主动移开的选择。
+  useLayoutEffect(() => () => {
+    stopSectionFollow.current?.()
+    stopSectionFollow.current = null
+  }, [canLocateSharedSection, location.key, pageSession, permission, recoveryDraft, sectionKey])
   useEffect(() => {
     if (!sectionKey || !canLocateSharedSection || permission <= 0 || recoveryDraft) return undefined
     const previous = handledSection.current?.locationKey === location.key ? handledSection.current : null
@@ -177,13 +184,28 @@ export default function Editor() {
         if (label && permission === 1 && (activeElement === document.body || activeElement === documentMain.current)) {
           focusReadingHeading(current.element)
         }
+        const editor = current.element.closest('.ql-editor')
+        if (label && editor) {
+          stopSectionFollow.current = followPendingImages(editor, () => {
+            const heading = current.element
+            if (!pageSession.current() || !editor.contains(heading)) return false
+            const rect = heading.getBoundingClientRect()
+            if (rect.top >= visibleTextTop() && rect.bottom <= window.innerHeight) return true
+            // 同步或协作可能已改名、替换标题，或新增了同名章节。
+            if (!uniqueSectionHeadings(getHeadings()).some(item =>
+              item.element === heading && item.label === label)) return false
+            return scrollHeadingIntoView(heading)
+          })
+        }
+      } else if (!current) {
+        stopSectionFollow.current?.()
       }
       handledSection.current = { locationKey: location.key, synced: isConnected }
       setSectionResult({ locationKey: location.key, label })
     }
     locate()
     return () => { active = false }
-  }, [canLocateSharedSection, getHeadings, isConnected, location.key, pageSession, permission, recoveryDraft, scrollHeadingIntoView, sectionKey])
+  }, [canLocateSharedSection, getHeadings, isConnected, location.key, pageSession, permission, recoveryDraft, scrollHeadingIntoView, sectionKey, visibleTextTop])
   const visibleSectionResult = permission > 0 && sectionResult?.locationKey === location.key ? sectionResult : null
   const connectionText = browserOffline && ['正在连接', '正在重连', '同步中', '正在恢复编辑'].includes(connection)
     ? '已离线' : connection

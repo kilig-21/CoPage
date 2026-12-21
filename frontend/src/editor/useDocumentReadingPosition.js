@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { IMAGE_PENDING, IMAGE_REFERENCE } from './privateImages'
+import { followPendingImages } from './privateImages'
 
 const readingPositions = new Map()
 const MAX_POSITIONS = 24
@@ -37,36 +37,6 @@ function firstReadableBlock(blocks, readingTop) {
     else high = middle
   }
   return low
-}
-
-function followPendingImages(editor, realign) {
-  const pending = new Set()
-  for (const image of editor.querySelectorAll('img[' + IMAGE_REFERENCE + ']')) {
-    // Without a src, complete is already true while the private request is pending.
-    if (image.hasAttribute(IMAGE_PENDING) || !image.complete) pending.add(image)
-  }
-  if (!pending.size) return
-
-  const controller = new AbortController()
-  const options = { signal: controller.signal, capture: true, passive: true }
-  let frame
-  function stop() {
-    controller.abort()
-    cancelAnimationFrame(frame)
-  }
-  function settled(event) {
-    if (!pending.delete(event.target) || frame !== undefined) return
-    frame = requestAnimationFrame(() => {
-      frame = undefined
-      if (!realign() || !pending.size) stop()
-    })
-  }
-  editor.addEventListener('load', settled, options)
-  editor.addEventListener('error', settled, options)
-  for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown', 'beforeinput', 'compositionstart']) {
-    window.addEventListener(type, stop, options)
-  }
-  return stop
 }
 
 export default function useDocumentReadingPosition({ enabled, restore, ready, docId, routeKey, returnPath,
