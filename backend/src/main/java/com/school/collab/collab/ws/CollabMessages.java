@@ -18,7 +18,10 @@ public final class CollabMessages {
 
     static void appendHistory(ObjectMapper mapper, ObjectNode payload, List<VersionedOperation> operations) {
         var history = payload.putArray("history");
-        operations.forEach(entry -> history.addObject().put("revision", entry.revision())
-                .set("op", mapper.valueToTree(entry.operation())));
+        operations.forEach(entry -> {
+            var item = history.addObject().put("revision", entry.revision());
+            if (entry.suggestionAccepted()) item.put("suggestionAccepted", true);
+            item.set("op", mapper.valueToTree(entry.operation()));
+        });
     }
 }

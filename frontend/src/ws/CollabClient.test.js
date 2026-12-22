@@ -3,6 +3,45 @@ import test from 'node:test'
 import Delta from 'quill-delta'
 import CollabClient, { collabConnectionLabel } from './CollabClient.js'
 
+for (const mode of ['live', 'rejoin', 'paged', 'server', 'buffer']) {
+  test('采纳与本地替换重叠，保留未转换的本地队列和副本 ' + mode, () => {
+    const sent = [], remote = []
+    const client = new CollabClient({ docId: 1, clientId: 'peer', Delta, onRemote: op => remote.push(op) })
+    client.attachSocket({ send: message => { sent.push(message); return true } })
+    client.noteLoadedSnapshot(2)
+    client.join()
+    client.receive({ type: 'sync', syncId: client.syncId, fromRevision: 2, revision: 2, snapshotUnchanged: true })
+    if (mode === 'buffer') client.submit(new Delta().insert('前'))
+    client.submit(new Delta().retain(mode === 'buffer' ? 3 : 2).delete(2))
+    client.submit(new Delta().retain(mode === 'buffer' ? 3 : 2).insert('28'))
+    const entry = { revision: 3, suggestionAccepted: true, op: new Delta().retain(2).insert('30').delete(2) }
+    const original = client.pending
+    const buffer = client.buffer
+    if (mode === 'rejoin') {
+      client.disconnect()
+      client.join()
+      client.receive({ type: 'sync', syncId: client.syncId, fromRevision: 2, revision: 3,
+        historyComplete: true, history: [entry] })
+    } else if (mode === 'paged') {
+      client.receive({ type: 'pong', revision: 3 })
+      client.receive({ type: 'history_page', syncId: client.syncId, fromRevision: 2, toRevision: 3,
+        revision: 3, pendingCommittedRevision: null, history: [entry] })
+    } else if (mode === 'server') client.receive({ type: 'error', code: 40906 })
+    else client.receive({ type: 'op', ...entry })
+    assert.equal(client.state, 'blocked')
+    assert.equal(client.pending, original)
+    assert.equal(client.buffer, buffer)
+    assert.equal(client.revision, 2)
+    assert.equal(client.exportDraft(new Delta().insert('每场28\n')).suggestionConflict, true)
+    client.disconnect()
+    client.join()
+    client.receive({ type: 'op', ...entry })
+    assert.equal(remote.length, 0)
+    assert.equal(sent.filter(m => m.type === 'op').length, 1)
+    client.close()
+  })
+}
+
 test('协同状态在已知和扩展值下都显示中文标签', () => {
   assert.equal(collabConnectionLabel('ready'), '已连接')
   assert.equal(collabConnectionLabel('syncing', false), '同步中')

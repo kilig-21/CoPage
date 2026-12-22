@@ -84,7 +84,10 @@ public class DocumentPersistence {
         // Keep only revision and length in MySQL's bounded window result. Fetch the
         // actual LONGTEXT values only for the selected page.
         return jdbc.query("""
-                SELECT history.revision, history.op, page.op_bytes FROM (
+                SELECT history.revision, history.op, page.op_bytes,
+                       EXISTS (SELECT 1 FROM doc_suggestion s WHERE s.doc_id = history.doc_id
+                               AND s.base_revision = history.revision - 1 AND s.decision = 'accepted')
+                FROM (
                     SELECT revision, op_bytes, SUM(op_bytes) OVER(ORDER BY revision) AS cumulative_bytes FROM (
                         SELECT revision, OCTET_LENGTH(op) AS op_bytes FROM doc_operation
                         WHERE doc_id = ? AND revision > ? AND revision <= ?
@@ -97,7 +100,7 @@ public class DocumentPersistence {
             List<VersionedOperation> operations = new ArrayList<>();
             long bytes = 0;
             while (rs.next()) {
-                operations.add(new VersionedOperation(rs.getLong(1), read(rs.getString(2))));
+                operations.add(new VersionedOperation(rs.getLong(1), read(rs.getString(2)), rs.getBoolean(4)));
                 bytes += rs.getLong(3);
             }
             return new OperationBatch(operations, bytes);

@@ -307,7 +307,8 @@ public class DocRevService {
                     key.clientId(), key.opId(), request.requestHash());
         }
         try {
-            store.save(docId, new CollabDocumentSnapshot(revision, content), new VersionedOperation(revision, operation), HISTORY_LIMIT);
+            store.save(docId, new CollabDocumentSnapshot(revision, content),
+                    new VersionedOperation(revision, operation, request.decision() != null), HISTORY_LIMIT);
         } catch (RuntimeException exception) {
             if (persistence == null) throw exception;
             log.warn("MySQL 已持久化但 Redis 热状态更新失败, docId={}, revision={}", docId, revision, exception);
@@ -346,11 +347,37 @@ public class DocRevService {
             for (VersionedOperation entry : page) {
                 if (entry.revision() != after + 1 || entry.revision() > through) throw historyGap();
                 // 已提交历史优先；新到的操作转换到历史已执行后的坐标系。
+                if (entry.suggestionAccepted() && overlapsReplacement(entry.operation(), transformed)) {
+                    throw new CollabException(40906, "本地编辑与已采纳建议冲突，已暂停同步，请先备份本地内容再核对共同正文");
+                }
                 transformed = DeltaTransform.transform(entry.operation(), transformed, true);
                 after = entry.revision();
             }
         }
         return transformed;
+    }
+
+    // A suggestion replaces one contiguous range. Compare in the pre-transform
+    // coordinate space, before OT can erase the delete half of a replacement.
+    private static boolean overlapsReplacement(Delta accepted, Delta local) {
+        long start = 0;
+        for (var op : accepted.getOps()) {
+            if (op.isRetain()) start += op.length();
+            if (!op.isDelete()) continue;
+            long end = start + op.length();
+            long cursor = 0;
+            for (var edit : local.getOps()) {
+                if (cursor >= end) break;
+                if (edit.isInsert()) {
+                    if (cursor >= start) return true;
+                } else {
+                    cursor += edit.length();
+                    if (cursor > start && (edit.isDelete() || edit.getAttributes() != null)) return true;
+                }
+            }
+            return false;
+        }
+        return false;
     }
 
     private static CollabException historyGap() {

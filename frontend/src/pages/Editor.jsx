@@ -13,7 +13,7 @@ import LazyEditorTool from '../components/LazyEditorTool'
 import RenameModal from '../components/RenameModal'
 import ShareModal from '../components/ShareModal'
 import { draftRecordsJson } from '../editor/draftRecords'
-import { draftBackupJson } from '../editor/draftBackup'
+import { draftBackupJson, draftBackupText } from '../editor/draftBackup'
 import { downloadTextFile } from '../editor/downloadTextFile'
 import DraftBackupDownloads from '../components/DraftBackupDownloads'
 import { EDITOR_TOOLS_POPUP } from '../components/dialogFocus'
@@ -117,7 +117,21 @@ export default function Editor() {
   const { quillRef, editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, imageIssue, loadErrorCode, title, permission, isOwner,
     saveStatus, titleNotice, refreshTitle, retryTitle, retryLoad, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, dismissSkippedDraftNotice, recoverDraft, discardDraft, canRestoreHistory, canExportDocument, getSavedRevision, documentFindState, startDocumentFind, closeDocumentFind, queryDocument, nextDocumentMatch, replaceDocumentMatch, focusDocumentEditor, revealDocumentMatch,
     documentImagesState, startDocumentImages, closeDocumentImages, saveDocumentImageDescription, focusEditorAtHeading,
-    draftWriteFailed, getPendingDraftBackup, draftSelectionMissing } = useQuillCollab(docId, draftSelection, visibleTextTop)
+    conflictCopy, draftWriteFailed, getPendingDraftBackup, draftSelectionMissing } = useQuillCollab(docId, draftSelection, visibleTextTop)
+  useLayoutEffect(() => {
+    if (!conflictCopy?.live) return
+    const frame = requestAnimationFrame(() => {
+      const editor = quillRef.current
+      if (!editor) return
+      const [line] = editor.getLine(Math.min(conflictCopy.index, editor.getLength() - 1))
+      if (!line) return
+      const bounds = line.domNode.getBoundingClientRect()
+      if (bounds.top < visibleTextTop() || bounds.bottom > window.innerHeight) {
+        line.domNode.scrollIntoView({ block: 'center', behavior: 'instant' })
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [conflictCopy, quillRef, visibleTextTop])
   const getHeadings = useCallback(() => readDocumentHeadings(editorHostRef.current?.querySelector('.ql-editor')), [editorHostRef])
   const scrollHeadingIntoView = useCallback(heading => {
     const main = documentMain.current
@@ -556,6 +570,13 @@ export default function Editor() {
           {currentPermissionDraft && <Button ref={permissionDraftButtonRef} className="editor-draft-action" aria-haspopup="dialog"
             onClick={() => setOpenedPermissionDraft(currentPermissionDraft)}>备份草稿</Button>}
           {isConnected && users.length > 0 && <EditorPresence key={docId} users={users} />}
+          {conflictCopy?.live && permission > 0 && <div className="editor-capacity-notice" role="alert">
+            <div>本地编辑与已采纳建议冲突。当前是本地副本，未自动合并。</div>
+            {conflictCopy.stored && <Button onClick={() => window.location.reload()}>
+              保留副本并打开共同正文
+            </Button>}
+            <Button type="link" onClick={downloadPendingDraft}>下载副本</Button>
+          </div>}
           {titleNotice && <div className="editor-title-notice">
             <span role="alert">{titleRetrying ? '正在更新标题…' : '标题暂未更新，请重试'}</span>
             <Button type="link" aria-busy={titleRetrying} aria-disabled={titleRetrying}
@@ -605,7 +626,16 @@ export default function Editor() {
           description={<><p>{connection === '加载失败' ? '服务器正文未能加载。' : '当前正文来自服务器已保存版本。'}请保存原始草稿副本留存；它不能直接作为文档导入。</p>
             <Button onClick={saveRawDrafts}>保存原始草稿</Button>
             {draftDownloadNotice && <p role="status">{draftDownloadNotice}</p>}</>} />}
-        {error && !loadFailed && <Alert className="editor-alert" type="warning" showIcon message={error} />}
+        {error && !loadFailed && !conflictCopy?.live && <Alert className="editor-alert" type="warning" showIcon message={error} />}
+        {conflictCopy?.backup && !conflictCopy.live && permission > 0 && !loadFailed && <div className="editor-alert">
+          <details>
+            <summary>查看冲突副本 · 未自动合并</summary>
+            <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '25vh', overflow: 'auto' }}>
+              {draftBackupText(conflictCopy.backup)}
+            </pre>
+            <DraftBackupDownloads backup={conflictCopy.backup} />
+          </details>
+        </div>}
         {unavailableDrafts.length > 0 && <Alert className="editor-alert" type="info" showIcon
           message="文档未能打开，但此账号的本地草稿仍可保存"
           description={<><p>以下是此浏览器中保存的草稿副本，可能包含未同步内容。保存副本不会恢复原文档访问权限，也不会向服务器提交修改。</p>

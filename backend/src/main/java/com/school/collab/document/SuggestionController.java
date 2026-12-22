@@ -145,6 +145,7 @@ public class SuggestionController {
                 var op = mapper.createObjectNode().put("type","op").put("docId",id)
                         .put("originClientId","suggestion-api").put("opId","accept-"+key)
                         .put("revision",committed.revision());
+                op.put("suggestionAccepted", true);
                 op.set("op", mapper.valueToTree(committed.operation()));
                 events.publish(id,"",op);
             });

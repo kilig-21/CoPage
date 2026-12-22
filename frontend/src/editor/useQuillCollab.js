@@ -46,6 +46,7 @@ export default function useQuillCollab(docId, draftSelection, visibleTextTop) {
   const [permission, setPermission] = useState(0)
   const [isOwner, setIsOwner] = useState(false)
   const [recoveryDraft, setRecoveryDraft] = useState(null)
+  const [conflictCopy, setConflictCopy] = useState(null)
   const [permissionDraft, setPermissionDraft] = useState(null)
   const [unreadableDrafts, setUnreadableDrafts] = useState([])
   const [unavailableDrafts, setUnavailableDrafts] = useState([])
@@ -79,6 +80,7 @@ export default function useQuillCollab(docId, draftSelection, visibleTextTop) {
     setTitleNotice(null)
     setSaveStatus('等待同步')
     setRecoveryDraft(null)
+    setConflictCopy(null)
     setPermissionDraft(null)
     setUnreadableDrafts([])
     setUnavailableDrafts([])
@@ -403,6 +405,12 @@ export default function useQuillCollab(docId, draftSelection, visibleTextTop) {
           cursorLayer.clear()
         }
         synced = state === 'ready'
+        if (state === 'blocked' && client.suggestionConflict) {
+          drafts.schedule()
+          const stored = drafts.flush()
+          const index = quill.getSelection()?.index ?? client.pending?.delta.ops[0]?.retain ?? 0
+          setConflictCopy({ live: true, stored, index })
+        }
         if (!synced) abortImageUpload()
         updateEditable()
         setConnection(collabConnectionLabel(state, client.hasUnconfirmedChanges()))
@@ -764,6 +772,15 @@ export default function useQuillCollab(docId, draftSelection, visibleTextTop) {
               client.clientId = createClientId()
               sessionStorage.setItem(tabKey, client.clientId)
             }
+          } else if (candidate.draft.suggestionConflict && !draftSelection) {
+            // Keep the original queue under its own key. A fresh join must never replay or clear it.
+            if (candidate.draft.clientId === client.clientId) {
+              client.clientId = createClientId()
+              sessionStorage.setItem(tabKey, client.clientId)
+            }
+            const backup = createDraftBackup({ docId, username, title: draftTitle, content: candidate.draft.content })
+            backup.savedAt = candidate.draft.savedAt
+            setConflictCopy(previous => previous ?? { backup, live: false })
           } else if (draftSelection && !unchanged(candidate)) {
             setDraftSelectionMissing(true)
           } else {
@@ -777,7 +794,7 @@ export default function useQuillCollab(docId, draftSelection, visibleTextTop) {
           lastSaveStatus = '等待恢复本地草稿'
           setSaveStatus(lastSaveStatus)
           setRecoveryDraft({ ...createDraftBackup({ docId, username, title: draftTitle, content: stored.draft.content }),
-            savedAt: stored.draft.savedAt, ordinal: draftSelection?.ordinal })
+            savedAt: stored.draft.savedAt, ordinal: draftSelection?.ordinal, suggestionConflict: stored.draft.suggestionConflict })
           const confirmCurrent = async action => {
             const ownerActive = await isDraftOwnerActive(stored.draft.clientId)
             if (!active || !pageSession.current()) throw new Error('登录状态已变化。请用原账号重新打开文档。')
@@ -896,7 +913,7 @@ export default function useQuillCollab(docId, draftSelection, visibleTextTop) {
 
   return {
     quillRef, editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, imageIssue, loadErrorCode, title, permission, isOwner, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, saveStatus, titleNotice,
-    draftSelectionMissing, dismissSkippedDraftNotice: () => skippedDraftNoticeRef.current?.dismiss(),
+    conflictCopy, draftSelectionMissing, dismissSkippedDraftNotice: () => skippedDraftNoticeRef.current?.dismiss(),
     refreshTitle: () => refreshTitleRef.current?.(),
     retryTitle: () => refreshTitleRef.current?.(true),
     retryLoad: () => { if (connection === '加载失败') setLoadAttempt(value => value + 1) },

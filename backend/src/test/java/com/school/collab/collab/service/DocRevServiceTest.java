@@ -36,6 +36,23 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class DocRevServiceTest {
+    @Test
+    void acceptedSuggestionRejectsOverlappingReplaysButKeepsSeparateParagraph() {
+        var service = new DocRevService();
+        service.commit(81, 0, new Delta().insert("24\nabc"));
+        service.acceptSuggestion(81, 1, 1, current -> new Delta().insert("30").delete(2),
+                () -> {}, ignored -> {});
+        for (var edit : List.of(new Delta().delete(2), new Delta().delete(2),
+                new Delta().insert("28").delete(2), new Delta().retain(1).insert("8"))) {
+            assertThrows(CollabException.class, () -> service.commit(81, 1, edit));
+            assertEquals(2, service.currentRevision(81));
+        }
+        var other = new Delta().retain(3).insert("x");
+        service.commit(81, 1, other, 2L, "peer", "other", ignored -> {});
+        assertFalse(service.commit(81, 1, other, 2L, "peer", "other", ignored -> {}).applied());
+        assertEquals(new Delta().insert("30\nxabc\n").getOps(), service.snapshot(81).content().getOps());
+    }
+
 
     @Test
     void 恢复后晚到旧基线插入仍位于末尾换行之前并且原请求只确认一次() {

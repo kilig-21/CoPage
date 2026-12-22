@@ -45,7 +45,7 @@ public final class InMemoryDocumentStateStore implements DocumentStateStore {
         try {
             return state.history.stream()
                     .filter(item -> item.revision() > revision)
-                    .map(item -> new VersionedOperation(item.revision(), item.operation().copy()))
+                    .map(item -> new VersionedOperation(item.revision(), item.operation().copy(), item.suggestionAccepted()))
                     .toList();
         } finally {
             state.lock.unlock();
@@ -59,7 +59,8 @@ public final class InMemoryDocumentStateStore implements DocumentStateStore {
         try {
             state.content = snapshot.content().copy();
             state.revision = snapshot.revision();
-            state.history.addLast(new VersionedOperation(operation.revision(), operation.operation().copy()));
+            state.history.addLast(new VersionedOperation(operation.revision(), operation.operation().copy(),
+                    operation.suggestionAccepted()));
             while (state.history.size() > historyLimit) {
                 state.history.removeFirst();
             }

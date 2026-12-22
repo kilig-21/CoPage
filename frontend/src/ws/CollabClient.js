@@ -1,5 +1,27 @@
 import { isCollabServerMessage } from './protocol.js'
 
+// Both operations are in the same UTF-16 coordinate space at each OT step.
+function overlapsSuggestion(remote, local) {
+  let start = 0
+  for (const part of remote.ops) {
+    if (part.retain) start += part.retain
+    if (!part.delete) continue
+    const end = start + part.delete
+    let cursor = 0
+    for (const edit of local.ops) {
+      if (cursor >= end) break
+      if (edit.insert != null) {
+        if (cursor >= start) return true
+      } else {
+        cursor += edit.delete || edit.retain
+        if (cursor > start && (edit.delete || edit.attributes)) return true
+      }
+    }
+    return false
+  }
+  return false
+}
+
 const connectionLabels = { ready: '已连接', syncing: '同步中', offline: '正在重连' }
 
 export function collabConnectionLabel(state, hasUnconfirmedChanges) {
@@ -114,7 +136,7 @@ export default class CollabClient {
         if (message.originClientId === this.clientId && message.opId === this.pending?.opId) {
           this.acknowledge(message)
         } else {
-          this.receiveRemote(new this.Delta(message.op), message.revision)
+          this.receiveRemote(new this.Delta(message.op), message.revision, message.suggestionAccepted)
         }
         break
       case 'cursor':
@@ -193,7 +215,8 @@ export default class CollabClient {
           if (entry.revision === ownRevision) {
             pending = null
           } else {
-            const result = this.transformRemote(new this.Delta(entry.op), pending, buffer)
+            const result = this.transformRemote(new this.Delta(entry.op), pending, buffer, entry.suggestionAccepted)
+            if (!result) return
             pending = result.pending
             buffer = result.buffer
             editorChange = editorChange.compose(result.operation)
@@ -305,7 +328,8 @@ export default class CollabClient {
       for (const entry of history) {
         if (entry.revision === work.message.pendingCommittedRevision) work.pending = null
         else {
-          const result = this.transformRemote(new this.Delta(entry.op), work.pending, work.buffer)
+          const result = this.transformRemote(new this.Delta(entry.op), work.pending, work.buffer, entry.suggestionAccepted)
+          if (!result) return
           work.pending = result.pending; work.buffer = result.buffer
           work.editorChange = work.editorChange.compose(result.operation)
         }
@@ -335,6 +359,7 @@ export default class CollabClient {
 
   handleError(message) {
     if (message.syncId != null && message.syncId !== this.syncId) return
+    if (message.code === 40906) return this.stopForSuggestion()
     if (message.code === 40901 || message.code === 500) {
       if (this.pagedRecovery) this.clearHistoryRetry()
       else if (message.code === 500) {
@@ -377,23 +402,32 @@ export default class CollabClient {
     }
   }
 
-  receiveRemote(remote, revision) {
-    const result = this.transformRemote(remote, this.pending, this.buffer)
+  receiveRemote(remote, revision, accepted) {
+    const result = this.transformRemote(remote, this.pending, this.buffer, accepted)
+    if (!result) return
     this.pending = result.pending
     this.buffer = result.buffer
     this.revision = revision
     this.onRemote?.(result.operation)
   }
 
-  transformRemote(remote, pending, buffer) {
+  stopForSuggestion() {
+    this.suggestionConflict = true
+    this.block('本地编辑与已采纳建议冲突。当前显示本地副本，未自动合并。请先备份，再打开共同正文核对。')
+    return null
+  }
+
+  transformRemote(remote, pending, buffer, accepted) {
     let operationForEditor = remote
     if (pending) {
+      if (accepted && overlapsSuggestion(remote, pending.delta)) return this.stopForSuggestion()
       // 服务端远端操作已先提交，因此远端在冲突点有优先级。
       const pendingAfterRemote = remote.transform(pending.delta, true)
       operationForEditor = pending.delta.transform(remote, false)
       pending = { ...pending, delta: pendingAfterRemote }
     }
     if (buffer) {
+      if (accepted && overlapsSuggestion(operationForEditor, buffer)) return this.stopForSuggestion()
       const bufferAfterRemote = operationForEditor.transform(buffer, true)
       operationForEditor = buffer.transform(operationForEditor, false)
       buffer = bufferAfterRemote
@@ -480,6 +514,7 @@ export default class CollabClient {
     const snapshot = delta => copy ? this.copy(delta) : delta
     return {
       version: 1,
+      ...(this.suggestionConflict && { suggestionConflict: true }),
       docId: this.docId,
       clientId: this.clientId,
       revision: this.revision,

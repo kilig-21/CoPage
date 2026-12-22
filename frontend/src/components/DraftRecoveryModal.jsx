@@ -50,7 +50,7 @@ export default function DraftRecoveryModal({ draft, editable, onRecover, onLater
     ] : [
       <Button key="discard" ref={discardButton} danger disabled={checking} onClick={() => { setError(''); setConfirming(true) }}>丢弃本地草稿</Button>,
       <Button key="later" disabled={checking} onClick={onLater}>稍后处理</Button>,
-      <Button key="recover" type="primary" disabled={!editable} aria-disabled={checking || !editable} onClick={() => apply(onRecover)}>恢复草稿并同步</Button>,
+      !draft.suggestionConflict && <Button key="recover" type="primary" disabled={!editable} aria-disabled={checking || !editable} onClick={() => apply(onRecover)}>恢复草稿并同步</Button>,
     ]}>
     {confirming && <>
       <Typography.Paragraph>{label}可能包含尚未同步的修改。丢弃后无法从此浏览器恢复。</Typography.Paragraph>
@@ -59,6 +59,7 @@ export default function DraftRecoveryModal({ draft, editable, onRecover, onLater
     <div hidden={confirming}>
       <Typography.Paragraph>{label}可能包含尚未同步的修改。恢复前不会自动重发，也不会覆盖本地草稿。</Typography.Paragraph>
       {!editable && <Typography.Paragraph>当前没有编辑权限，暂时不能同步这份草稿。可以先下载副本或稍后处理，草稿会继续保留。</Typography.Paragraph>}
+      {draft.suggestionConflict && <Typography.Paragraph>与已采纳建议冲突，请下载副本并手动核对，不会自动重发。</Typography.Paragraph>}
       <DraftBackupDownloads backup={draft} />
     </div>
     {(checking || error) && <div ref={feedback}>
