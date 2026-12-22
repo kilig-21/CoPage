@@ -1,5 +1,7 @@
 # CoPage 研发协作与版本评审
 
+**六位成员接手 CoPage 时先读[团队运行手册](OPERATIONS.md)。** Atlas 是 Product Studio 的默认联系人，按用户授权调度，其他成员按需受托。普通对话与规划不触发开发。派工前检查原事项、预算与写入范围，结果定向回传，重大异议保留原文。
+
 接手时先读[产品愿景](../product/VISION.md)、[阶段基准](../releases/v0.5/README.md)和[滚动路线](../product/ROADMAP.md)，再查 [Multica 第二阶段规划](https://multica.ai/coding21/issues/CODI-480)。首次启动由项目负责人决定。处于 Backlog 的候选项不自动派发，也不能据此认领执行。
 
 仓库记录长期原则、技术取舍和已交付证据。Multica 父事项记录版本目标、执行状态、分工和决策。尚无充分证据的建议进入[机会池与维护清单](https://multica.ai/coding21/docs/46fb84f0-8675-4654-9920-4dbd673df324)。群聊用于讨论，结束前由召集人回填结论、分歧和下一次检查条件。若记录矛盾，先核对提交和最新决定，避免两处各自排期。
