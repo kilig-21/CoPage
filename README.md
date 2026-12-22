@@ -4,6 +4,8 @@ CoPage 是面向课程小组和小型团队的富文本文档工作区。成员�
 
 [本地运行](#本地运行) · [双人协作演示](#本地协作演示) · [一次编辑如何保存](#一次编辑如何保存) · [使用与交付文档](#使用与交付文档)
 
+[研发协作与版本评审](docs/governance/README.md) · [产品愿景](docs/product/VISION.md) · [滚动路线](docs/product/ROADMAP.md) · [第一阶段基准](docs/releases/v0.5/README.md)
+
 演示入口为本地运行的 [http://localhost:5173](http://localhost:5173)，目前尚未公网部署。
 
 ![CoPage 工作台，显示校园阅读节的三份资料和资料索引](docs/media/copage-workspace.png)
