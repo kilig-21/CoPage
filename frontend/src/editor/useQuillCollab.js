@@ -895,7 +895,7 @@ export default function useQuillCollab(docId, draftSelection, visibleTextTop) {
   }, [docId, draftSelection, loadAttempt, pageSession, request, visibleTextTop])
 
   return {
-    editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, imageIssue, loadErrorCode, title, permission, isOwner, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, saveStatus, titleNotice,
+    quillRef, editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, imageIssue, loadErrorCode, title, permission, isOwner, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, saveStatus, titleNotice,
     draftSelectionMissing, dismissSkippedDraftNotice: () => skippedDraftNoticeRef.current?.dismiss(),
     refreshTitle: () => refreshTitleRef.current?.(),
     retryTitle: () => refreshTitleRef.current?.(true),

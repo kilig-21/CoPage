@@ -197,7 +197,7 @@ public class DocRevService {
         validateDocId(docId);
         String requestHash = opId == null ? null : OperationFingerprint.of(baseRevision, operation);
         var key = opId == null ? null : new OperationKey(docId, userId, clientId, opId);
-        return applyCommit(new EditRequest(docId, baseRevision, userId, key, requestHash, false), ignored -> operation, afterCommit);
+        return applyCommit(new EditRequest(docId, baseRevision, userId, key, requestHash, false, null), ignored -> operation, afterCommit);
     }
 
     /** 历史恢复也是新操作；版本变化时拒绝覆盖，重复请求只返回原收据。 */
@@ -212,8 +212,14 @@ public class DocRevService {
         String hash = OperationFingerprint.of(expectedRevision,
                 new Delta().insert("restore:" + targetRevision));
         var key = new OperationKey(docId, userId, "history-api", requestId);
-        return applyCommit(new EditRequest(docId, expectedRevision, userId, key, hash, true),
+        return applyCommit(new EditRequest(docId, expectedRevision, userId, key, hash, true, null),
                 current -> restoreOperation(current.content(), target), afterCommit);
+    }
+
+    public CommitResult acceptSuggestion(long docId, long revision, long owner,
+            Function<Delta, Delta> replacement, Runnable decision, Consumer<CommitResult> broadcast) {
+        return applyCommit(new EditRequest(docId, revision, owner, null, null, true, decision),
+                current -> replacement.apply(current.content()), broadcast);
     }
 
     private Delta restoreOperation(Delta current, Supplier<Delta> target) {
@@ -279,7 +285,8 @@ public class DocRevService {
     private void validateBase(EditRequest request, long current) {
         long base = request.baseRevision();
         if (request.exactBase() && base != current) {
-            throw new CollabException(40902, "文档已被继续编辑，请查看最新版本后再恢复");
+            throw new CollabException(40902, request.decision() == null
+                    ? "文档已被继续编辑，请查看最新版本后再恢复" : "建议已失效，正文已变，请重新选句");
         }
         if (base > current) throw new CollabException(40902, "客户端版本超前");
         if (persistence != null && base < persistence.minimumRevision(request.docId())) {
@@ -293,7 +300,9 @@ public class DocRevService {
         long revision = previous + 1;
         var key = request.key();
         if (persistence != null) {
-            if (key == null) persistence.persist(docId, previous, content, operation, request.userId());
+            if (request.decision() != null) persistence.persistDecision(docId, previous, content, operation,
+                    request.userId(), request.decision());
+            else if (key == null) persistence.persist(docId, previous, content, operation, request.userId());
             else persistence.persist(docId, previous, content, operation, request.userId(),
                     key.clientId(), key.opId(), request.requestHash());
         }
@@ -467,6 +476,6 @@ public class DocRevService {
     }
 
     private record EditRequest(long docId, long baseRevision, Long userId, OperationKey key, String requestHash,
-                               boolean exactBase) { }
+                               boolean exactBase, Runnable decision) { }
 
 }

@@ -1,3 +1,4 @@
+import Suggestions from '../components/Suggestions'
 import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeftOutlined, CloseOutlined, CloudOutlined, DownOutlined, EditOutlined, ExclamationCircleOutlined, FontSizeOutlined, LockOutlined, MoreOutlined, SearchOutlined, ShareAltOutlined } from '@ant-design/icons'
 import { Alert, App, Button, Dropdown, Layout, Modal, Popover, Space, Tag, Tooltip, Typography } from 'antd'
@@ -113,7 +114,7 @@ export default function Editor() {
       main?.querySelector('.editor-format-controls'), main?.querySelector('[data-document-find-panel]')]
     return Math.max(...sticky.map(element => element?.getBoundingClientRect().bottom ?? 0))
   }, [])
-  const { editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, imageIssue, loadErrorCode, title, permission, isOwner,
+  const { quillRef, editorHostRef, toolbarHostRef, connection, users, error, editCapacityNotice, imageIssue, loadErrorCode, title, permission, isOwner,
     saveStatus, titleNotice, refreshTitle, retryTitle, retryLoad, recoveryDraft, permissionDraft, unreadableDrafts, unavailableDrafts, skippedDraftNotice, dismissSkippedDraftNotice, recoverDraft, discardDraft, canRestoreHistory, canExportDocument, getSavedRevision, documentFindState, startDocumentFind, closeDocumentFind, queryDocument, nextDocumentMatch, replaceDocumentMatch, focusDocumentEditor, revealDocumentMatch,
     documentImagesState, startDocumentImages, closeDocumentImages, saveDocumentImageDescription, focusEditorAtHeading,
     draftWriteFailed, getPendingDraftBackup, draftSelectionMissing } = useQuillCollab(docId, draftSelection, visibleTextTop)
@@ -632,6 +633,8 @@ export default function Editor() {
               </Button>}
               <div ref={toolbarHostRef} />
             </div>
+            {permission === 2 && isConnected && <Suggestions key={docId} docId={docId} request={request}
+              quillRef={quillRef} owner={isOwner} saved={getSavedRevision} />}
             <div ref={editorHostRef} className="editor-host" aria-label="协同编辑器"
               onClick={event => revealWritingCaret(event, visibleTextTop)}
               onKeyDown={event => revealWritingCaret(event, visibleTextTop)} />

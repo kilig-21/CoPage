@@ -164,6 +164,13 @@ public class DocumentPersistence {
                 """, docId, userId, clientId, opId, expectedRevision + 1, requestHash);
     }
 
+    @Transactional
+    public void persistDecision(long docId, long revision, Delta content, Delta operation,
+                                long owner, Runnable decision) {
+        persistOperation(docId, revision, content, operation, owner);
+        decision.run();
+    }
+
     private void persistOperation(long docId, long expectedRevision, Delta content,
                                   Delta operation, Long userId) {
         String contentJson = write(content);
