@@ -43,6 +43,13 @@ export function documentReturn(search) {
   return requestedDocumentSource(search) || { path: '/docs', label: sources['/docs'] }
 }
 
+export function openPersonalTemplates(navigate, name, savedTemplateId) {
+  const path = '/templates?' + new URLSearchParams({ source: 'personal', keyword: name })
+  // 未收到确认时只能按名称核对，不能把列表第一项当作本次保存。
+  const state = Number.isSafeInteger(savedTemplateId) && savedTemplateId > 0 ? { savedTemplateId } : undefined
+  navigate(path, { state })
+}
+
 // 副本只沿用列表的筛选草稿，不继承原文档的续读位置、项目关联或写作焦点。
 export function createdDocumentState(documentId, from, draft) {
   const route = from.split(/[?#]/, 1)[0]

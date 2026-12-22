@@ -2,7 +2,7 @@ import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import { ArrowLeftOutlined, CloseOutlined, CloudOutlined, DownOutlined, EditOutlined, ExclamationCircleOutlined, FontSizeOutlined, LockOutlined, MoreOutlined, SearchOutlined, ShareAltOutlined } from '@ant-design/icons'
 import { Alert, App, Button, Dropdown, Layout, Modal, Popover, Space, Tag, Tooltip, Typography } from 'antd'
 import { useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom'
-import { createdDocumentState, documentHref, documentPassageQuery, documentReturn, documentReturnState } from '../navigation/documents'
+import { createdDocumentState, documentHref, documentPassageQuery, documentReturn, documentReturnState, openPersonalTemplates } from '../navigation/documents'
 import useQuillCollab from '../editor/useQuillCollab'
 import useEditorStickyOffsets from '../editor/useEditorStickyOffsets'
 import { EDITOR_FORMAT_TOOLBAR_ID } from '../editor/toolbar'
@@ -309,9 +309,6 @@ export default function Editor() {
     return Boolean(context && current && context.id === current.id && context.routeKey === current.routeKey &&
       context.account === current.account && context.token === current.token && context.service === current.service)
   }
-  function viewPersonalTemplates(name) {
-    navigate('/templates?' + new URLSearchParams({ source: 'personal', keyword: name }).toString())
-  }
   function currentManagement(context) {
     const current = managementContext(false)
     return Boolean(context && current && context.docId === current.docId && context.account === current.account &&
@@ -575,7 +572,7 @@ export default function Editor() {
           {templateResult && !savingTemplate && <div className="editor-output-result" data-result={templateResult.type}>
             <span role={templateUnconfirmed ? 'alert' : 'status'}>{templateResult.message}</span>
             <Button type="link" onClick={() => {
-              if (currentTemplateContext(templateResult.context)) viewPersonalTemplates(templateResult.name)
+              if (currentTemplateContext(templateResult.context)) openPersonalTemplates(navigate, templateResult.name, templateResult.id)
             }}>{templateUnconfirmed ? '核对我的模板' : '查看我的模板'}</Button>
             {!templateUnconfirmed && <Button type="text" aria-label="关闭模板保存提示" icon={<CloseOutlined aria-hidden="true" />}
               onMouseDown={event => event.preventDefault()} onClick={event => {
@@ -678,12 +675,12 @@ export default function Editor() {
         <SavePersonalTemplateModal doc={savingTemplate} triggerRef={toolsButtonRef}
           canSave={() => currentTemplateContext(savingTemplate) && !recoveryDraft && canExportDocument()}
           onClose={closeTemplate}
-          onReview={name => { if (currentTemplateContext(savingTemplate)) viewPersonalTemplates(name) }}
+          onReview={(name, templateId) => { if (currentTemplateContext(savingTemplate)) openPersonalTemplates(navigate, name, templateId) }}
           onUncertain={name => { if (currentTemplateContext(savingTemplate)) setTemplateNotice({ context: savingTemplate, name, type: 'warning',
             message: '模板保存结果未确认，请先核对再保存。' }) }}
           onSaved={data => {
             if (!currentTemplateContext(savingTemplate)) return
-            setTemplateNotice({ context: savingTemplate, name: data.name, type: 'success',
+            setTemplateNotice({ context: savingTemplate, name: data.name, id: data.id, type: 'success',
               message: '版本 ' + data.sourceRevision + ' 已保存为个人模板，可以继续编辑。' })
             closeTemplate()
           }} />

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createdDocumentState, documentHistoryReturn, documentHref, documentPassageQuery, documentReturn } from './documents.js'
+import { createdDocumentState, documentHistoryReturn, documentHref, documentPassageQuery, documentReturn, openPersonalTemplates } from './documents.js'
 import { safeReturnPath } from '../auth/session.js'
 import { findSectionHeading, sectionFingerprint, sectionFingerprintFromHash, uniqueSectionHeadings } from '../editor/documentHeadings.js'
 import { formatDocumentTime } from '../components/documentTime.js'
@@ -12,6 +12,16 @@ test('打开文档、刷新与登录返回保留来源的中文关键词、分�
     const href = documentHref(26, from)
     assert.equal(safeReturnPath(href), href)
     assert.equal(documentReturn(href.slice(href.indexOf('?'))).path, from)
+  }
+})
+
+test('查看个人模板保留完整名称，只有有效确认编号才随本次导航传递', () => {
+  const name = '走访 & 整理 + 100%'
+  for (const id of [42, undefined, null, 0, -1, 1.5, '42', Number.MAX_SAFE_INTEGER + 1]) {
+    let target
+    openPersonalTemplates((path, options) => { target = { path, state: options.state } }, name, id)
+    assert.equal(target.path, '/templates?' + new URLSearchParams({ source: 'personal', keyword: name }))
+    assert.deepEqual(target.state, id === 42 ? { savedTemplateId: 42 } : undefined)
   }
 })
 

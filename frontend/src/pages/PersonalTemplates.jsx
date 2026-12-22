@@ -4,6 +4,7 @@ import { Alert, Button, Card, Input, Layout, List, Modal, Pagination, Popconfirm
 import ListEmptyState from '../components/ListEmptyState'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { documentHref } from '../navigation/documents'
+import { focusWorkspaceListAction } from '../navigation/focusWorkspaceRegion'
 import { usePageSession } from '../auth/PageSessionContext'
 import createDocument from '../api/createDocument'
 import { useCreationTrackingWarning } from '../components/useCreationTrackingWarning'
@@ -36,7 +37,8 @@ export default function PersonalTemplates() {
   const rawPage = Number(params.get('page'))
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 && rawPage <= 1000000 ? rawPage : 1
   const [input, setInput] = useState(keyword)
-  const [data, setData] = useState(null)
+  const [listing, setListing] = useState(null)
+  const data = listing?.key === location.key ? listing.data : null
   const emptyLibrary = data?.usage.count === 0
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -60,6 +62,11 @@ export default function PersonalTemplates() {
   const feedbackRef = useRef(null)
   const previewTrigger = useRef(null)
   const deleteTrigger = useRef(null)
+  const savedLabel = useId()
+  const savedPreview = useRef(null), handledSave = useRef(false)
+  const requestedId = location.state?.savedTemplateId
+  const savedId = Number.isSafeInteger(requestedId) && requestedId > 0 ? requestedId : null
+  const savedTemplate = savedId && data?.list.find(template => template.id === savedId)
   function closeTemplate() {
     previewTrigger.current = null
     selection.current = null
@@ -87,18 +94,18 @@ export default function PersonalTemplates() {
     ...(nextPage > 1 ? { page: String(nextPage) } : {}) })
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true); setData(null); setLoadError('')
+    setLoading(true); setListing(null); setLoadError('')
     request.get('/personal-templates', { params: { category, keyword, page, size: SIZE }, signal: controller.signal })
       .then(({ data }) => {
         if (controller.signal.aborted) return
         const last = Math.max(1, Math.ceil(data.total / SIZE))
         if (page > last) { setParams(current => { const next = new URLSearchParams(current); next.set('page', String(last)); return next }, { replace: true }); return }
-        setData(data); setUncertain(current => current?.kind === 'instance' ? current : null)
+        setListing({ key: location.key, data }); setUncertain(current => current?.kind === 'instance' ? current : null)
         if (!instance.current) setError('')
       }).catch(failure => { if (!controller.signal.aborted) setLoadError([400, 403, 404].includes(failure?.code) ? failure.message : '个人模板未能加载，请重试。') })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [category, keyword, page, refresh, request, setParams])
+  }, [category, keyword, page, refresh, request, setParams, location.key])
   useEffect(() => {
     const controller = new AbortController()
     const session = selected?.session
@@ -119,8 +126,12 @@ export default function PersonalTemplates() {
           if (!instance.current) setTitle(data.name)
         }
       })
-      .catch(failure => { if (current()) setDetailError([400, 403, 404].includes(failure?.code) ? failure.message :
-        failure.message === '模板响应与当前选择不一致，请重新读取。' ? failure.message : '模板内容未能加载，请重新读取。') })
+      .catch(failure => {
+        if (!current()) return
+        if (failure?.code === 404) setDetailError('找不到这份模板，可能已被删除。请关闭后刷新模板列表。')
+        else setDetailError([400, 403].includes(failure?.code) || failure.message === '模板响应与当前选择不一致，请重新读取。'
+          ? failure.message : '模板内容未能加载，请重新读取。')
+      })
       .finally(() => { if (current()) setDetailLoading(false) })
     return () => { controller.abort(); if (detailRequest.current === controller) detailRequest.current = null }
   }, [selected?.session, detailRefresh, request])
@@ -129,6 +140,17 @@ export default function PersonalTemplates() {
   const currentEditing = editing?.session === selected?.session && editing?.templateId === selected?.id ? editing : null
   const changedVersion = Boolean(currentEditing && currentDetail && currentEditing.version !== currentDetail.version)
   const ready = Boolean(data && !loading && !busy && !uncertain)
+  useLayoutEffect(() => { handledSave.current = false }, [location.key])
+  useLayoutEffect(() => {
+    if (!ready || !savedId || handledSave.current) return
+    handledSave.current = true
+    const button = savedPreview.current
+    if (!button) return
+    const main = document.getElementById('workspace-main')
+    const active = document.activeElement
+    if (active !== document.body && active !== main && active !== main?.querySelector('h1')) return
+    focusWorkspaceListAction(button)
+  }, [location.key, ready, savedId])
   useLayoutEffect(() => {
     if (error || detailError || changedVersion) {
       const body = feedbackRef.current?.closest('.ant-modal-body')
@@ -209,6 +231,10 @@ export default function PersonalTemplates() {
           <Button disabled={busy || loading} onClick={uncertain ? review : () => setRefresh(n => n + 1)}>{uncertain?.kind === 'instance' ? '核对我的文档' : uncertain ? '核对模板列表' : '重试读取'}</Button>
         </Space>} />}
       {notice && <Alert type="success" showIcon message={notice} />}
+      {savedId && data && !savedTemplate && <Alert type="info" className="creation-review-alert" showIcon
+        message={`当前页未列出刚保存的模板 #${savedId}。`}
+        action={!emptyLibrary && <Button ref={savedPreview} disabled={!ready} aria-label={`按编号查看模板 #${savedId}`}
+          onClick={event => open({ id: savedId, name: keyword }, event.currentTarget)}>按编号查看</Button>} />}
       {!emptyLibrary && <div className="personal-template-controls">
         <WorkspaceSegments label="个人模板分类" value={category} disabled={busy}
           options={[{ value: 'all', label: '全部' }, ...Object.entries(categories).map(([value, label]) => ({ value, label }))]} onChange={value => filter(value, keyword)} />
@@ -231,16 +257,23 @@ export default function PersonalTemplates() {
           const reference = `模板 #${template.id}`
           const target = `「${template.name}」（${reference}）`
           return <List.Item actions={[
-            <Button key="open" aria-label={'预览并使用' + target} disabled={!ready}
+            <Button key="open" ref={template === savedTemplate ? savedPreview : null}
+              aria-describedby={template === savedTemplate ? savedLabel : undefined}
+              aria-label={'预览并使用' + target} disabled={!ready}
               onClick={event => open(template, event.currentTarget)}>预览并使用</Button>,
             <Popconfirm key="delete" overlayClassName="document-action-confirm" title={'删除模板“' + template.name + '”？'}
               description={<><strong>{reference}</strong><div>删除后无法恢复此模板，并释放模板容量。来源及已创建的文档保留。</div></>}
               disabled={!ready} okText="删除模板" okButtonProps={{ danger: true }}
               onCancel={() => deleteTrigger.current?.focus({ preventScroll: true })}
-              onConfirm={() => mutate('delete', signal => request.delete('/personal-templates/' + template.id, { signal, params: { expectedVersion: template.version } }), () => { closeTemplate(); setNotice(`${reference} 已删除，原文档保留`); setRefresh(n => n + 1) }, { name: template.name, category: template.category })}>
+              onConfirm={() => mutate('delete', signal => request.delete('/personal-templates/' + template.id, { signal, params: { expectedVersion: template.version } }), () => {
+                closeTemplate(); setNotice(`${reference} 已删除，原文档保留`)
+                if (template.id === savedId) navigate(sourcePath, { replace: true })
+                else setRefresh(n => n + 1)
+              }, { name: template.name, category: template.category })}>
               <Button type="text" aria-label={'删除模板' + target} disabled={!ready} danger
                 onClick={event => { deleteTrigger.current = event.currentTarget }}>删除模板</Button></Popconfirm>,
           ]}><List.Item.Meta title={template.name} description={<div className="personal-template-meta">
+            {template === savedTemplate && <Tag id={savedLabel} color="blue">本次保存</Tag>}
             <Tag>{categories[template.category]}</Tag><span>{reference}</span><span>{template.updateTime}</span>
             {template.description && <span>{template.description}</span>}
           </div>} /></List.Item>

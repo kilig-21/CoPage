@@ -59,7 +59,7 @@ export default function SavePersonalTemplateModal({ doc, onClose, onSaved, onRev
   const frozen = busy || uncertain || Boolean(confirmed)
   function review() {
     if (!saver.current.current()) return
-    try { onReview(confirmed?.name || submittedName) }
+    try { onReview(confirmed?.name || submittedName, confirmed?.id) }
     catch { setError(confirmed ? '模板已保存，暂时无法打开我的模板；请关闭后从模板中心查看。' : '暂时无法打开我的模板，原保存结果仍未确认。') }
   }
   return <Modal open title="保存为个人模板" className="personal-template-modal personal-template-save-modal"

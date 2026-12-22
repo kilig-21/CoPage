@@ -8033,7 +8033,90 @@ test('a personal template result stays in reach deep in a document, including af
     await expect(page).toHaveURL(url => url.pathname === '/templates' &&
       url.searchParams.get('source') === 'personal' && url.searchParams.get('keyword') === name)
     await expect(page.getByText(name, { exact: true }).first()).toBeVisible()
+    await expect(page.getByText('本次保存', { exact: true })).toHaveCount(0)
     expect(posts).toBe(previousPosts + 1)
+  }
+})
+
+test('a confirmed personal template result focuses its exact row after a same-name save', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const token = await page.evaluate(() => localStorage.getItem('collab-token'))
+  const headers = { Authorization: `Bearer ${token}` }
+  const otherContent = '另一篇来源记录展览布置'
+  const imported = await request.post(`${backend}/api/doc/import`, {
+    headers: { ...headers, 'Idempotency-Key': randomUUID() },
+    multipart: {
+      file: { name: '展览布置.txt', mimeType: 'text/plain', buffer: Buffer.from(otherContent + '\n') },
+    },
+  })
+  const source = await imported.json()
+  expect(source.code).toBe(0)
+  const more = page.getByRole('button', { name: '更多文档操作' })
+  const saveDialog = page.getByRole('dialog', { name: '保存为个人模板' })
+  const list = page.getByRole('region', { name: '个人模板列表' })
+
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    await page.goto('/home')
+    await createDocument(page)
+    const originalContent = '这篇来源记录书店采访 ' + width
+    const name = '走访整理 ' + width
+    await append(page, originalContent)
+
+    await more.press('Enter')
+    await page.getByRole('menuitem', { name: '保存为个人模板', exact: true }).press('Enter')
+    await saveDialog.getByRole('textbox', { name: '个人模板名称' }).fill(name)
+    const submit = saveDialog.getByRole('button', { name: '保存模板' })
+    await expect(submit).toBeEnabled()
+    const savedResponse = page.waitForResponse(response =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/personal-templates')
+    await submit.press('Enter')
+    const first = await (await savedResponse).json()
+    expect(first.code).toBe(0)
+    const savedId = first.data.id
+    expect(savedId).toBeGreaterThan(0)
+    await expect(saveDialog).toBeHidden()
+
+    const newerResponse = await request.post(`${backend}/api/personal-templates`, {
+      headers, data: { docId: source.data.id, name, description: '', category: 'collaboration' },
+    })
+    const newer = await newerResponse.json()
+    expect(newer.code).toBe(0)
+    expect(newer.data.id).toBeGreaterThan(savedId)
+
+    await page.getByRole('button', { name: '查看我的模板' }).press('Enter')
+    await expect(page).toHaveURL(url => url.pathname === '/templates' &&
+      url.searchParams.get('source') === 'personal' && url.searchParams.get('keyword') === name)
+    await expect(list.getByText(/^模板 #\d+$/)).toHaveText([`模板 #${newer.data.id}`, `模板 #${savedId}`])
+    const target = page.getByRole('button', { name: `预览并使用「${name}」（模板 #${savedId}）`, exact: true })
+    const row = list.locator('.ant-list-item').filter({ has: target })
+    await expect(list.getByText('本次保存', { exact: true })).toHaveCount(1)
+    await expect(row.getByText('本次保存', { exact: true })).toBeVisible()
+    await expect(target).toHaveAccessibleDescription('本次保存')
+    await expect(target).toBeFocused()
+    await expect(row).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => row.evaluate(element =>
+      element.getBoundingClientRect().top >= (document.querySelector('.workspace-header')?.getBoundingClientRect().bottom ?? 0))).toBe(true)
+
+    await page.keyboard.press('Enter')
+    const preview = page.getByRole('dialog', { name: '使用模板：' + name })
+    await expect(preview.getByText(`模板 #${savedId}`, { exact: true })).toBeVisible()
+    await expect(preview.getByText(originalContent, { exact: true })).toBeVisible()
+    await expect(preview.getByText(otherContent, { exact: true })).toHaveCount(0)
+    await preview.getByRole('textbox', { name: '个人模板新文档标题' }).press('Escape')
+    await expect(target).toBeFocused()
+
+    const removed = await request.delete(`${backend}/api/personal-templates/${savedId}?expectedVersion=1`, { headers })
+    expect((await removed.json()).code).toBe(0)
+    await page.reload()
+    const lookup = page.getByRole('button', { name: `按编号查看模板 #${savedId}` })
+    await expect(lookup).toBeFocused()
+    await expect(list.getByText('本次保存', { exact: true })).toHaveCount(0)
+    await expect(list.getByText(/^模板 #\d+$/)).toHaveText([`模板 #${newer.data.id}`])
+    await page.keyboard.press('Enter')
+    await expect(preview.getByRole('alert')).toContainText('找不到这份模板')
+    await expect(preview.getByRole('button', { name: '创建文档' })).toHaveCount(0)
   }
 })
 

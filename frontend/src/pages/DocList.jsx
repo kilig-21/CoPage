@@ -3,7 +3,7 @@ import { ArrowRightOutlined, CheckCircleOutlined, CloseCircleOutlined, CloseOutl
 import { Alert, App, Button, Card, Dropdown, Input, Layout, List, Modal, Pagination, Tag, Tooltip } from 'antd'
 import ListEmptyState from '../components/ListEmptyState'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { documentHref } from '../navigation/documents'
+import { documentHref, openPersonalTemplates } from '../navigation/documents'
 import { focusWorkspaceRegion } from '../navigation/focusWorkspaceRegion'
 import { useDocumentReturnTarget } from '../navigation/useDocumentReturnFocus'
 import { usePageRequest } from '../auth/PageSessionContext'
@@ -226,7 +226,7 @@ export default function DocList() {
           {hasFilterDraft && <span role="status" className="document-library-filter-draft">输入尚未提交</span>}
         </div>}
         {templatePendingName && <Alert type="warning" showIcon message="模板保存结果未确认，请先核对我的模板，再决定是否重试。"
-          action={<Button onClick={() => navigate('/templates?' + new URLSearchParams({ source: 'personal', keyword: templatePendingName }).toString())}>核对我的模板</Button>} />}
+          action={<Button onClick={() => openPersonalTemplates(navigate, templatePendingName)}>核对我的模板</Button>} />}
         {renameResult && <section ref={renameFeedback} className="document-rename-feedback" aria-label="重命名结果">
           <div id="renamed-document-title" className="document-rename-message" role="status">
             <CheckCircleOutlined aria-hidden="true" />
@@ -300,8 +300,8 @@ export default function DocList() {
         <p className="document-delete-effect">协作者将停止访问，你可以在回收站恢复。</p>
       </Modal>
       {savingTemplate && <SavePersonalTemplateModal key={savingTemplate.id} doc={savingTemplate} onClose={() => setSavingTemplate(null)} onUncertain={setTemplatePendingName}
-        onSaved={data => { message.success('已保存服务端版本 ' + data.sourceRevision + ' 的个人模板'); navigate('/templates?' + new URLSearchParams({ source: 'personal', keyword: data.name }).toString()) }}
-        onReview={name => navigate('/templates?' + new URLSearchParams({ source: 'personal', keyword: name }).toString())} />}
+        onSaved={data => { message.success('已保存服务端版本 ' + data.sourceRevision + ' 的个人模板'); openPersonalTemplates(navigate, data.name, data.id) }}
+        onReview={(name, id) => openPersonalTemplates(navigate, name, id)} />}
       {copying && <CopyModal doc={copying} onClose={() => setCopying(null)}
         onCreated={data => { message.success('已创建服务端版本 ' + data.sourceRevision + ' 的副本'); openCreatedDocument(data) }} />}
       {managing && <CollaboratorModal doc={managing} onClose={() => setManaging(null)} />}

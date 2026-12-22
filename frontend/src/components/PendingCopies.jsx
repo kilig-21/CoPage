@@ -5,7 +5,7 @@ import { confirmCopy } from '../api/copyDocuments'
 import usePendingCopies, { sameCopyIdentity } from '../api/usePendingCopies'
 import { usePageSession } from '../auth/PageSessionContext'
 import { useCreationTrackingWarning } from './useCreationTrackingWarning'
-import { focusWorkspaceRegion } from '../navigation/focusWorkspaceRegion'
+import { focusWorkspaceListAction } from '../navigation/focusWorkspaceRegion'
 
 export default function PendingCopies({ onCreated }) {
   const warnTracking = useCreationTrackingWarning()
@@ -27,12 +27,7 @@ export default function PendingCopies({ onCreated }) {
     if (failed) {
       if (!error.refocus || (active !== document.body && active !== button)) return
     } else if (active !== document.body && active !== main && active !== main?.querySelector('h1')) return
-    const row = button.closest('.ant-list-item') ?? button
-    const { top, bottom } = row.getBoundingClientRect()
-    const header = document.querySelector('.workspace-header')?.getBoundingClientRect().bottom ?? 0
-    if (top < header + 4 || bottom > window.innerHeight - 4) {
-      focusWorkspaceRegion(button, bottom - top > window.innerHeight - header - 24 ? button : row)
-    } else button.focus({ preventScroll: true })
+    focusWorkspaceListAction(button)
   }, [location.key, requested, failed, error, busy, pending.loading])
   const alive = useRef(false), attempt = useRef(null)
   useEffect(() => {
