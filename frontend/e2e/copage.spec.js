@@ -7889,6 +7889,74 @@ async function verifyDeferredEditorTools(page, id, info) {
   }
 }
 
+test('checking a copy from a long draft keeps its source in view and retries the original request', async ({ page, request }) => {
+  await login(page, await createAccount(request))
+  const id = await createDocument(page)
+  const lines = Array.from({ length: 54 }, (_, i) => '第' + (i + 1) + '站 · 沿河书店，走访后整理读者的来信。')
+  await editor(page).click()
+  await page.keyboard.insertText(lines.join('\n'))
+  await expect(saved(page)).toHaveText('所有修改已保存')
+  const endpoint = backend + '/api/doc/' + id + '/copy'
+  const keys = []
+  page.on('request', req => {
+    if (req.url() === endpoint && req.method() === 'POST') keys.push(req.headers()['idempotency-key'])
+  })
+  for (const [width, height] of [[1280, 850], [320, 640]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    await page.goto('/docs/' + id)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    const line = editor(page).getByText(lines[38], { exact: true })
+    await line.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    await line.click()
+    const top = (await line.boundingBox()).y
+    const more = page.getByRole('button', { name: '更多文档操作' })
+    const review = page.getByRole('button', { name: '查看待确认副本' })
+    await more.press('Enter')
+    await page.getByRole('menuitem', { name: '创建副本' }).press('Enter')
+    const dialog = page.getByRole('dialog', { name: '创建独立副本' })
+    const name = '沿河书店走访 ' + width
+    await dialog.getByRole('textbox', { name: '副本文档标题' }).fill(name)
+    keys.length = 0
+    let copyId
+    await page.route(endpoint, async route => {
+      const response = await route.fetch()
+      copyId = (await response.json()).data.id
+      await route.abort('failed')
+    }, { times: 1 })
+    await dialog.getByRole('button', { name: '创建副本' }).press('Enter')
+    await expect(dialog.getByRole('alert')).toContainText('副本创建结果未确认')
+    await dialog.getByRole('button', { name: '稍后确认' }).press('Enter')
+    await expect(more).toBeFocused()
+    await expect(review).toBeInViewport({ ratio: 1 })
+    expect(Math.abs((await line.boundingBox()).y - top)).toBeLessThan(2)
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(review).toBeFocused()
+    await page.keyboard.press('Enter')
+    const pending = page.getByRole('region', { name: '待确认的副本' })
+    const confirm = pending.getByRole('button', { name: '确认原副本' })
+    await expect(confirm).toBeFocused()
+    await expect(confirm).toBeInViewport({ ratio: 1 })
+    await expect(confirm).toHaveAccessibleDescription(new RegExp(name + '.*来源文档 #' + id))
+    expect(keys).toHaveLength(1)
+    await page.route(endpoint, route => route.fulfill({ status: 503, json: { code: 503, message: '暂时无法确认' } }), { times: 1 })
+    await page.keyboard.press('Enter')
+    await expect(pending.getByRole('listitem').getByRole('alert')).toBeInViewport({ ratio: 1 })
+    await expect(confirm).toBeFocused()
+    await expect(confirm).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(url => url.pathname === '/docs/' + copyId)
+    await expect(editor(page)).toContainText(lines[38])
+    expect(keys).toHaveLength(3)
+    expect(keys[0]).toBeTruthy()
+    expect(new Set(keys).size).toBe(1)
+    await page.goto('/docs/' + id)
+    await expect(saved(page)).toHaveText('所有修改已保存')
+    await expect(review).toHaveCount(0)
+  }
+})
+
 test('a personal template result stays in reach deep in a document, including after a lost response', async ({ page, request }) => {
   await login(page, await createAccount(request))
   const id = await createDocument(page)

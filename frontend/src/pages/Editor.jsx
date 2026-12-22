@@ -542,7 +542,7 @@ export default function Editor() {
         </span>}
         {visibleSectionResult && !visibleSectionResult.label && <Alert className="editor-alert" type="info" showIcon closable
           message="找不到原章节，已打开文档" onClose={() => setSectionResult(null)} />}
-        <PendingCopyHint sourceId={docId} />
+        {loadFailed && <PendingCopyHint sourceId={docId} />}
         <div className="editor-status-row" ref={statusRef} hidden={loadFailed} data-draft-write-failed={showDraftWriteFailure}>
           <Space wrap className="editor-save-state">
             {!awaitingDocument && <Tag color={isConnected ? 'green' : 'gold'} icon={<CloudOutlined />}>{connectionText}</Tag>}
@@ -571,7 +571,8 @@ export default function Editor() {
               onMouseDown={event => event.preventDefault()} onClick={imageIssue.retry}>重试图片</Button>}
           </div>
           {editCapacityNotice && permission === 2 && <Alert className="editor-capacity-notice" type="warning" showIcon message={editCapacityNotice} />}
-          {templateResult && !savingTemplate && <div className="editor-template-result" data-result={templateResult.type}>
+          {!loadFailed && !showCopy && <PendingCopyHint sourceId={docId} />}
+          {templateResult && !savingTemplate && <div className="editor-output-result" data-result={templateResult.type}>
             <span role={templateUnconfirmed ? 'alert' : 'status'}>{templateResult.message}</span>
             <Button type="link" onClick={() => {
               if (currentTemplateContext(templateResult.context)) viewPersonalTemplates(templateResult.name)
