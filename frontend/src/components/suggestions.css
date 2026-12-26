@@ -20,8 +20,12 @@
   max-height: 52dvh;
   overflow: auto;
   overflow-wrap: anywhere;
-  padding: 0 16px 14px;
+  padding: 0 10px 10px;
+  overscroll-behavior: contain;
 }
+.sentence-review aside::after { content: ''; display: block; height: var(--review-tail, 0) }
+/* The last line must be scrollable above the review panel, even on a short page. */
+body:has(.sentence-review aside) .editor-workspace .editor-wrap { padding-bottom: calc(52dvh + 32px) }
 .sentence-review header {
   position: sticky;
   top: 0;
@@ -31,7 +35,25 @@
   background: white;
   padding: 8px 0;
 }
-.sentence-review article { padding: 12px 0; border-top: 1px solid #dee7f3 }
+.sentence-review article {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-height: calc(52dvh - 72px);
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid #d5e0ed;
+  border-radius: 8px;
+}
+.sentence-review article[aria-current="true"] {
+  border-color: #135bad;
+  background: #f2f7ff;
+  box-shadow: inset 3px 0 #135bad;
+}
+.sentence-review article[aria-current="true"] .sentence-copy > strong { color: #124f98 }
+.sentence-review .sentence-copy { overflow-y: auto; min-height: 0; scrollbar-width: thin }
+.sentence-review .sentence-actions { flex: none; display: flex; flex-wrap: wrap; align-items: center; padding-top: 4px }
+.sentence-review article[aria-current="true"] .locate { font-weight: 700; text-decoration: underline }
 .sentence-review p { margin: 6px 0; white-space: pre-wrap }
 .sentence-review .sentence-context { line-height: 1.7 }
 .sentence-review mark { background: #ffedb5; color: #553a09; padding: 1px 2px; font-weight: 600 }

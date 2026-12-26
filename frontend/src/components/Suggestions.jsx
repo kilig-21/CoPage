@@ -8,6 +8,7 @@ export default function Suggestions({ docId, request, quillRef, owner, saved }) 
   const [selection, select] = useState(null)
   const [draft, edit] = useState(null)
   const [open, show] = useState(false)
+  const [located, setLocated] = useState(null)
   const [busy, wait] = useState(false)
   const [error, warn] = useState('')
   const [revision, setRevision] = useState()
@@ -78,16 +79,30 @@ export default function Suggestions({ docId, request, quillRef, owner, saved }) 
       return
     }
     warn('')
+    setLocated(row.id)
     q.setSelection(start, original.length, 'silent')
     const bounds = q.getBounds(start, original.length)
     const panel = button.closest('aside')
     if (!bounds || !panel) return
     const article = button.closest('article')
     const header = panel.querySelector('header')
-    panel.scrollTop += article.getBoundingClientRect().top - header.getBoundingClientRect().bottom
-    const top = document.querySelector('.editor-format-controls')?.getBoundingClientRect().height ?? 0
-    const sticky = document.querySelector('.editor-status-row')?.getBoundingClientRect().bottom ?? 0
-    const target = (sticky + top + panel.getBoundingClientRect().top) / 2
+    // Only explicit navigation moves either scrollport. Polls must leave both untouched.
+    article.querySelector('.sentence-copy').scrollTop = 0
+    // Let even the last card align below the heading. Otherwise the previous
+    // card's detached action row can appear directly above this suggestion.
+    panel.style.removeProperty('--review-tail')
+    const offset = article.getBoundingClientRect().top - header.getBoundingClientRect().bottom - 6
+    const targetScroll = panel.scrollTop + offset
+    const missing = targetScroll - (panel.scrollHeight - panel.clientHeight)
+    if (missing > 0 && panel.scrollHeight > panel.clientHeight) {
+      panel.style.setProperty('--review-tail', Math.ceil(missing) + 'px')
+    }
+    panel.scrollTop = targetScroll
+    const toolbar = document.querySelector('.editor-format-controls')?.getBoundingClientRect()
+    const status = document.querySelector('.editor-status-row')?.getBoundingClientRect()
+    const top = (status?.bottom ?? 0) + (toolbar?.height ?? 0) + 8
+    const bottom = panel.getBoundingClientRect().top - 8
+    const target = top + Math.max(0, (bottom - top - bounds.height) / 2)
     window.scrollBy({ top: q.container.getBoundingClientRect().top + bounds.top - target, behavior: 'instant' })
   }
 
@@ -108,7 +123,7 @@ export default function Suggestions({ docId, request, quillRef, owner, saved }) 
     }
   }
 
-  function close() { show(false); edit(null); warn('') }
+  function close() { show(false); edit(null); setLocated(null); warn('') }
   return createPortal(<div className="sentence-review" onKeyDown={e => { if (e.key === 'Escape') close() }}>
     {!open && !draft && <>
       {point && point.top > 95 && point.top < innerHeight - 40 &&
@@ -147,19 +162,26 @@ export default function Suggestions({ docId, request, quillRef, owner, saved }) 
         const { id, author, decision, proposal: p, before, after, mappedStart, mappedRevision } = row
         const checking = revision == null || revision !== mappedRevision
         const stale = mappedStart == null
-        return <article key={id}>
-          <strong>{author} · {{ accepted: '所有者已采纳', rejected: '所有者已拒绝',
-            pending: checking ? '正在核对原句' : stale ? '已失效，请重新选句' : '待所有者确认' }[decision]}</strong>
-          <p className="sentence-context">{before}<mark>{p.original}</mark>{after}</p>
-          <p className="proposed">建议改为　<strong>{p.replacement}</strong></p>
-          {p.reason && <p>理由　{p.reason}</p>}
-          {decision === 'pending' && <button className="locate" disabled={busy || checking || stale}
-            onClick={event => locate(row, event.currentTarget)}>定位原句</button>}
-          {owner && decision === 'pending' && <>
-            <button className="accept" disabled={busy || checking || stale}
-              onClick={() => saved() === mappedRevision && submit('/' + id + '/accepted?expectedRevision=' + mappedRevision)}>采纳</button>
-            <button disabled={busy} onClick={() => submit('/' + id + '/rejected')}>拒绝</button>
-          </>}
+        const active = located === id && !checking && !stale && decision === 'pending' &&
+          selection?.start === mappedStart && selection.original === p.original
+        return <article key={id} aria-current={active ? 'true' : undefined}>
+          <div className="sentence-copy">
+            <strong>{author} · {{ accepted: '所有者已采纳', rejected: '所有者已拒绝',
+              pending: checking ? '正在核对原句' : stale ? '已失效，请重新选句' :
+                active ? '当前原句 · 待审' : '待所有者确认' }[decision]}</strong>
+            <p className="sentence-context">{before}<mark>{p.original}</mark>{after}</p>
+            <p className="proposed">建议改为　<strong>{p.replacement}</strong></p>
+            {p.reason && <p>理由　{p.reason}</p>}
+          </div>
+          {decision === 'pending' && <div className="sentence-actions">
+            <button className="locate" disabled={busy || checking || stale}
+              onClick={event => locate(row, event.currentTarget)}>定位原句</button>
+            {owner && <>
+              <button className="accept" disabled={busy || checking || stale}
+                onClick={() => saved() === mappedRevision && submit('/' + id + '/accepted?expectedRevision=' + mappedRevision)}>采纳</button>
+              <button disabled={busy} onClick={() => submit('/' + id + '/rejected')}>拒绝</button>
+            </>}
+          </div>}
         </article>
       })}
     </aside>}
