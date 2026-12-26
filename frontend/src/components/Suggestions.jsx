@@ -31,8 +31,12 @@ export default function Suggestions({ docId, request, quillRef, owner, saved }) 
   }, [refresh])
 
   const pending = rows.filter(row => row.decision === 'pending')
-  const current = pending.filter(row => row.proposal.revision === revision)
-  const anchor = current[0]?.proposal
+  const current = pending.filter(row => row.mappedRevision === revision && row.mappedStart != null)
+  const anchor = current[0]
+  const refreshing = pending.some(row => row.mappedRevision !== revision)
+  useEffect(() => {
+    if (refreshing && revision != null) refresh()
+  }, [refreshing, revision, refresh])
   useEffect(() => {
     const q = quillRef.current
     if (!q) return
@@ -44,7 +48,7 @@ export default function Suggestions({ docId, request, quillRef, owner, saved }) 
       const valid = original.trim() && original.length === range.length && original.length <= 500 &&
         !original.includes('\n') && q.getContents(range.index, range.length).ops.length === 1
       select(range?.length ? { start: range.index, original, revision: rev, valid } : null)
-      const start = range?.length ? range.index : anchor?.revision === rev ? anchor?.start : null
+      const start = range?.length ? range.index : anchor?.mappedRevision === rev ? anchor?.mappedStart : null
       if (start == null) return position(null)
       const rect = q.container.getBoundingClientRect()
       const bounds = q.getBounds(start)
@@ -63,6 +67,29 @@ export default function Suggestions({ docId, request, quillRef, owner, saved }) 
       window.removeEventListener('resize', update)
     }
   }, [anchor, quillRef, revision, saved])
+
+  function locate(row, button) {
+    const q = quillRef.current
+    const { mappedStart: start, mappedRevision, proposal: { original } } = row
+    if (!q || start == null || saved() !== mappedRevision ||
+        q.getText(start, original.length) !== original) {
+      warn('暂时无法核对位置，请等待同步后再试')
+      refresh()
+      return
+    }
+    warn('')
+    q.setSelection(start, original.length, 'silent')
+    const bounds = q.getBounds(start, original.length)
+    const panel = button.closest('aside')
+    if (!bounds || !panel) return
+    const article = button.closest('article')
+    const header = panel.querySelector('header')
+    panel.scrollTop += article.getBoundingClientRect().top - header.getBoundingClientRect().bottom
+    const top = document.querySelector('.editor-format-controls')?.getBoundingClientRect().height ?? 0
+    const sticky = document.querySelector('.editor-status-row')?.getBoundingClientRect().bottom ?? 0
+    const target = (sticky + top + panel.getBoundingClientRect().top) / 2
+    window.scrollBy({ top: q.container.getBoundingClientRect().top + bounds.top - target, behavior: 'instant' })
+  }
 
   async function submit(path, body) {
     if (busy) return
@@ -96,7 +123,7 @@ export default function Suggestions({ docId, request, quillRef, owner, saved }) 
           }}>{selection ? '提议替换' : '查看建议'}</button>}
       {(rows.length > 0 || error) && <button className="sentence-toggle" onClick={() => show(true)}>
         {error ? '建议同步异常' : current.length ? '待审建议 · ' + current.length :
-          pending.length && revision != null ? '已失效 · ' + pending.length : '审稿记录 · ' + rows.length}
+          refreshing ? '正在核对原句' : pending.length ? '已失效 · ' + pending.length : '审稿记录 · ' + rows.length}
       </button>}
     </>}
     {(open || draft) && <aside aria-label="原句审稿">
@@ -116,16 +143,21 @@ export default function Suggestions({ docId, request, quillRef, owner, saved }) 
         {revision !== draft.revision && <p>正文未同步或已变，请重新选句</p>}
         <button className="accept" disabled={busy || revision !== draft.revision ||
           !draft.replacement.trim() || draft.replacement === draft.original}>提交建议</button>
-      </form> : rows.map(({ id, author, decision, proposal: p }) => {
-        const stale = revision != null && revision !== p.revision
+      </form> : rows.map(row => {
+        const { id, author, decision, proposal: p, before, after, mappedStart, mappedRevision } = row
+        const checking = revision == null || revision !== mappedRevision
+        const stale = mappedStart == null
         return <article key={id}>
           <strong>{author} · {{ accepted: '所有者已采纳', rejected: '所有者已拒绝',
-            pending: stale ? '已失效，请重新选句' : '待所有者确认' }[decision]}</strong>
-          <p>原文　{p.original}</p><p className="proposed">建议　{p.replacement}</p>
+            pending: checking ? '正在核对原句' : stale ? '已失效，请重新选句' : '待所有者确认' }[decision]}</strong>
+          <p className="sentence-context">{before}<mark>{p.original}</mark>{after}</p>
+          <p className="proposed">建议改为　<strong>{p.replacement}</strong></p>
           {p.reason && <p>理由　{p.reason}</p>}
+          {decision === 'pending' && <button className="locate" disabled={busy || checking || stale}
+            onClick={event => locate(row, event.currentTarget)}>定位原句</button>}
           {owner && decision === 'pending' && <>
-            <button className="accept" disabled={busy || revision !== p.revision}
-              onClick={() => saved() === p.revision && submit('/' + id + '/accepted')}>采纳</button>
+            <button className="accept" disabled={busy || checking || stale}
+              onClick={() => saved() === mappedRevision && submit('/' + id + '/accepted?expectedRevision=' + mappedRevision)}>采纳</button>
             <button disabled={busy} onClick={() => submit('/' + id + '/rejected')}>拒绝</button>
           </>}
         </article>

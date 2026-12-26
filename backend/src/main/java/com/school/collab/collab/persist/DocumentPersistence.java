@@ -86,7 +86,7 @@ public class DocumentPersistence {
         return jdbc.query("""
                 SELECT history.revision, history.op, page.op_bytes,
                        EXISTS (SELECT 1 FROM doc_suggestion s WHERE s.doc_id = history.doc_id
-                               AND s.base_revision = history.revision - 1 AND s.decision = 'accepted')
+                               AND s.accepted_revision = history.revision AND s.decision = 'accepted')
                 FROM (
                     SELECT revision, op_bytes, SUM(op_bytes) OVER(ORDER BY revision) AS cumulative_bytes FROM (
                         SELECT revision, OCTET_LENGTH(op) AS op_bytes FROM doc_operation

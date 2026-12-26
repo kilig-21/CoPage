@@ -24,6 +24,23 @@ class DatabaseMigrationTest {
     private static final String HISTORY = "flyway_schema_history";
 
     @Test
+    void preservesAcceptanceRevisionOfExistingSuggestions() {
+        var source = create();
+        context(source).withPropertyValues("spring.flyway.target=10").run(app -> assertThat(app).hasNotFailed());
+        var jdbc = new JdbcTemplate(source);
+        for (var decision : java.util.List.of("pending", "accepted", "rejected")) {
+            jdbc.update("""
+                    INSERT INTO doc_suggestion(doc_id, author_id, request_id, base_revision, start_pos,
+                                               original_text, proposed_text, reason, decision)
+                    VALUES (7, 1, UUID(), 11, 0, '24', '30', '', ?)
+                    """, decision);
+        }
+        context(source).run(app -> assertThat(app).hasNotFailed());
+        assertThat(jdbc.queryForList("SELECT accepted_revision FROM doc_suggestion ORDER BY id", Long.class))
+                .containsExactly(null, 12L, null);
+    }
+
+    @Test
     void emptyDatabaseMatchesTheLegacyBootstrapAndRecordsVersions() throws IOException {
         var clean = create();
         var bootstrap = create();
@@ -47,8 +64,8 @@ class DatabaseMigrationTest {
 
         context(clean).run(app -> assertThat(app).hasNotFailed());
         context(bootstrap).run(app -> assertThat(app).hasNotFailed());
-        assertThat(versions(cleanDb)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
-        assertThat(versions(bootstrapDb)).containsExactly("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+        assertThat(versions(cleanDb)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+        assertThat(versions(bootstrapDb)).containsExactly("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
         assertThat(createTable(cleanDb, "document")).isEqualTo(createTable(bootstrapDb, "document"));
         assertThat(createTable(cleanDb, "doc_collaborator"))
                 .isEqualTo(createTable(bootstrapDb, "doc_collaborator"))
@@ -76,7 +93,7 @@ class DatabaseMigrationTest {
         var accounts = jdbc.queryForList("SELECT id, username, password, nickname, create_time FROM `user`");
 
         context(legacy).run(app -> assertThat(app).hasNotFailed());
-        assertThat(versions(jdbc)).containsExactly("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+        assertThat(versions(jdbc)).containsExactly("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
         assertThat(jdbc.queryForList("SELECT id,title,content,revision,owner_id,is_deleted,create_time,update_time FROM document"))
                 .isEqualTo(documents);
         assertThat(jdbc.queryForObject("SELECT search_version FROM document WHERE id=7002", Long.class)).isEqualTo(1L);
@@ -92,7 +109,7 @@ class DatabaseMigrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM doc_creation_receipt", Long.class)).isZero();
 
         context(legacy).run(app -> assertThat(app).hasNotFailed());
-        assertThat(versions(jdbc)).containsExactly("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+        assertThat(versions(jdbc)).containsExactly("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
     }
 
     @Test

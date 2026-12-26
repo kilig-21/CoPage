@@ -33,6 +33,9 @@
 }
 .sentence-review article { padding: 12px 0; border-top: 1px solid #dee7f3 }
 .sentence-review p { margin: 6px 0; white-space: pre-wrap }
+.sentence-review .sentence-context { line-height: 1.7 }
+.sentence-review mark { background: #ffedb5; color: #553a09; padding: 1px 2px; font-weight: 600 }
+.sentence-review button.locate { margin-right: 8px; background: transparent; padding-inline: 4px }
 .sentence-review .proposed { color: #09664c; background: #ebf8f2; padding: 5px }
 .sentence-review input {
   box-sizing: border-box;

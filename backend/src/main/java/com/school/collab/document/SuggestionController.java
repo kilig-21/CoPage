@@ -2,6 +2,7 @@ package com.school.collab.document;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.school.collab.collab.CollabException;
+import com.school.collab.collab.persist.DocumentPersistence;
 import com.school.collab.collab.service.DocRevService;
 import com.school.collab.collab.ws.CollabEventBus;
 import com.school.collab.common.*;
@@ -22,15 +23,18 @@ public class SuggestionController {
     private final TransactionTemplate tx;
     private final DocumentService permissions;
     private final DocRevService revisions;
+    private final DocumentPersistence persistence;
     private final CollabEventBus events;
     private final ObjectMapper mapper;
 
     public SuggestionController(JdbcTemplate db, TransactionTemplate tx, DocumentService permissions,
-                                DocRevService revisions, CollabEventBus events, ObjectMapper mapper) {
+                                DocRevService revisions, CollabEventBus events, ObjectMapper mapper,
+                                DocumentPersistence persistence) {
         this.db = db;
         this.tx = tx;
         this.permissions = permissions;
         this.revisions = revisions;
+        this.persistence = persistence;
         this.events = events;
         this.mapper = mapper;
     }
@@ -38,7 +42,8 @@ public class SuggestionController {
     public record Proposal(@NotNull UUID requestId, @PositiveOrZero long revision, @PositiveOrZero int start,
                            @NotBlank @Size(max=500) String original, @NotBlank @Size(max=500) String replacement,
                            @NotNull @Size(max=500) String reason) {}
-    public record Review(long id, String author, Proposal proposal, String decision) {}
+    public record Review(long id, String author, Proposal proposal, String decision,
+                         String before, String after, Long mappedRevision, Integer mappedStart) {}
 
     private long editor(long id) {
         Long user = UserContext.getUserId();
@@ -66,13 +71,42 @@ public class SuggestionController {
         }, (r,n) -> new Review(r.getLong("id"), r.getString("author"),
                 new Proposal(UUID.fromString(r.getString("request_id")), r.getLong("base_revision"),
                         r.getInt("start_pos"), r.getString("original_text"), r.getString("proposed_text"),
-                        r.getString("reason")), r.getString("decision")));
+                        r.getString("reason")), r.getString("decision"),
+                r.getString("context_before"), r.getString("context_after"), null, null));
     }
 
     @GetMapping
     public Result<List<Review>> list(@PathVariable long id) {
         editor(id);
-        return Result.ok(read(id, " ORDER BY s.id DESC"));
+        var rows = read(id, " ORDER BY s.id DESC");
+        var first = rows.stream().filter(row -> row.decision().equals("pending"))
+                .mapToLong(row -> row.proposal().revision()).min();
+        if (first.isEmpty()) return Result.ok(rows);
+        var current = revisions.snapshot(id);
+        var window = SuggestionAnchor.load(persistence, id, first.getAsLong(), current.revision());
+        String text = SuggestionAnchor.plainText(current.content());
+        editor(id);
+        return Result.ok(rows.stream().map(row -> project(row, window, text)).toList());
+    }
+
+    private static Review project(Review row, SuggestionAnchor window, String text) {
+        if (!row.decision().equals("pending")) return row;
+        Proposal p = row.proposal();
+        int start = window.map(p.revision(), p.start(), p.original().length());
+        String before = row.before(), after = row.after();
+        if (start >= 0 && text.startsWith(p.original(), start)) {
+            var context = SuggestionAnchor.context(text, start, p.original().length());
+            before = context.before();
+            after = context.after();
+        } else {
+            start = -1;
+        }
+        return new Review(row.id(), row.author(), p, row.decision(), before, after,
+                window.revision(), start < 0 ? null : start);
+    }
+
+    private static Proposal at(Proposal p, int start, long revision) {
+        return new Proposal(p.requestId(), revision, start, p.original(), p.replacement(), p.reason());
     }
 
     static Delta replacement(Delta content, Proposal p) {
@@ -107,23 +141,27 @@ public class SuggestionController {
             }
             if (current.revision() != p.revision()) throw new CollabException(40902, "正文已变，请重新选句");
             replacement(current.content(), p);
+            var context = SuggestionAnchor.context(SuggestionAnchor.plainText(current.content()), p.start(), p.original().length());
             db.update("""
-                    INSERT INTO doc_suggestion(doc_id,author_id,request_id,base_revision,start_pos,original_text,proposed_text,reason)
-                    VALUES(?,?,?,?,?,?,?,?)
-                    """, id,user,p.requestId().toString(),p.revision(),p.start(),p.original(),p.replacement(),p.reason());
+                    INSERT INTO doc_suggestion(doc_id,author_id,request_id,base_revision,start_pos,original_text,
+                                               proposed_text,reason,context_before,context_after)
+                    VALUES(?,?,?,?,?,?,?,?,?,?)
+                    """, id,user,p.requestId().toString(),p.revision(),p.start(),p.original(),p.replacement(),p.reason(),
+                    context.before(),context.after());
             return null;
         }));
         return Result.ok(null);
     }
 
-    private void decide(long id, long key, long user, String decision) {
+    private void decide(long id, long key, long user, String decision, Long acceptedRevision) {
         lock(id, user, true);
-        if (db.update("UPDATE doc_suggestion SET decision=? WHERE doc_id=? AND id=? AND decision='pending'",
-                decision,id,key) != 1) throw new CollabException(40902, "建议已处理，请查看最新决定");
+        if (db.update("UPDATE doc_suggestion SET decision=?,accepted_revision=? WHERE doc_id=? AND id=? AND decision='pending'",
+                decision,acceptedRevision,id,key) != 1) throw new CollabException(40902, "建议已处理，请查看最新决定");
     }
 
     @PostMapping("/{key}/{decision}")
-    public Result<Void> review(@PathVariable long id, @PathVariable long key, @PathVariable String decision) {
+    public Result<Void> review(@PathVariable long id, @PathVariable long key, @PathVariable String decision,
+                               @RequestParam(required=false) Long expectedRevision) {
         long user = editor(id);
         if (!List.of("accepted","rejected").contains(decision)) throw new BizException(ErrorCode.PARAM_ERROR);
         var review = tx.execute(status -> {
@@ -133,15 +171,20 @@ public class SuggestionController {
             if (row.decision().equals(decision)) return null;
             if (!row.decision().equals("pending")) throw new CollabException(40902, "建议已处理");
             if (decision.equals("rejected")) {
-                decide(id,key,user,decision);
+                decide(id,key,user,decision,null);
                 return null;
             }
             return row;
         });
         if (review != null) {
             var p = review.proposal();
-            revisions.acceptSuggestion(id, p.revision(), user, current -> replacement(current,p),
-                    () -> decide(id,key,user,decision), committed -> {
+            long expected = expectedRevision == null ? revisions.currentRevision(id) : expectedRevision;
+            revisions.acceptSuggestion(id, expected, user, current -> {
+                var window = SuggestionAnchor.load(persistence, id, p.revision(), expected);
+                int start = window.map(p.revision(), p.start(), p.original().length());
+                if (start < 0) throw new CollabException(40902, "原句已变或历史不完整，请重新选句");
+                return replacement(current, at(p, start, expected));
+            }, () -> decide(id,key,user,decision,expected + 1), committed -> {
                 var op = mapper.createObjectNode().put("type","op").put("docId",id)
                         .put("originClientId","suggestion-api").put("opId","accept-"+key)
                         .put("revision",committed.revision());
